@@ -8170,6 +8170,7 @@ async function runW2MailIntegration() {
       'From: <sender@example.test>',
       'To: <sender@example.test>',
       'Subject: SMTP integration\r\n',
+      'X-Gotro-Trace: header-integration\r\n',
       'multipart/mixed',
       'filename="note.txt"',
       Buffer.from('<p>hello mail peer</p><br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\n <sender@example.test>').toString('base64'),

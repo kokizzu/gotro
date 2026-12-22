@@ -1,5 +1,6 @@
 import A from "../../A";
 import base64;
+import S from "../../S";
 import T from "../../T";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
@@ -10,6 +11,13 @@ const DefaultPort:       i64 = 587;
 const DefaultTimeoutMs:  i64 = 10000;
 const MaxSMTPLineBytes:  i64 = 8192;
 const MaxSMTPReplyLines: i64 = 100;
+
+// HeaderField borrows its fields from the caller; keep them alive through
+// BuildMessage or SendMessage.
+struct HeaderField {
+    Name:  const u8[:],
+    Value: const u8[:],
+}
 
 // Attachment borrows its fields from the caller; keep them alive through
 // BuildMessage or SendMessage.
@@ -22,17 +30,18 @@ struct Attachment {
 // Message keeps the envelope recipients separate from visible mail headers.
 // Bcc recipients are sent in RCPT TO but never written into the MIME message.
 root struct Message {
-    From:              u8[>..]         = [],
-    Sender:            u8[>..]         = [],
-    Subject:           u8[>..]         = [],
-    Text:              u8[>..]         = [],
-    HTML:              u8[>..]         = [],
-    To:                A::StringList   = A::StringList { count: 0, data: [] },
-    Cc:                A::StringList   = A::StringList { count: 0, data: [] },
-    Bcc:               A::StringList   = A::StringList { count: 0, data: [] },
-    ReplyTo:           A::StringList   = A::StringList { count: 0, data: [] },
-    Attachments:       Attachment[>..] = [],
-    AttachmentStorage: u8[>..]         = [],
+    From:              u8[>..]          = [],
+    Sender:            u8[>..]          = [],
+    Subject:           u8[>..]          = [],
+    Text:              u8[>..]          = [],
+    HTML:              u8[>..]          = [],
+    To:                A::StringList    = A::StringList { count: 0, data: [] },
+    Cc:                A::StringList    = A::StringList { count: 0, data: [] },
+    Bcc:               A::StringList    = A::StringList { count: 0, data: [] },
+    ReplyTo:           A::StringList    = A::StringList { count: 0, data: [] },
+    Headers:           HeaderField[>..] = [],
+    Attachments:       Attachment[>..]  = [],
+    AttachmentStorage: u8[>..]          = [],
 }
 
 // SMTPConfig contains caller-owned connection settings. RequireStartTLS is
@@ -93,13 +102,22 @@ fn AddAttachment(message: Message&, filename: const u8[:], content_type: const u
     return true;
 }
 
+// AddHeader appends one MIME header. Repeated names are allowed; standard
+// message fields override their generated defaults. Bcc and body MIME fields
+// are reserved. Header injection is rejected.
+fn AddHeader(message: Message&, name: const u8[:], value: const u8[:]) -> bool {
+    if !mail_header_name_safe(name) || !mail_header_safe(value) || mail_header_is_reserved(name) { return false; }
+    message.Headers.push(HeaderField { Name: name, Value: value });
+    return true;
+}
+
 // BuildMessage creates a MIME message with base64 transfer encoding. It
 // supports text, HTML, multipart/alternative, and ordinary attachments.
 // Envelope-only Bcc values are deliberately omitted from the headers.
 fn BuildMessage(message: const Message&) -> u8[>..], bool {
     if message.From.len == 0 || !mail_header_safe(message.From) || !mail_message_has_recipients(message) { return [], false; }
     let _, from_ok = mail_envelope_address(message.From);
-    if !from_ok || !mail_header_safe(message.Subject) { return [], false; }
+    if !from_ok || (!mail_has_custom_header(message, "Subject") && !mail_header_safe(message.Subject)) { return [], false; }
     if message.Sender.len > 0 {
         let _, sender_ok = mail_envelope_address(message.Sender);
         if !sender_ok { return [], false; }
@@ -110,39 +128,56 @@ fn BuildMessage(message: const Message&) -> u8[>..], bool {
         if attachment.Filename.len == 0 || !mail_header_safe(attachment.Filename)
             || !mail_header_safe(attachment.ContentType) { return [], false; }
     }
+    for header in message.Headers {
+        if !mail_header_name_safe(header.Name) || !mail_header_safe(header.Value) || mail_header_is_reserved(header.Name) {
+            return [], false;
+        }
+    }
 
     var output: u8[>..] = [];
-    output.append("From: ");
-    mail_append_header_address(output, message.From);
-    output.append("\r\n");
-    if A::StringListLen(message.To) > 0 {
+    if !mail_append_custom_named_headers(output, message, "From") {
+        output.append("From: ");
+        mail_append_header_address(output, message.From);
+        output.append("\r\n");
+    }
+    if !mail_append_custom_named_headers(output, message, "To") && A::StringListLen(message.To) > 0 {
         output.append("To: ");
         mail_append_list(output, message.To);
         output.append("\r\n");
     }
-    if A::StringListLen(message.Cc) > 0 {
+    if !mail_append_custom_named_headers(output, message, "Cc") && A::StringListLen(message.Cc) > 0 {
         output.append("Cc: ");
         mail_append_list(output, message.Cc);
         output.append("\r\n");
     }
-    if A::StringListLen(message.ReplyTo) > 0 {
+    if !mail_append_custom_named_headers(output, message, "Reply-To") && A::StringListLen(message.ReplyTo) > 0 {
         output.append("Reply-To: ");
         mail_append_list(output, message.ReplyTo);
         output.append("\r\n");
     }
-    if message.Subject.len > 0 {
+    if !mail_append_custom_named_headers(output, message, "Subject") && message.Subject.len > 0 {
         output.append("Subject: ");
         mail_append_header_text(output, message.Subject);
         output.append("\r\n");
     }
-    output.append("MIME-Version: 1.0\r\n");
-    mail_append_date(output);
-    var message_id: u8[>..] = [];
-    format_uint(message_id, random_seed());
-    output.append("Message-ID: <");
-    output.append(message_id);
-    output.append("@gotro.local>\r\n");
-    output.append("X-Mailer: Gotro Goose W2Mail\r\n");
+    if !mail_append_custom_named_headers(output, message, "MIME-Version") { output.append("MIME-Version: 1.0\r\n"); }
+    if !mail_append_custom_named_headers(output, message, "Date") { mail_append_date(output); }
+    if !mail_append_custom_named_headers(output, message, "Message-ID") {
+        var message_id: u8[>..] = [];
+        format_uint(message_id, random_seed());
+        output.append("Message-ID: <");
+        output.append(message_id);
+        output.append("@gotro.local>\r\n");
+    }
+    if !mail_append_custom_named_headers(output, message, "X-Mailer") { output.append("X-Mailer: Gotro Goose W2Mail\r\n"); }
+    for header in message.Headers {
+        if !mail_header_is_generated(header.Name) {
+            output.append(header.Name);
+            output.append(": ");
+            output.append(header.Value);
+            output.append("\r\n");
+        }
+    }
 
     let has_text = message.Text.len > 0;
     let has_html = message.HTML.len > 0;
@@ -227,6 +262,53 @@ fn mail_header_safe(value: const u8[:]) -> bool {
         if (byte < 32 && byte != '\t') || byte == 127 { return false; }
     }
     return true;
+}
+
+fn mail_header_name_safe(value: const u8[:]) -> bool {
+    if value.len == 0 { return false; }
+    for byte in value {
+        if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') {
+            continue;
+        }
+        if byte == 33 || byte == 35 || byte == 36 || byte == 37 || byte == 38 || byte == 39
+            || byte == 42 || byte == 43 || byte == 45 || byte == 46 || byte == 94 || byte == 95
+            || byte == 96 || byte == 124 || byte == 126 { continue; }
+        return false;
+    }
+    return true;
+}
+
+fn mail_header_is_reserved(name: const u8[:]) -> bool {
+    return S::EqualsIgnoreCase(name, "bcc")
+        || S::EqualsIgnoreCase(name, "content-transfer-encoding") || S::EqualsIgnoreCase(name, "content-type");
+}
+
+fn mail_header_is_generated(name: const u8[:]) -> bool {
+    return S::EqualsIgnoreCase(name, "cc") || S::EqualsIgnoreCase(name, "date") || S::EqualsIgnoreCase(name, "from")
+        || S::EqualsIgnoreCase(name, "message-id") || S::EqualsIgnoreCase(name, "mime-version")
+        || S::EqualsIgnoreCase(name, "reply-to") || S::EqualsIgnoreCase(name, "subject")
+        || S::EqualsIgnoreCase(name, "to") || S::EqualsIgnoreCase(name, "x-mailer");
+}
+
+fn mail_has_custom_header(message: const Message&, name: const u8[:]) -> bool {
+    for header in message.Headers {
+        if S::EqualsIgnoreCase(header.Name, name) { return true; }
+    }
+    return false;
+}
+
+fn mail_append_custom_named_headers(output: u8[>..]&, message: const Message&, name: const u8[:]) -> bool {
+    var found = false;
+    for header in message.Headers {
+        if S::EqualsIgnoreCase(header.Name, name) {
+            output.append(name);
+            output.append(": ");
+            output.append(header.Value);
+            output.append("\r\n");
+            found = true;
+        }
+    }
+    return found;
 }
 
 fn mail_append_list(output: u8[>..]&, values: const A::StringList&) {

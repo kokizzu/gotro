@@ -1,9 +1,11 @@
 import A from "../../A";
 import base64;
 import F from "../../F";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import L from "../../L";
+import S from "../../S";
 import T from "../../T";
 import W2Mail from ".";
 
@@ -34,9 +36,16 @@ fn main() {
     config.TimeoutMs = 5000;
     var bcc = A::NewStringList();
     A::StringListPush(bcc, "hidden@example.test");
-    var files = A::NewStringList();
-    A::StringListPush(files, attachment_path);
-    let send_error = W2Mail::SendSyncAttachBCC(config, bcc, "SMTP integration", "<p>hello mail peer</p>", files);
+    var message = W2Mail::Message { .. };
+    message.From = W2Mail::From(config);
+    message.Subject = "SMTP integration";
+    message.HTML = str("<p>hello mail peer</p><br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\n", message.From);
+    A::StringListPush(message.To, message.From);
+    message.Bcc = copy(bcc);
+    let attachment_content = L::ReadFile(attachment_path);
+    assert(W2Mail::AddAttachment(message, "note.txt", "text/plain", attachment_content));
+    assert(W2Mail::AddHeader(message, "X-Gotro-Trace", "header-integration"));
+    let send_error = W2Mail::SendMessage(config, message);
     assert(send_error.len == 0);
 
     var mismatch = W2Mail::NewMailer("sender@example.test", "fixture-password", "localhost", mismatch_port);

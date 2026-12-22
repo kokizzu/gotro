@@ -1,9 +1,11 @@
 import A from "../../A";
 import base64;
 import F from "../../F";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import L from "../../L";
+import S from "../../S";
 import T from "../../T";
 import W2Mail from ".";
 
@@ -24,6 +26,9 @@ fn main() {
     A::StringListPush(message.Cc, "copy@example.test");
     A::StringListPush(message.Bcc, "hidden@example.test");
     A::StringListPush(message.ReplyTo, "reply@example.test");
+    assert(W2Mail::AddHeader(message, "X-Trace", "first"));
+    assert(W2Mail::AddHeader(message, "X-Trace", "second"));
+    assert(W2Mail::AddHeader(message, "sUbJeCt", "custom subject"));
     message.Attachments.push(W2Mail::Attachment {
         Filename:    "note.txt",
         ContentType: "text/plain",
@@ -36,8 +41,11 @@ fn main() {
     assert(find(wire, "To: Visible <visible@example.test>\r\n") >= 0);
     assert(find(wire, "Cc: copy@example.test\r\n") >= 0);
     assert(find(wire, "Reply-To: reply@example.test\r\n") >= 0);
+    assert(find(wire, "X-Trace: first\r\n") >= 0);
+    assert(find(wire, "X-Trace: second\r\n") >= 0);
     assert(find(wire, "Bcc:") < 0);
-    assert(find(wire, "Subject: =?UTF-8?B?") >= 0);
+    assert(find(wire, "Subject: custom subject\r\n") >= 0);
+    assert(find(wire, "Subject: =?UTF-8?B?") < 0);
     assert(find(wire, "Date: ") >= 0);
     assert(find(wire, "Message-ID: <") >= 0);
     assert(find(wire, "multipart/mixed") >= 0);
@@ -45,12 +53,22 @@ fn main() {
     assert(find(wire, "attachment-bytes") < 0);
     assert(find(wire, "YXR0YWNobWVudC1ieXRlcw==") >= 0);
     assert(find(wire, "cGxhaW4gYm9keQ==") >= 0);
+    assert(!W2Mail::AddHeader(message, "Bad Header", "no-space"));
+    assert(!W2Mail::AddHeader(message, "X-Unsafe", "safe\r\nBcc: injected@example.test"));
+    assert(!W2Mail::AddHeader(message, "Bcc", "hidden@example.test"));
+    assert(!W2Mail::AddHeader(message, "Content-Type", "text/plain"));
 
-    message.Subject = "safe\r\nBcc: injected@example.test";
-    let _, injected_ok = W2Mail::BuildMessage(message);
+    var unsafe_subject_message = W2Mail::Message { .. };
+    unsafe_subject_message.From = "sender@example.test";
+    A::StringListPush(unsafe_subject_message.To, "recipient@example.test");
+    unsafe_subject_message.Subject = "safe\r\nBcc: injected@example.test";
+    let _, injected_ok = W2Mail::BuildMessage(unsafe_subject_message);
     assert(!injected_ok);
+    assert(W2Mail::AddHeader(unsafe_subject_message, "Subject", "safe override"));
+    let overridden_subject_wire, overridden_subject_ok = W2Mail::BuildMessage(unsafe_subject_message);
+    assert(overridden_subject_ok && find(overridden_subject_wire, "Subject: safe override\r\n") >= 0);
+    assert(find(overridden_subject_wire, "Bcc:") < 0);
 
-    message.Subject = "safe";
     message.Attachments.push(W2Mail::Attachment {
         Filename:    "note.txt\r\nBcc: injected@example.test",
         ContentType: "text/plain",
@@ -58,6 +76,16 @@ fn main() {
     });
     let _, unsafe_filename_ok = W2Mail::BuildMessage(message);
     assert(!unsafe_filename_ok);
+
+    var invalid_custom_header = W2Mail::Message { .. };
+    invalid_custom_header.From = "sender@example.test";
+    A::StringListPush(invalid_custom_header.To, "recipient@example.test");
+    invalid_custom_header.Headers.push(W2Mail::HeaderField {
+        Name:  "X-Unsafe",
+        Value: "safe\r\nBcc: injected@example.test",
+    });
+    let _, invalid_custom_header_ok = W2Mail::BuildMessage(invalid_custom_header);
+    assert(!invalid_custom_header_ok);
 
     var no_recipient = W2Mail::Message { .. };
     no_recipient.From = "sender@example.test";
