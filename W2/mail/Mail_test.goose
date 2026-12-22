@@ -10,6 +10,32 @@ import T from "../../T";
 import W2Mail from ".";
 
 fn main() {
+    assert_mail_file_content_type("song.MP3", "audio/mpeg");
+    assert_mail_file_content_type("notes.TXT", "text/plain; charset=utf-8");
+    assert_mail_file_content_type("page.HTML", "text/html; charset=utf-8");
+    assert_mail_file_content_type("style.css", "text/css; charset=utf-8");
+    assert_mail_file_content_type("report.csv", "text/csv; charset=utf-8");
+    assert_mail_file_content_type("message.eml", "message/rfc822");
+    assert_mail_file_content_type("photo.JFIF", "image/jpeg");
+    assert_mail_file_content_type("calendar.ics", "text/calendar; charset=utf-8");
+    assert_mail_file_content_type("track.flac", "audio/flac");
+    assert_mail_file_content_type("song.m4a", "audio/mp4");
+    assert_mail_file_content_type("clip.OGG", "audio/ogg");
+    assert_mail_file_content_type("movie.ogv", "video/ogg");
+    assert_mail_file_content_type("document.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    assert_mail_file_content_type("slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    assert_mail_file_content_type("sheet.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    assert_mail_file_content_type("module.mjs", "text/javascript; charset=utf-8");
+    assert_mail_file_content_type("archive.gz", "application/gzip");
+    assert_mail_file_content_type("font.wasm", "application/wasm");
+    assert_mail_file_content_type("video.webm", "audio/webm");
+    assert_mail_file_content_type("feed.xml", "text/xml; charset=utf-8");
+    assert_mail_file_content_type("manual.MD", "text/markdown");
+    assert_mail_file_content_type("trace.log", "text/x-log");
+    assert_mail_file_content_type("movie.mkv", "video/x-matroska");
+    assert_mail_file_content_type("unknown.ext", "application/octet-stream");
+    assert_mail_file_content_type("no-extension", "application/octet-stream");
+
     let config = W2Mail::NewMailer("sender@example.test", "secret", "smtp.example.test", 587);
     assert(W2Mail::Address(config) == "smtp.example.test:587");
     assert(W2Mail::From(config) == " <sender@example.test>");
@@ -155,4 +181,8 @@ fn main() {
     assert(!missing_recipient_ok);
 
     print("Gotro Goose SMTP/MIME message tests: ok");
+}
+
+fn assert_mail_file_content_type(filename: const u8[:], expected: const u8[:]) {
+    assert(W2Mail::mail_file_content_type(filename) == expected);
 }

@@ -1022,10 +1022,89 @@ fn mail_file_content_type(filename: const u8[:]) -> const u8[:] {
     for index in filename.len { if filename[index] == '.' { dot = index; } }
     if dot < 0 { return "application/octet-stream"; }
     let extension = filename[dot..];
-    if smtp_equal_ascii(extension, ".txt") || smtp_equal_ascii(extension, ".log") { return "text/plain"; }
-    if smtp_equal_ascii(extension, ".html") || smtp_equal_ascii(extension, ".htm") { return "text/html"; }
-    if smtp_equal_ascii(extension, ".jpg") || smtp_equal_ascii(extension, ".jpeg") { return "image/jpeg"; }
-    if smtp_equal_ascii(extension, ".png") { return "image/png"; }
+    if smtp_equal_ascii(extension, ".ai") || smtp_equal_ascii(extension, ".eps") || smtp_equal_ascii(extension, ".ps") {
+        return "application/postscript";
+    }
+    if smtp_equal_ascii(extension, ".apk") { return "application/vnd.android.package-archive"; }
+    if smtp_equal_ascii(extension, ".apng") { return "image/apng"; }
+    if smtp_equal_ascii(extension, ".avif") { return "image/avif"; }
+    if smtp_equal_ascii(extension, ".bin") || smtp_equal_ascii(extension, ".com") || smtp_equal_ascii(extension, ".exe") {
+        return "application/octet-stream";
+    }
+    if smtp_equal_ascii(extension, ".bmp") { return "image/bmp"; }
+    if smtp_equal_ascii(extension, ".css") { return "text/css; charset=utf-8"; }
+    if smtp_equal_ascii(extension, ".csv") { return "text/csv; charset=utf-8"; }
+    if smtp_equal_ascii(extension, ".doc") { return "application/msword"; }
+    if smtp_equal_ascii(extension, ".docx") {
+        return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    }
+    if smtp_equal_ascii(extension, ".ehtml") || smtp_equal_ascii(extension, ".htm")
+        || smtp_equal_ascii(extension, ".html") || smtp_equal_ascii(extension, ".shtml") {
+        return "text/html; charset=utf-8";
+    }
+    if smtp_equal_ascii(extension, ".eml") { return "message/rfc822"; }
+    if smtp_equal_ascii(extension, ".flac") { return "audio/flac"; }
+    if smtp_equal_ascii(extension, ".gif") { return "image/gif"; }
+    if smtp_equal_ascii(extension, ".gz") { return "application/gzip"; }
+    if smtp_equal_ascii(extension, ".ico") { return "image/vnd.microsoft.icon"; }
+    if smtp_equal_ascii(extension, ".ics") { return "text/calendar; charset=utf-8"; }
+    if smtp_equal_ascii(extension, ".jfif") || smtp_equal_ascii(extension, ".jpeg")
+        || smtp_equal_ascii(extension, ".jpg") || smtp_equal_ascii(extension, ".pjp")
+        || smtp_equal_ascii(extension, ".pjpeg") {
+        return "image/jpeg";
+    }
+    if smtp_equal_ascii(extension, ".js") || smtp_equal_ascii(extension, ".mjs") {
+        return "text/javascript; charset=utf-8";
+    }
+    if smtp_equal_ascii(extension, ".json") { return "application/json"; }
+    if smtp_equal_ascii(extension, ".m4a") { return "audio/mp4"; }
+    if smtp_equal_ascii(extension, ".mp3") { return "audio/mpeg"; }
+    if smtp_equal_ascii(extension, ".mp4") { return "video/mp4"; }
+    if smtp_equal_ascii(extension, ".oga") || smtp_equal_ascii(extension, ".ogg")
+        || smtp_equal_ascii(extension, ".opus") {
+        return "audio/ogg";
+    }
+    if smtp_equal_ascii(extension, ".ogv") { return "video/ogg"; }
     if smtp_equal_ascii(extension, ".pdf") { return "application/pdf"; }
+    if smtp_equal_ascii(extension, ".png") { return "image/png"; }
+    if smtp_equal_ascii(extension, ".ppt") { return "application/vnd.ms-powerpoint"; }
+    if smtp_equal_ascii(extension, ".pptx") {
+        return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    }
+    if smtp_equal_ascii(extension, ".rdf") { return "application/rdf+xml"; }
+    if smtp_equal_ascii(extension, ".rtf") { return "application/rtf"; }
+    if smtp_equal_ascii(extension, ".svg") { return "image/svg+xml"; }
+    if smtp_equal_ascii(extension, ".text") || smtp_equal_ascii(extension, ".txt") {
+        return "text/plain; charset=utf-8";
+    }
+    if smtp_equal_ascii(extension, ".tif") || smtp_equal_ascii(extension, ".tiff") { return "image/tiff"; }
+    if smtp_equal_ascii(extension, ".vtt") { return "text/vtt; charset=utf-8"; }
+    if smtp_equal_ascii(extension, ".wasm") { return "application/wasm"; }
+    if smtp_equal_ascii(extension, ".wav") { return "audio/wav"; }
+    if smtp_equal_ascii(extension, ".webm") { return "audio/webm"; }
+    if smtp_equal_ascii(extension, ".webp") { return "image/webp"; }
+    if smtp_equal_ascii(extension, ".xbl") || smtp_equal_ascii(extension, ".xml")
+        || smtp_equal_ascii(extension, ".xsl") {
+        return "text/xml; charset=utf-8";
+    }
+    if smtp_equal_ascii(extension, ".xbm") { return "image/x-xbitmap"; }
+    if smtp_equal_ascii(extension, ".xht") || smtp_equal_ascii(extension, ".xhtml") {
+        return "application/xhtml+xml";
+    }
+    if smtp_equal_ascii(extension, ".xls") { return "application/vnd.ms-excel"; }
+    if smtp_equal_ascii(extension, ".xlsx") {
+        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    }
+    if smtp_equal_ascii(extension, ".zip") { return "application/zip"; }
+
+    // These common Unix MIME database extensions are also returned by Go on
+    // the supported Linux test host, though they are not Go built-in entries.
+    if smtp_equal_ascii(extension, ".aac") { return "audio/aac"; }
+    if smtp_equal_ascii(extension, ".log") { return "text/x-log"; }
+    if smtp_equal_ascii(extension, ".markdown") || smtp_equal_ascii(extension, ".md")
+        || smtp_equal_ascii(extension, ".mkd") {
+        return "text/markdown";
+    }
+    if smtp_equal_ascii(extension, ".mkv") { return "video/x-matroska"; }
     return "application/octet-stream";
 }

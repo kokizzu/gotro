@@ -30,6 +30,12 @@ fn main() {
     assert(mismatch_ca_pem.len > 0);
     var attachment_path: u8[>..] = [];
     assert(env("GOTRO_W2_MAIL_ATTACHMENT_PATH", attachment_path));
+    var audio_path: u8[>..] = [];
+    assert(env("GOTRO_W2_MAIL_AUDIO_PATH", audio_path));
+    var json_path: u8[>..] = [];
+    assert(env("GOTRO_W2_MAIL_JSON_PATH", json_path));
+    var zip_path: u8[>..] = [];
+    assert(env("GOTRO_W2_MAIL_ZIP_PATH", zip_path));
 
     var config = W2Mail::NewMailer("sender@example.test", "fixture-password", "localhost", smtp_port);
     config.TrustedCAPEM = ca_pem;
@@ -63,6 +69,13 @@ fn main() {
     let raw_send_error = W2Mail::SendRaw(config, raw_message);
     assert(raw_send_error.len == 0);
     assert(raw_message.From == config.Username);
+
+    var typed_files = A::NewStringList();
+    A::StringListPush(typed_files, audio_path);
+    A::StringListPush(typed_files, json_path);
+    A::StringListPush(typed_files, zip_path);
+    let typed_attachment_error = W2Mail::SendSyncAttachBCC(config, bcc, "Automatic attachment MIME types", "<p>typed files</p>", typed_files);
+    assert(typed_attachment_error.len == 0);
 
     var mismatch = W2Mail::NewMailer("sender@example.test", "fixture-password", "localhost", mismatch_port);
     mismatch.TrustedCAPEM = mismatch_ca_pem;

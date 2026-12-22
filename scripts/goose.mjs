@@ -8021,6 +8021,12 @@ async function runW2MailIntegration() {
   const fixtureDirectory = mkdtempSync(path.join(os.tmpdir(), 'gotro-w2-mail-fixture-'));
   const attachmentPath = path.join(fixtureDirectory, 'note.txt');
   writeFileSync(attachmentPath, 'attachment-data');
+  const audioPath = path.join(fixtureDirectory, 'clip.MP3');
+  const jsonPath = path.join(fixtureDirectory, 'data.JSON');
+  const zipPath = path.join(fixtureDirectory, 'archive.ZIP');
+  writeFileSync(audioPath, 'audio-data');
+  writeFileSync(jsonPath, '{"fixture":true}');
+  writeFileSync(zipPath, 'zip-data');
   const peers = [];
 
   function createPeer(certificate) {
@@ -8141,6 +8147,9 @@ async function runW2MailIntegration() {
         GOTRO_W2_MAIL_CA_PATH: trustedCertificate.certificatePath,
         GOTRO_W2_MAIL_MISMATCH_CA_PATH: mismatchedCertificate.certificatePath,
         GOTRO_W2_MAIL_ATTACHMENT_PATH: attachmentPath,
+        GOTRO_W2_MAIL_AUDIO_PATH: audioPath,
+        GOTRO_W2_MAIL_JSON_PATH: jsonPath,
+        GOTRO_W2_MAIL_ZIP_PATH: zipPath,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -8160,8 +8169,8 @@ async function runW2MailIntegration() {
       throw new Error(`Goose SMTP integration failed (${result.code ?? result.signal}): ${childOutput}`);
     }
     if (trustedPeer.errors.length > 0) throw new Error(`SMTP fixture errors: ${trustedPeer.errors.join('; ')}`);
-    if (trustedPeer.messages.length !== 2) throw new Error(`SMTP fixture received ${trustedPeer.messages.length} messages`);
-    if (trustedPeer.recipients.join(',') !== 'sender@example.test,hidden@example.test,raw-recipient@example.test') {
+    if (trustedPeer.messages.length !== 3) throw new Error(`SMTP fixture received ${trustedPeer.messages.length} messages`);
+    if (trustedPeer.recipients.join(',') !== 'sender@example.test,hidden@example.test,raw-recipient@example.test,sender@example.test,hidden@example.test') {
       throw new Error(`SMTP envelope recipients = ${trustedPeer.recipients.join(',')}`);
     }
     const message = trustedPeer.messages[0];
@@ -8216,8 +8225,16 @@ async function runW2MailIntegration() {
       || !rawMessage.includes('To: raw-recipient@example.test\r\n')
       || !rawMessage.includes('Subject: SMTP default From\r\n')
       || !rawMessage.includes(Buffer.from('raw body').toString('base64'))
-      || trustedPeer.commands.filter((command) => command === 'MAIL FROM:<sender@example.test>').length !== 2) {
+      || trustedPeer.commands.filter((command) => command === 'MAIL FROM:<sender@example.test>').length !== 3) {
       throw new Error('Goose SendRaw did not default From to the SMTP username in the sent message and envelope');
+    }
+    const typedAttachmentMessage = parseMIMEEntity(trustedPeer.messages[2]);
+    if (mimeType(typedAttachmentMessage) !== 'multipart/mixed' || typedAttachmentMessage.children.length !== 4
+      || mimeType(typedAttachmentMessage.children[0]) !== 'text/html'
+      || mimeType(typedAttachmentMessage.children[1]) !== 'audio/mpeg'
+      || mimeType(typedAttachmentMessage.children[2]) !== 'application/json'
+      || mimeType(typedAttachmentMessage.children[3]) !== 'application/zip') {
+      throw new Error(`Goose file attachments did not receive Go MIME types: ${typedAttachmentMessage.children.map((part) => part.headers.get('content-type')).join(', ')}`);
     }
     if (!trustedPeer.commands.some((command) => command.startsWith('AUTH PLAIN '))) {
       throw new Error('SMTP peer did not receive AUTH PLAIN over STARTTLS');
