@@ -1,13 +1,13 @@
 import std;
 import os;
-import A from "../../A";
-import B from "../../B";
-import F from "../../F";
-import I from "../../I";
-import L from "../../L";
-import S from "../../S";
-import Dummy from "../Dummy";
-import X from "../../X";
+import A from "../A";
+import B from "../B";
+import F from "../F";
+import I from "../I";
+import L from "../L";
+import S from "../S";
+import Dummy from "./Dummy";
+import X from "../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 namespace RamCache;

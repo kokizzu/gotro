@@ -824,6 +824,9 @@ selected by a predicate during infrequent grouped invalidation. Predicates must
 not mutate the same cache. Go treats a nil predicate as a no-op; Goose supplies
 the predicate as a required generic callback.
 
+The Goose source is `D/RamCache.goose`, alongside Go's `D/ramcache.go`; it
+keeps the `RamCache` namespace so existing `RamCache::...` calls remain stable.
+
 Go's `NewRamCache` returns a `*RamCache`; Goose callers initialize a
 caller-owned `RamCache::Cache` with `RamCache::Init` or `InitBytes`. Goose root
 structs cannot be returned as values, so its cache uses caller-owned storage.

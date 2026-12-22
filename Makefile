@@ -40,7 +40,7 @@ test-d-quote-alias-parity:
 # Full focused Go/Goose parity check for RamCache behavior.
 test-ramcache-parity:
 	go test -count=1 ./D -run '^TestRamCache(DebugEvents|DebugToggleConcurrent|DeletePrefix|DeleteWhere|PerEntryTTL|ExpiredEntryRemainsUntilRead|TypedHelpers|KeyLengthBoundary|ShardedCapacityEviction|OverwriteEvictionGeneration|DeleteMarkerConsumesShardCapacity|ShardRingWrapGap|ShardRingWrapAfterGrowth|OversizedMarkerEvictsShard)$$'
-	$(MAKE) -s goose-test-file TEST_FILE=D/RamCache/RamCache_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=D/ramcache_test.goose
 
 # Backward-compatible focused target names run the complete parity check.
 test-ramcache-prefix-parity test-ramcache-ttl-parity: test-ramcache-parity

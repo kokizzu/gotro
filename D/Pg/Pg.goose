@@ -5,7 +5,7 @@ import Dummy from "../Dummy";
 import F from "../../F";
 import L from "../../L";
 import M from "../../M";
-import RamCache from "../RamCache";
+import RamCache from "..";
 import S from "../../S";
 import T from "../../T";
 import X from "../../X";

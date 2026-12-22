@@ -24,7 +24,7 @@ import PgTls from "./PgTls";
 import PgSession from "./Session";
 import Pg from ".";
 import M from "../../M";
-import RamCache from "../RamCache";
+import RamCache from "..";
 import os;
 
 fn seed_query_cache_json_ttl(

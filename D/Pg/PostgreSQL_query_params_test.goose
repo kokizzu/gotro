@@ -25,7 +25,7 @@ import Pg from ".";
 import .PostgreSQL_model;
 import .PostgreSQL_query_params;
 import M from "../../M";
-import RamCache from "../RamCache";
+import RamCache from "..";
 import os;
 
 fn test_query_params_model(model: Pg::TableModel&, fields: X::AnyArray&) {

@@ -24,7 +24,7 @@ import PgTls from "./PgTls";
 import Pg from ".";
 import .PostgreSQL_model;
 import M from "../../M";
-import RamCache from "../RamCache";
+import RamCache from "..";
 import os;
 
 fn main() {

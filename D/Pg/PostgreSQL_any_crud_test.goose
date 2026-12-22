@@ -27,7 +27,7 @@ import .PostgreSQL_model;
 import .PostgreSQL_query_params;
 import .PostgreSQL_row;
 import M from "../../M";
-import RamCache from "../RamCache";
+import RamCache from "..";
 import os;
 import W2 from "../../W2";
 import W2Http from "../../W2/http";

@@ -23,7 +23,7 @@ import tls.record;
 import x509.pool;
 import PgTls from "./PgTls";
 import Pg from ".";
-import RamCache from "../RamCache";
+import RamCache from "..";
 import W2 from "../../W2";
 import W2Http from "../../W2/http";
 import os;
