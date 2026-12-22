@@ -87,7 +87,9 @@ type gooseStructMapperContext struct {
 // representation and are parsed/serialized through X::Any during conversion.
 // Exact JSON-number spellings are preserved, while object key order and
 // whitespace are canonicalized. The zero value is JSON null, matching a nil Go
-// RawMessage; explicitly empty or malformed JSON is rejected.
+// RawMessage; explicitly empty or malformed JSON is rejected. Direct fields
+// preserve nil versus non-nil empty state, so `omitempty` omits both and
+// `omitzero` omits only nil, matching Go's encoding/json behavior.
 // Nested collections that cannot be represented as native Goose fields use
 // owned X::Any values and are checked recursively while decoding. Go map
 // fields use owned X::Any maps in the generated record, preserving dynamic
@@ -96,22 +98,20 @@ type gooseStructMapperContext struct {
 // for field names and exclusions, defaulting to `json`; set it to
 // `msgpack` for MessagePack records. The generator honors `omitempty` for
 // supported field kinds. For JSON tags, `omitzero` supports built-in scalar
-// values, encoding/json.Number, time.Time, maps, and one-level pointers to
-// those values. Fixed arrays with supported scalar elements, including strings,
-// encoding/json.Number, and time.Time, plus zero-length fixed arrays, are also
-// supported. X::Any-backed struct slices and nested collection slices preserve
-// nil versus non-nil empty values. Plain aliases to supported types are allowed.
-// Named scalar, map, fixed-array, and X::Any-backed slice types are allowed with
+// values, encoding/json.Number, time.Time, maps, typed slices, direct
+// json.RawMessage values, and one-level pointers to those values. Fixed arrays
+// with supported scalar elements, including strings, encoding/json.Number, and
+// time.Time, plus zero-length fixed arrays, are also supported. X::Any-backed
+// and typed slices preserve nil versus non-nil empty values. Plain aliases to
+// supported types are allowed. Named scalar, map, fixed-array, typed slice, and
+// X::Any-backed slice types are allowed with
 // `omitzero` only when PackageSources contains every other non-test source file
 // in the same package, so the generator can prove that no custom IsZero method
-// exists. Typed primitive, string, and byte slices remain unsupported because
-// their generated storage cannot distinguish nil from non-nil empty slices.
+// exists.
 // Pointer chains, composite fixed arrays, structs, custom IsZero methods, and
 // named types whose full method set is unavailable also fail generation.
-// Multi-level pointer fields with
-// `omitempty` and direct json.RawMessage fields with `omitempty` are rejected
-// because the generated representation cannot preserve the distinction those
-// cases need.
+// Multi-level pointer fields with `omitempty` are rejected because the
+// generated representation cannot preserve the distinctions those cases need.
 // For the json tag, `string` is honored for bool, numeric, string, and
 // encoding/json.Number fields, including pointer fields; unsupported field
 // shapes ignore it as encoding/json does. Generated JSON mappers also accept
@@ -506,9 +506,6 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 				if mappedField.pointerDepth > 1 {
 					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitempty with pointer chains is not supported", goName, name.Name)
 				}
-				if mappedField.kind == "json_raw_message" && !mappedField.pointer {
-					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitempty for direct json.RawMessage is not supported because nil and empty bytes cannot be distinguished", goName, name.Name)
-				}
 			}
 			if omitZero {
 				if mapper.hasCustomIsZeroMethod(field.Type) {
@@ -522,6 +519,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 					mappedField.kind == "timestamp" || mappedField.kind == "map" || mappedField.kind == "fixed_array" ||
 					mappedField.kind == "fixed_string_array" ||
 					mappedField.kind == "binary" || mappedField.kind == "slice" || mappedField.kind == "string_slice" ||
+					mappedField.kind == "json_raw_message" ||
 					mappedField.kind == "struct_slice" || mappedField.kind == "dynamic_array" ||
 					(mappedField.kind == "fixed_dynamic_array" && mappedField.length == 0)
 				if !supported {
@@ -876,7 +874,13 @@ func gooseMapperEmitOmit(output *strings.Builder, field gooseStructMapperField, 
 		return value + " != 0", nil
 	case "string", "json_number":
 		return value + ".len > 0", nil
-	case "binary", "slice":
+	case "binary", "slice", "json_raw_message":
+		if field.kind == "json_raw_message" {
+			if field.omitEmpty {
+				return "(!value." + gooseMapperNilName(field.name) + " && " + value + ".len > 0)", nil
+			}
+			return "!value." + gooseMapperNilName(field.name), nil
+		}
 		if field.omitZero && !field.omitEmpty {
 			return "(!value." + gooseMapperNilName(field.name) + " || " + value + ".len > 0)", nil
 		}
@@ -965,8 +969,6 @@ func gooseMapperEmitOmit(output *strings.Builder, field gooseStructMapperField, 
 			fmt.Fprintf(output, "%s}\n", indent)
 		}
 		return fmt.Sprintf("include_%d", index), nil
-	case "json_raw_message":
-		return "", fmt.Errorf("omitempty for direct json.RawMessage is not supported because nil and empty bytes cannot be distinguished")
 	default:
 		return "", fmt.Errorf("omitempty is not supported for field kind %s", field.kind)
 	}
@@ -1091,7 +1093,11 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 			field.kind == "struct_slice" || field.kind == "map" || field.kind == "dynamic_array" || field.kind == "fixed_dynamic_array" {
 			fmt.Fprintf(output, "    if found_%d {\n", index)
 			if gooseMapperTracksNilSlice(field) {
-				fmt.Fprintf(output, "        nil_slice_%d = X::AnyIsNull(item_%d);\n", index, index)
+				if field.kind == "json_raw_message" {
+					fmt.Fprintf(output, "        nil_slice_%d = false;\n", index)
+				} else {
+					fmt.Fprintf(output, "        nil_slice_%d = X::AnyIsNull(item_%d);\n", index, index)
+				}
 			}
 			if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "        ", "false"); err != nil {
 				return err
@@ -1953,6 +1959,8 @@ func gooseMapperNilName(name string) string {
 func gooseMapperTracksNilSlice(field gooseStructMapperField) bool {
 	switch field.kind {
 	case "binary", "slice", "string_slice":
+		return true
+	case "json_raw_message":
 		return true
 	default:
 		return false

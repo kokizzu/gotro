@@ -1091,8 +1091,8 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   validated as JSON numbers. Imported `encoding/json.RawMessage` fields use
   byte slices in the generated record and convert through `X::Any`, preserving
   exact JSON-number spellings while canonicalizing object key order and
-  whitespace. The zero value is JSON `null`, matching a nil Go `RawMessage`;
-  explicitly empty or malformed JSON is rejected. Direct, pointer, slice,
+  whitespace. A nil Go `RawMessage` encodes as JSON `null`; explicitly empty or
+  malformed non-nil raw JSON is rejected. Direct, pointer, slice,
   fixed-array, and string-keyed map fields are supported. Nested collection
   values are owned `X::Any` values and are checked recursively against their Go
   field types, including fixed-size
@@ -1128,10 +1128,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   string keys. The generator honors the selected tag's field names, skips
   unexported fields and fields tagged `-`, and applies Go-compatible `omitempty`
   checks to supported scalar, pointer, slice, map, and array fields. Multi-level
-  pointer and direct `json.RawMessage` fields with `omitempty` are rejected
-  because the Goose representation cannot preserve the required distinctions.
+  pointer fields with `omitempty` are rejected because the Goose representation
+  cannot preserve the required distinctions.
   For JSON tags, `omitzero` supports built-in scalar values, `json.Number`,
-  `time.Time`, maps, and one-level pointers to those values. Fixed arrays with
+  `json.RawMessage`, `time.Time`, maps, typed slices, and one-level pointers to
+  those values. Fixed arrays with
   supported scalar elements, including strings, `json.Number`, and `time.Time`,
   and zero-length fixed arrays also follow Go's zero-value rule. Plain aliases to
   supported types are accepted. Struct slices and nested collection slices
@@ -1147,6 +1148,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   pointer-to-slice fields combine the nil flag with `has<Field>` presence.
   `omitzero` omits nil slices and retains non-nil empty slices; when combined with
   `omitempty`, both nil and empty slices are omitted.
+  Direct RawMessage fields also have an `isNil<Field>` flag. `omitempty` omits
+  nil and empty raw data, while `omitzero` omits only nil data; a non-nil empty
+  value still fails JSON conversion like Go's `json.Marshal`. JSON `null` decoded
+  into a direct RawMessage becomes the non-nil bytes `null`; for a pointer field,
+  JSON `null` clears its `has<Field>` presence bit.
   Named scalar, map, fixed-array, and `X::Any`-backed slice types are supported when
   `GooseStructMapperOptions.PackageSources` contains every other non-test
   source file from the same package, proving that no custom `IsZero` method is

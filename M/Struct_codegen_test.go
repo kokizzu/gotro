@@ -1296,6 +1296,33 @@ func TestGenerateGooseStructMapperSourceTimeTime(t *testing.T) {
 	}
 }
 
+func TestGenerateGooseStructMapperSourceRawMessageOptions(t *testing.T) {
+	source := []byte("package p\n" +
+		"import rawjson \"encoding/json\"\n" +
+		"type Wanted struct { Raw rawjson.RawMessage; Omitted rawjson.RawMessage `json:\",omitempty\"`; Zero rawjson.RawMessage `json:\",omitzero\"`; Both rawjson.RawMessage `json:\",omitempty,omitzero\"`; Optional *rawjson.RawMessage `json:\",omitempty\"` }\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with RawMessage options: %v", err)
+	}
+	for _, want := range []string{
+		"isNilRaw:",
+		"isNilOmitted:",
+		"isNilZero:",
+		"isNilBoth:",
+		"hasOptional:",
+		"isNilOptional:",
+		"if !value.isNilRaw",
+		"if (!value.isNilOmitted && value.Omitted.len > 0)",
+		"if !value.isNilZero",
+		"if (!value.isNilBoth && value.Both.len > 0)",
+		"X::AnyFromJsonExact(value.Raw)",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated RawMessage mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
 func TestGooseStructMapperRawMessageGoOracle(t *testing.T) {
 	value := SX{
 		"payload": json.RawMessage(`{"decimal":1.2300e-4,"integer":9007199254740993}`),
@@ -1310,6 +1337,41 @@ func TestGooseStructMapperRawMessageGoOracle(t *testing.T) {
 	}
 }
 
+func TestGooseStructMapperJSONRawMessageOmitOracle(t *testing.T) {
+	type values struct {
+		Plain        json.RawMessage  `json:"plain"`
+		EmptyOmit    json.RawMessage  `json:"emptyOmit,omitempty"`
+		Zero         json.RawMessage  `json:"zero,omitzero"`
+		Both         json.RawMessage  `json:"both,omitempty,omitzero"`
+		Optional     *json.RawMessage `json:"optional,omitempty"`
+		OptionalZero *json.RawMessage `json:"optionalZero,omitzero"`
+	}
+	zeroJSON, err := json.Marshal(values{})
+	if err != nil || string(zeroJSON) != `{"plain":null}` {
+		t.Fatalf("zero RawMessage fields = %s, %v", zeroJSON, err)
+	}
+	var nilRaw json.RawMessage
+	emptyJSON, err := json.Marshal(values{
+		EmptyOmit: json.RawMessage{}, Both: json.RawMessage{}, Optional: &nilRaw, OptionalZero: &nilRaw,
+	})
+	if err != nil || string(emptyJSON) != `{"plain":null,"optional":null,"optionalZero":null}` {
+		t.Fatalf("empty and pointer RawMessage fields = %s, %v", emptyJSON, err)
+	}
+	populatedJSON, err := json.Marshal(values{
+		Plain: json.RawMessage(`[1,2]`), EmptyOmit: json.RawMessage(`true`),
+		Zero: json.RawMessage(`{"zero":3}`), Both: json.RawMessage(`"both"`),
+	})
+	if err != nil || string(populatedJSON) != `{"plain":[1,2],"emptyOmit":true,"zero":{"zero":3},"both":"both"}` {
+		t.Fatalf("populated RawMessage fields = %s, %v", populatedJSON, err)
+	}
+	type zeroRaw struct {
+		Value json.RawMessage `json:",omitzero"`
+	}
+	if _, err := json.Marshal(zeroRaw{Value: json.RawMessage{}}); err == nil {
+		t.Fatal("non-nil empty RawMessage with omitzero unexpectedly marshaled")
+	}
+}
+
 func gooseMapperTimeFixtureSource() []byte {
 	return []byte("package example\n" +
 		"import (\nclock \"time\"\npayloadjson \"encoding/json\"\n)\n" +
@@ -1320,6 +1382,10 @@ func gooseMapperTimeFixtureSource() []byte {
 		"ByName map[string]clock.Time `json:\"byName\"`\n" +
 		"Fixed [2]clock.Time `json:\"fixed\"`\n" +
 		"RawPayload payloadjson.RawMessage `json:\"rawPayload\"`\n" +
+		"RawPayloadOmitEmpty payloadjson.RawMessage `json:\"rawPayloadOmitEmpty,omitempty\"`\n" +
+		"RawPayloadOmitZero payloadjson.RawMessage `json:\"rawPayloadOmitZero,omitzero\"`\n" +
+		"RawPayloadBoth payloadjson.RawMessage `json:\"rawPayloadBoth,omitempty,omitzero\"`\n" +
+		"OptionalRawPayload *payloadjson.RawMessage `json:\"optionalRawPayload,omitempty\"`\n" +
 		"RawPayloads []payloadjson.RawMessage `json:\"rawPayloads\"`\n" +
 		"FixedRawPayloads [2]payloadjson.RawMessage `json:\"fixedRawPayloads\"`\n" +
 		"RawPayloadByName map[string]payloadjson.RawMessage `json:\"rawPayloadByName\"`\n" +
@@ -1351,11 +1417,18 @@ const gooseMapperTimeFixtureMain = `fn main() {
         When: created,
         hasOptionalTime: true,
         OptionalTime: before_epoch,
-        Fixed: [created, before_epoch],
         isNilHistory: false,
+        Fixed: [created, before_epoch],
+        isNilRawPayload: false,
+        isNilRawPayloadOmitEmpty: false,
+        isNilRawPayloadOmitZero: false,
+        isNilRawPayloadBoth: false,
         History: copy(history),
         ByName: copy(by_name),
         RawPayload: "{\"decimal\":1.2300e-4,\"integer\":9007199254740993}",
+        RawPayloadOmitEmpty: "true",
+        RawPayloadOmitZero: "{\"zero\":3}",
+        RawPayloadBoth: "\"both\"",
         RawPayloads: copy(raw_values),
         FixedRawPayloads: copy(raw_values),
         RawPayloadByName: copy(raw_by_name),
@@ -1380,6 +1453,17 @@ const gooseMapperTimeFixtureMain = `fn main() {
     let encoded_raw, raw_found = X::AnyMapGetString(value, "rawPayload");
     let encoded_raw_text, encoded_raw_valid = X::AnyToJson(encoded_raw);
     assert(raw_found && encoded_raw_valid && encoded_raw_text == source.RawPayload);
+    let raw_omit_empty, raw_omit_empty_found = X::AnyMapGetString(value, "rawPayloadOmitEmpty");
+    let raw_omit_empty_text, raw_omit_empty_valid = X::AnyToJson(raw_omit_empty);
+    let raw_omit_zero, raw_omit_zero_found = X::AnyMapGetString(value, "rawPayloadOmitZero");
+    let raw_omit_zero_text, raw_omit_zero_valid = X::AnyToJson(raw_omit_zero);
+    let raw_both, raw_both_found = X::AnyMapGetString(value, "rawPayloadBoth");
+    let raw_both_text, raw_both_valid = X::AnyToJson(raw_both);
+    let _, optional_raw_found = X::AnyMapGetString(value, "optionalRawPayload");
+    assert(raw_omit_empty_found && raw_omit_empty_valid && raw_omit_empty_text == "true");
+    assert(raw_omit_zero_found && raw_omit_zero_valid && raw_omit_zero_text == "{\"zero\":3}");
+    assert(raw_both_found && raw_both_valid && raw_both_text == "\"both\"");
+    assert(!optional_raw_found);
     let encoded_raw_values, raw_values_found = X::AnyMapGetString(value, "rawPayloads");
     let encoded_raw_values_text, encoded_raw_values_valid = X::AnyToJson(encoded_raw_values);
     assert(raw_values_found && encoded_raw_values_valid && encoded_raw_values_text == "[{\"decimal\":1.2300e-4,\"integer\":9007199254740993},[null,{\"signedZero\":-0}]]");
@@ -1424,17 +1508,45 @@ const gooseMapperTimeFixtureMain = `fn main() {
     let null_pointer_patch, null_pointer_valid = X::AnyMapFromJson("{\"optionalTime\":null}");
     assert(null_pointer_valid && AuditRecordFromAny(null_pointer_patch, decoded));
     assert(!decoded.hasOptionalTime);
+    let raw_null_patch, raw_null_valid = X::AnyMapFromJson("{\"rawPayload\":null}");
+    assert(raw_null_valid && AuditRecordFromAny(raw_null_patch, decoded));
+    assert(!decoded.isNilRawPayload && decoded.RawPayload == "null");
+    let raw_null_pointer_patch, raw_null_pointer_valid = X::AnyMapFromJson("{\"optionalRawPayload\":null}");
+    assert(raw_null_pointer_valid && AuditRecordFromAny(raw_null_pointer_patch, decoded));
+    assert(!decoded.hasOptionalRawPayload && decoded.isNilOptionalRawPayload);
     let invalid_time_patch, invalid_time_valid = X::AnyMapFromJson("{\"when\":\"2024-02-30T00:00:00Z\"}");
     assert(invalid_time_valid && !AuditRecordFromAny(invalid_time_patch, decoded));
     assert(decoded.When.UnixSeconds == created.UnixSeconds && decoded.When.Nanoseconds == created.Nanoseconds);
     var invalid_raw_source = AuditRecord { .. };
     invalid_raw_source.RawPayload = "{\"bad\":]";
+    invalid_raw_source.isNilRawPayload = false;
     let invalid_raw_any = AuditRecordToAny(invalid_raw_source);
     assert(!X::AnyIsValid(invalid_raw_any));
     var empty_raw_source = AuditRecord { .. };
     empty_raw_source.RawPayload = [];
+    empty_raw_source.isNilRawPayload = false;
     let empty_raw_any = AuditRecordToAny(empty_raw_source);
     assert(!X::AnyIsValid(empty_raw_any));
+    var omitted_empty_raw_source = AuditRecord { .. };
+    omitted_empty_raw_source.RawPayloadOmitEmpty = [];
+    omitted_empty_raw_source.isNilRawPayloadOmitEmpty = false;
+    omitted_empty_raw_source.RawPayloadBoth = [];
+    omitted_empty_raw_source.isNilRawPayloadBoth = false;
+    let omitted_empty_raw_any = AuditRecordToAny(omitted_empty_raw_source);
+    assert(X::AnyIsValid(omitted_empty_raw_any));
+    let _, omitted_empty_raw_found = X::AnyMapGetString(omitted_empty_raw_any, "rawPayloadOmitEmpty");
+    let _, omitted_both_raw_found = X::AnyMapGetString(omitted_empty_raw_any, "rawPayloadBoth");
+    assert(!omitted_empty_raw_found && !omitted_both_raw_found);
+    var zero_empty_raw_source = AuditRecord { .. };
+    zero_empty_raw_source.RawPayloadOmitZero = [];
+    zero_empty_raw_source.isNilRawPayloadOmitZero = false;
+    let zero_empty_raw_any = AuditRecordToAny(zero_empty_raw_source);
+    assert(!X::AnyIsValid(zero_empty_raw_any));
+    var pointer_nil_raw_source = AuditRecord { .. };
+    pointer_nil_raw_source.hasOptionalRawPayload = true;
+    let pointer_nil_raw_any = AuditRecordToAny(pointer_nil_raw_source);
+    let pointer_nil_raw, pointer_nil_raw_found = X::AnyMapGetString(pointer_nil_raw_any, "optionalRawPayload");
+    assert(pointer_nil_raw_found && X::AnyIsNull(pointer_nil_raw));
     var zero_raw_source = AuditRecord { .. };
     let zero_raw_any = AuditRecordToAny(zero_raw_source);
     let zero_raw_value, zero_raw_found = X::AnyMapGetString(zero_raw_any, "rawPayload");
@@ -2635,7 +2747,6 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "non-struct", source: "package p\ntype Wanted int", typeName: "Wanted", wantError: "not a struct"},
 		{name: "generic", source: "package p\ntype Wanted[T any] struct { A T }", typeName: "Wanted", wantError: "generic types"},
 		{name: "omitempty pointer chain", source: "package p\ntype Wanted struct { A **int `json:\"a,omitempty\"` }", typeName: "Wanted", wantError: "omitempty with pointer chains"},
-		{name: "omitempty direct raw message", source: "package p\nimport \"encoding/json\"\ntype Wanted struct { A json.RawMessage `json:\"a,omitempty\"` }", typeName: "Wanted", wantError: "omitempty for direct json.RawMessage"},
 		{name: "fixed array with non-literal length", source: "package p\nconst count = 2\ntype Wanted struct { A [count]int }", typeName: "Wanted", wantError: "fixed-size arrays require a non-negative integer literal length"},
 		{name: "fixed array of unsupported elements", source: "package p\ntype Wanted struct { A [2]Unknown }", typeName: "Wanted", wantError: "unsupported Go field type Unknown"},
 		{name: "unsupported map key", source: "package p\ntype Wanted struct { A map[float64]string }", typeName: "Wanted", wantError: "map keys must be string, signed integer, or unsigned integer"},

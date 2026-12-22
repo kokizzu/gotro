@@ -14,17 +14,27 @@ import S from "../S";
 import X from "../X";
 
 root struct AuditRecord {
-    When:             X::Timestamp,
-    hasOptionalTime:  bool = false,
-    OptionalTime:     X::Timestamp,
-    isNilHistory:     bool = true,
-    Fixed:            X::Timestamp[2],
-    History:          X::Timestamp[>..] = [],
-    ByName:           X::Any            = X::AnyNull(),
-    RawPayload:       u8[>..]           = "null",
-    RawPayloads:      X::Any            = X::AnyNull(),
-    FixedRawPayloads: X::Any            = X::AnyNull(),
-    RawPayloadByName: X::Any            = X::AnyNull(),
+    When:                     X::Timestamp,
+    hasOptionalTime:          bool = false,
+    OptionalTime:             X::Timestamp,
+    isNilHistory:             bool = true,
+    Fixed:                    X::Timestamp[2],
+    isNilRawPayload:          bool              = true,
+    isNilRawPayloadOmitEmpty: bool              = true,
+    isNilRawPayloadOmitZero:  bool              = true,
+    isNilRawPayloadBoth:      bool              = true,
+    hasOptionalRawPayload:    bool              = false,
+    isNilOptionalRawPayload:  bool              = true,
+    History:                  X::Timestamp[>..] = [],
+    ByName:                   X::Any            = X::AnyNull(),
+    RawPayload:               u8[>..]           = "null",
+    RawPayloadOmitEmpty:      u8[>..]           = "null",
+    RawPayloadOmitZero:       u8[>..]           = "null",
+    RawPayloadBoth:           u8[>..]           = "null",
+    OptionalRawPayload:       u8[>..]           = "null",
+    RawPayloads:              X::Any            = X::AnyNull(),
+    FixedRawPayloads:         X::Any            = X::AnyNull(),
+    RawPayloadByName:         X::Any            = X::AnyNull(),
 }
 
 fn AuditRecordToAny(value: AuditRecord&) -> X::Any {
@@ -62,47 +72,91 @@ fn AuditRecordToAny(value: AuditRecord&) -> X::Any {
     let encoded_6 = X::AnyArrayFinish(array_6);
     let field_4 = encoded_6;
     if !X::AnyMapAppendString(result, "fixed", field_4) { return X::Any { .. }; }
-    let encoded_8, valid_8 = X::AnyFromJsonExact(value.RawPayload);
-    if !valid_8 { return X::Any { .. }; }
+    var encoded_8 = X::AnyNull();
+    if !value.isNilRawPayload {
+        let encoded_9, valid_9 = X::AnyFromJsonExact(value.RawPayload);
+        if !valid_9 { return X::Any { .. }; }
+        encoded_8 = copy(encoded_9);
+    }
     let field_5 = encoded_8;
     if !X::AnyMapAppendString(result, "rawPayload", field_5) { return X::Any { .. }; }
-    let encoded_9 = copy(value.RawPayloads);
-    let field_6 = encoded_9;
-    if !X::AnyMapAppendString(result, "rawPayloads", field_6) { return X::Any { .. }; }
-    var encoded_10 = X::AnyNull();
-    if X::AnyIsNull(value.FixedRawPayloads) {
-        var fixed_array_10 = X::AnyArrayBegin();
-        for fixed_position_10 in 2 {
-            let fixed_child_10 = X::AnyNull();
-            if !X::AnyArrayAppend(fixed_array_10, fixed_child_10) { return X::Any { .. }; }
+    if (!value.isNilRawPayloadOmitEmpty && value.RawPayloadOmitEmpty.len > 0) {
+        var encoded_10 = X::AnyNull();
+        if !value.isNilRawPayloadOmitEmpty {
+            let encoded_11, valid_11 = X::AnyFromJsonExact(value.RawPayloadOmitEmpty);
+            if !valid_11 { return X::Any { .. }; }
+            encoded_10 = copy(encoded_11);
         }
-        encoded_10 = X::AnyArrayFinish(fixed_array_10);
+        let field_6 = encoded_10;
+        if !X::AnyMapAppendString(result, "rawPayloadOmitEmpty", field_6) { return X::Any { .. }; }
+    }
+    if !value.isNilRawPayloadOmitZero {
+        var encoded_12 = X::AnyNull();
+        if !value.isNilRawPayloadOmitZero {
+            let encoded_13, valid_13 = X::AnyFromJsonExact(value.RawPayloadOmitZero);
+            if !valid_13 { return X::Any { .. }; }
+            encoded_12 = copy(encoded_13);
+        }
+        let field_7 = encoded_12;
+        if !X::AnyMapAppendString(result, "rawPayloadOmitZero", field_7) { return X::Any { .. }; }
+    }
+    if (!value.isNilRawPayloadBoth && value.RawPayloadBoth.len > 0) {
+        var encoded_14 = X::AnyNull();
+        if !value.isNilRawPayloadBoth {
+            let encoded_15, valid_15 = X::AnyFromJsonExact(value.RawPayloadBoth);
+            if !valid_15 { return X::Any { .. }; }
+            encoded_14 = copy(encoded_15);
+        }
+        let field_8 = encoded_14;
+        if !X::AnyMapAppendString(result, "rawPayloadBoth", field_8) { return X::Any { .. }; }
+    }
+    if value.hasOptionalRawPayload {
+        var encoded_16 = X::AnyNull();
+        if !value.isNilOptionalRawPayload {
+            let encoded_17, valid_17 = X::AnyFromJsonExact(value.OptionalRawPayload);
+            if !valid_17 { return X::Any { .. }; }
+            encoded_16 = copy(encoded_17);
+        }
+        let field_9 = copy(encoded_16);
+        if !X::AnyMapAppendString(result, "optionalRawPayload", field_9) { return X::Any { .. }; }
+    }
+    let encoded_18 = copy(value.RawPayloads);
+    let field_10 = encoded_18;
+    if !X::AnyMapAppendString(result, "rawPayloads", field_10) { return X::Any { .. }; }
+    var encoded_19 = X::AnyNull();
+    if X::AnyIsNull(value.FixedRawPayloads) {
+        var fixed_array_19 = X::AnyArrayBegin();
+        for fixed_position_19 in 2 {
+            let fixed_child_19 = X::AnyNull();
+            if !X::AnyArrayAppend(fixed_array_19, fixed_child_19) { return X::Any { .. }; }
+        }
+        encoded_19 = X::AnyArrayFinish(fixed_array_19);
     } else {
-        let fixed_count_10, fixed_count_valid_10 = X::AnyArrayLen(value.FixedRawPayloads);
-        if !fixed_count_valid_10 || fixed_count_10 != 2 { return X::Any { .. }; }
-        var fixed_array_10 = X::AnyArrayBegin();
-        for fixed_position_10 in fixed_count_10 {
-            let fixed_element_10, fixed_item_valid_10 = X::AnyArrayAt(value.FixedRawPayloads, fixed_position_10);
-            if !fixed_item_valid_10 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_10) && true {
-                if !X::AnyArrayAppend(fixed_array_10, fixed_element_10) { return X::Any { .. }; }
+        let fixed_count_19, fixed_count_valid_19 = X::AnyArrayLen(value.FixedRawPayloads);
+        if !fixed_count_valid_19 || fixed_count_19 != 2 { return X::Any { .. }; }
+        var fixed_array_19 = X::AnyArrayBegin();
+        for fixed_position_19 in fixed_count_19 {
+            let fixed_element_19, fixed_item_valid_19 = X::AnyArrayAt(value.FixedRawPayloads, fixed_position_19);
+            if !fixed_item_valid_19 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_19) && true {
+                if !X::AnyArrayAppend(fixed_array_19, fixed_element_19) { return X::Any { .. }; }
             } else {
-                var fixed_value_10: u8[>..] = "null";
-                let decoded_11, valid_11 = X::AnyToJson(fixed_element_10);
-                if !valid_11 { return X::Any { .. }; }
-                fixed_value_10 = copy(decoded_11);
-                let encoded_12, valid_12 = X::AnyFromJsonExact(fixed_value_10);
-                if !valid_12 { return X::Any { .. }; }
-                if !X::AnyArrayAppend(fixed_array_10, encoded_12) { return X::Any { .. }; }
+                var fixed_value_19: u8[>..] = "null";
+                let decoded_20, valid_20 = X::AnyToJson(fixed_element_19);
+                if !valid_20 { return X::Any { .. }; }
+                fixed_value_19 = copy(decoded_20);
+                let encoded_21, valid_21 = X::AnyFromJsonExact(fixed_value_19);
+                if !valid_21 { return X::Any { .. }; }
+                if !X::AnyArrayAppend(fixed_array_19, encoded_21) { return X::Any { .. }; }
             }
         }
-        encoded_10 = X::AnyArrayFinish(fixed_array_10);
+        encoded_19 = X::AnyArrayFinish(fixed_array_19);
     }
-    let field_7 = encoded_10;
-    if !X::AnyMapAppendString(result, "fixedRawPayloads", field_7) { return X::Any { .. }; }
-    let encoded_13 = copy(value.RawPayloadByName);
-    let field_8 = encoded_13;
-    if !X::AnyMapAppendString(result, "rawPayloadByName", field_8) { return X::Any { .. }; }
+    let field_11 = encoded_19;
+    if !X::AnyMapAppendString(result, "fixedRawPayloads", field_11) { return X::Any { .. }; }
+    let encoded_22 = copy(value.RawPayloadByName);
+    let field_12 = encoded_22;
+    if !X::AnyMapAppendString(result, "rawPayloadByName", field_12) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -187,74 +241,120 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
         }
     }
     var mapped_5 = copy(out.RawPayload);
+    var nil_slice_5 = out.isNilRawPayload;
     let item_5, found_5 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayload", []);
-    if found_5 && !X::AnyIsNull(item_5) {
+    if found_5 {
+        nil_slice_5 = false;
         let decoded_8, valid_8 = X::AnyToJson(item_5);
         if !valid_8 { return false; }
         mapped_5 = copy(decoded_8);
     }
-    var mapped_6 = copy(out.RawPayloads);
-    let item_6, found_6 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayloads", []);
+    var mapped_6 = copy(out.RawPayloadOmitEmpty);
+    var nil_slice_6 = out.isNilRawPayloadOmitEmpty;
+    let item_6, found_6 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayloadOmitEmpty", []);
     if found_6 {
-        if X::AnyIsNull(item_6) { mapped_6 = X::AnyNull(); }
-        else {
-            let count_9, count_valid_9 = X::AnyArrayLen(item_6);
-            if !count_valid_9 { return false; }
-            for position_9 in count_9 {
-                let array_item_9, item_valid_9 = X::AnyArrayAt(item_6, position_9);
-                if !item_valid_9 { return false; }
-                var array_value_9: u8[>..] = "null";
-                let decoded_10, valid_10 = X::AnyToJson(array_item_9);
-                if !valid_10 { return false; }
-                array_value_9 = copy(decoded_10);
-            }
-            mapped_6 = copy(item_6);
+        nil_slice_6 = false;
+        let decoded_9, valid_9 = X::AnyToJson(item_6);
+        if !valid_9 { return false; }
+        mapped_6 = copy(decoded_9);
+    }
+    var mapped_7 = copy(out.RawPayloadOmitZero);
+    var nil_slice_7 = out.isNilRawPayloadOmitZero;
+    let item_7, found_7 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayloadOmitZero", []);
+    if found_7 {
+        nil_slice_7 = false;
+        let decoded_10, valid_10 = X::AnyToJson(item_7);
+        if !valid_10 { return false; }
+        mapped_7 = copy(decoded_10);
+    }
+    var mapped_8 = copy(out.RawPayloadBoth);
+    var nil_slice_8 = out.isNilRawPayloadBoth;
+    let item_8, found_8 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayloadBoth", []);
+    if found_8 {
+        nil_slice_8 = false;
+        let decoded_11, valid_11 = X::AnyToJson(item_8);
+        if !valid_11 { return false; }
+        mapped_8 = copy(decoded_11);
+    }
+    var mapped_9 = copy(out.OptionalRawPayload);
+    var present_9 = out.hasOptionalRawPayload;
+    var nil_slice_9 = out.isNilOptionalRawPayload;
+    let item_9, found_9 = X::x_any_map_get_string_case_insensitive_except(value, "optionalRawPayload", []);
+    if found_9 {
+        if X::AnyIsNull(item_9) {
+            present_9 = false;
+            nil_slice_9 = true;
+            mapped_9 = "null";
+        } else {
+            nil_slice_9 = false;
+            let decoded_12, valid_12 = X::AnyToJson(item_9);
+            if !valid_12 { return false; }
+            mapped_9 = copy(decoded_12);
+            present_9 = true;
         }
     }
-    var mapped_7 = copy(out.FixedRawPayloads);
-    let item_7, found_7 = X::x_any_map_get_string_case_insensitive_except(value, "fixedRawPayloads", []);
-    if found_7 {
-        if !X::AnyIsNull(item_7) {
-            let count_11, count_valid_11 = X::AnyArrayLen(item_7);
-            if !count_valid_11 || count_11 != 2 { return false; }
-            var normalized_array_11 = X::AnyArrayBegin();
-            for position_11 in count_11 {
-                let array_item_11, item_valid_11 = X::AnyArrayAt(item_7, position_11);
-                if !item_valid_11 { return false; }
-                if X::AnyIsNull(array_item_11) && true {
-                    if !X::AnyArrayAppend(normalized_array_11, array_item_11) { return false; }
+    var mapped_10 = copy(out.RawPayloads);
+    let item_10, found_10 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayloads", []);
+    if found_10 {
+        if X::AnyIsNull(item_10) { mapped_10 = X::AnyNull(); }
+        else {
+            let count_13, count_valid_13 = X::AnyArrayLen(item_10);
+            if !count_valid_13 { return false; }
+            for position_13 in count_13 {
+                let array_item_13, item_valid_13 = X::AnyArrayAt(item_10, position_13);
+                if !item_valid_13 { return false; }
+                var array_value_13: u8[>..] = "null";
+                let decoded_14, valid_14 = X::AnyToJson(array_item_13);
+                if !valid_14 { return false; }
+                array_value_13 = copy(decoded_14);
+            }
+            mapped_10 = copy(item_10);
+        }
+    }
+    var mapped_11 = copy(out.FixedRawPayloads);
+    let item_11, found_11 = X::x_any_map_get_string_case_insensitive_except(value, "fixedRawPayloads", []);
+    if found_11 {
+        if !X::AnyIsNull(item_11) {
+            let count_15, count_valid_15 = X::AnyArrayLen(item_11);
+            if !count_valid_15 || count_15 != 2 { return false; }
+            var normalized_array_15 = X::AnyArrayBegin();
+            for position_15 in count_15 {
+                let array_item_15, item_valid_15 = X::AnyArrayAt(item_11, position_15);
+                if !item_valid_15 { return false; }
+                if X::AnyIsNull(array_item_15) && true {
+                    if !X::AnyArrayAppend(normalized_array_15, array_item_15) { return false; }
                 } else {
-                    var array_value_11: u8[>..] = "null";
-                    let decoded_12, valid_12 = X::AnyToJson(array_item_11);
-                    if !valid_12 { return false; }
-                    array_value_11 = copy(decoded_12);
-                    let encoded_13, valid_13 = X::AnyFromJsonExact(array_value_11);
-                    if !valid_13 { return false; }
-                    if !X::AnyArrayAppend(normalized_array_11, encoded_13) { return false; }
+                    var array_value_15: u8[>..] = "null";
+                    let decoded_16, valid_16 = X::AnyToJson(array_item_15);
+                    if !valid_16 { return false; }
+                    array_value_15 = copy(decoded_16);
+                    let encoded_17, valid_17 = X::AnyFromJsonExact(array_value_15);
+                    if !valid_17 { return false; }
+                    if !X::AnyArrayAppend(normalized_array_15, encoded_17) { return false; }
                 }
             }
-            mapped_7 = X::AnyArrayFinish(normalized_array_11);
+            mapped_11 = X::AnyArrayFinish(normalized_array_15);
         }
     }
-    var mapped_8 = copy(out.RawPayloadByName);
-    let item_8, found_8 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayloadByName", []);
-    if found_8 {
-        if X::AnyIsNull(item_8) { mapped_8 = X::AnyNull(); }
+    var mapped_12 = copy(out.RawPayloadByName);
+    let item_12, found_12 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayloadByName", []);
+    if found_12 {
+        if X::AnyIsNull(item_12) { mapped_12 = X::AnyNull(); }
         else {
-            if X::AnyKind(item_8) != X::AnyKindMap { return false; }
-            let count_14, count_valid_14 = X::AnyMapLen(item_8);
-            if !count_valid_14 { return false; }
-            for position_14 in count_14 {
-                let key_any_14, value_any_14, entry_valid_14 = X::AnyMapEntry(item_8, position_14);
-                if !entry_valid_14 { return false; }
-                let map_key_14, key_valid_14 = X::AnyAsString(key_any_14);
-                if !key_valid_14 { return false; }
-                var map_value_14: u8[>..] = "null";
-                let decoded_15, valid_15 = X::AnyToJson(value_any_14);
-                if !valid_15 { return false; }
-                map_value_14 = copy(decoded_15);
+            if X::AnyKind(item_12) != X::AnyKindMap { return false; }
+            let count_18, count_valid_18 = X::AnyMapLen(item_12);
+            if !count_valid_18 { return false; }
+            for position_18 in count_18 {
+                let key_any_18, value_any_18, entry_valid_18 = X::AnyMapEntry(item_12, position_18);
+                if !entry_valid_18 { return false; }
+                let map_key_18, key_valid_18 = X::AnyAsString(key_any_18);
+                if !key_valid_18 { return false; }
+                var map_value_18: u8[>..] = "null";
+                let decoded_19, valid_19 = X::AnyToJson(value_any_18);
+                if !valid_19 { return false; }
+                map_value_18 = copy(decoded_19);
             }
-            mapped_8 = copy(item_8);
+            mapped_12 = copy(item_12);
         }
     }
     out.When = mapped_0;
@@ -265,9 +365,19 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
     out.ByName = copy(mapped_3);
     out.Fixed = mapped_4;
     out.RawPayload = copy(mapped_5);
-    out.RawPayloads = copy(mapped_6);
-    out.FixedRawPayloads = copy(mapped_7);
-    out.RawPayloadByName = copy(mapped_8);
+    out.isNilRawPayload = nil_slice_5;
+    out.RawPayloadOmitEmpty = copy(mapped_6);
+    out.isNilRawPayloadOmitEmpty = nil_slice_6;
+    out.RawPayloadOmitZero = copy(mapped_7);
+    out.isNilRawPayloadOmitZero = nil_slice_7;
+    out.RawPayloadBoth = copy(mapped_8);
+    out.isNilRawPayloadBoth = nil_slice_8;
+    out.OptionalRawPayload = copy(mapped_9);
+    out.hasOptionalRawPayload = present_9;
+    out.isNilOptionalRawPayload = nil_slice_9;
+    out.RawPayloads = copy(mapped_10);
+    out.FixedRawPayloads = copy(mapped_11);
+    out.RawPayloadByName = copy(mapped_12);
     return true;
 }
 
@@ -293,17 +403,24 @@ fn main() {
     assert(X::AnyMapAppendString(by_name_builder, "primary", by_name_timestamp));
     let by_name = X::AnyMapFinish(by_name_builder);
     var source = AuditRecord {
-        When:             created,
-        hasOptionalTime:  true,
-        OptionalTime:     before_epoch,
-        Fixed:            [created, before_epoch],
-        isNilHistory:     false,
-        History:          copy(history),
-        ByName:           copy(by_name),
-        RawPayload:       "{\"decimal\":1.2300e-4,\"integer\":9007199254740993}",
-        RawPayloads:      copy(raw_values),
-        FixedRawPayloads: copy(raw_values),
-        RawPayloadByName: copy(raw_by_name),
+        When:                     created,
+        hasOptionalTime:          true,
+        OptionalTime:             before_epoch,
+        isNilHistory:             false,
+        Fixed:                    [created, before_epoch],
+        isNilRawPayload:          false,
+        isNilRawPayloadOmitEmpty: false,
+        isNilRawPayloadOmitZero:  false,
+        isNilRawPayloadBoth:      false,
+        History:                  copy(history),
+        ByName:                   copy(by_name),
+        RawPayload:               "{\"decimal\":1.2300e-4,\"integer\":9007199254740993}",
+        RawPayloadOmitEmpty:      "true",
+        RawPayloadOmitZero:       "{\"zero\":3}",
+        RawPayloadBoth:           "\"both\"",
+        RawPayloads:              copy(raw_values),
+        FixedRawPayloads:         copy(raw_values),
+        RawPayloadByName:         copy(raw_by_name),
         ..
     };
 
@@ -325,6 +442,17 @@ fn main() {
     let encoded_raw, raw_found = X::AnyMapGetString(value, "rawPayload");
     let encoded_raw_text, encoded_raw_valid = X::AnyToJson(encoded_raw);
     assert(raw_found && encoded_raw_valid && encoded_raw_text == source.RawPayload);
+    let raw_omit_empty, raw_omit_empty_found = X::AnyMapGetString(value, "rawPayloadOmitEmpty");
+    let raw_omit_empty_text, raw_omit_empty_valid = X::AnyToJson(raw_omit_empty);
+    let raw_omit_zero, raw_omit_zero_found = X::AnyMapGetString(value, "rawPayloadOmitZero");
+    let raw_omit_zero_text, raw_omit_zero_valid = X::AnyToJson(raw_omit_zero);
+    let raw_both, raw_both_found = X::AnyMapGetString(value, "rawPayloadBoth");
+    let raw_both_text, raw_both_valid = X::AnyToJson(raw_both);
+    let _, optional_raw_found = X::AnyMapGetString(value, "optionalRawPayload");
+    assert(raw_omit_empty_found && raw_omit_empty_valid && raw_omit_empty_text == "true");
+    assert(raw_omit_zero_found && raw_omit_zero_valid && raw_omit_zero_text == "{\"zero\":3}");
+    assert(raw_both_found && raw_both_valid && raw_both_text == "\"both\"");
+    assert(!optional_raw_found);
     let encoded_raw_values, raw_values_found = X::AnyMapGetString(value, "rawPayloads");
     let encoded_raw_values_text, encoded_raw_values_valid = X::AnyToJson(encoded_raw_values);
     assert(raw_values_found && encoded_raw_values_valid && encoded_raw_values_text == "[{\"decimal\":1.2300e-4,\"integer\":9007199254740993},[null,{\"signedZero\":-0}]]");
@@ -369,17 +497,45 @@ fn main() {
     let null_pointer_patch, null_pointer_valid = X::AnyMapFromJson("{\"optionalTime\":null}");
     assert(null_pointer_valid && AuditRecordFromAny(null_pointer_patch, decoded));
     assert(!decoded.hasOptionalTime);
+    let raw_null_patch, raw_null_valid = X::AnyMapFromJson("{\"rawPayload\":null}");
+    assert(raw_null_valid && AuditRecordFromAny(raw_null_patch, decoded));
+    assert(!decoded.isNilRawPayload && decoded.RawPayload == "null");
+    let raw_null_pointer_patch, raw_null_pointer_valid = X::AnyMapFromJson("{\"optionalRawPayload\":null}");
+    assert(raw_null_pointer_valid && AuditRecordFromAny(raw_null_pointer_patch, decoded));
+    assert(!decoded.hasOptionalRawPayload && decoded.isNilOptionalRawPayload);
     let invalid_time_patch, invalid_time_valid = X::AnyMapFromJson("{\"when\":\"2024-02-30T00:00:00Z\"}");
     assert(invalid_time_valid && !AuditRecordFromAny(invalid_time_patch, decoded));
     assert(decoded.When.UnixSeconds == created.UnixSeconds && decoded.When.Nanoseconds == created.Nanoseconds);
     var invalid_raw_source = AuditRecord { .. };
     invalid_raw_source.RawPayload = "{\"bad\":]";
+    invalid_raw_source.isNilRawPayload = false;
     let invalid_raw_any = AuditRecordToAny(invalid_raw_source);
     assert(!X::AnyIsValid(invalid_raw_any));
     var empty_raw_source = AuditRecord { .. };
     empty_raw_source.RawPayload = [];
+    empty_raw_source.isNilRawPayload = false;
     let empty_raw_any = AuditRecordToAny(empty_raw_source);
     assert(!X::AnyIsValid(empty_raw_any));
+    var omitted_empty_raw_source = AuditRecord { .. };
+    omitted_empty_raw_source.RawPayloadOmitEmpty = [];
+    omitted_empty_raw_source.isNilRawPayloadOmitEmpty = false;
+    omitted_empty_raw_source.RawPayloadBoth = [];
+    omitted_empty_raw_source.isNilRawPayloadBoth = false;
+    let omitted_empty_raw_any = AuditRecordToAny(omitted_empty_raw_source);
+    assert(X::AnyIsValid(omitted_empty_raw_any));
+    let _, omitted_empty_raw_found = X::AnyMapGetString(omitted_empty_raw_any, "rawPayloadOmitEmpty");
+    let _, omitted_both_raw_found = X::AnyMapGetString(omitted_empty_raw_any, "rawPayloadBoth");
+    assert(!omitted_empty_raw_found && !omitted_both_raw_found);
+    var zero_empty_raw_source = AuditRecord { .. };
+    zero_empty_raw_source.RawPayloadOmitZero = [];
+    zero_empty_raw_source.isNilRawPayloadOmitZero = false;
+    let zero_empty_raw_any = AuditRecordToAny(zero_empty_raw_source);
+    assert(!X::AnyIsValid(zero_empty_raw_any));
+    var pointer_nil_raw_source = AuditRecord { .. };
+    pointer_nil_raw_source.hasOptionalRawPayload = true;
+    let pointer_nil_raw_any = AuditRecordToAny(pointer_nil_raw_source);
+    let pointer_nil_raw, pointer_nil_raw_found = X::AnyMapGetString(pointer_nil_raw_any, "optionalRawPayload");
+    assert(pointer_nil_raw_found && X::AnyIsNull(pointer_nil_raw));
     var zero_raw_source = AuditRecord { .. };
     let zero_raw_any = AuditRecordToAny(zero_raw_source);
     let zero_raw_value, zero_raw_found = X::AnyMapGetString(zero_raw_any, "rawPayload");
