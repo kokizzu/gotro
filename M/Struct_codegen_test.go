@@ -109,8 +109,9 @@ func gooseMapperOmitZeroStructFixtureSource() []byte {
 
 func gooseMapperOmitZeroArrayFixtureSource() []byte {
 	return []byte("package example\n" +
+		"import \"encoding/json\"\n" +
 		"type ArrayChild struct { Count int; Enabled bool; Labels map[string]int }\n" +
-		"type Wanted struct { Children [2]ArrayChild `json:\",omitzero\"`; Groups [2][]ArrayChild `json:\",omitzero\"`; Matrix [2][2]int `json:\",omitzero\"`; Pointers [2]*int `json:\",omitzero\"`; PointerChildren [2]*ArrayChild `json:\",omitzero\"`; PointerMatrix [2][2]*int `json:\",omitzero\"`; Bytes [2][]byte `json:\",omitzero\"`; Ints [2][]int `json:\",omitzero\"`; Texts [2][]string `json:\",omitzero\"` }\n")
+		"type Wanted struct { Children [2]ArrayChild `json:\",omitzero\"`; Groups [2][]ArrayChild `json:\",omitzero\"`; Matrix [2][2]int `json:\",omitzero\"`; Pointers [2]*int `json:\",omitzero\"`; PointerChildren [2]*ArrayChild `json:\",omitzero\"`; PointerMatrix [2][2]*int `json:\",omitzero\"`; Bytes [2][]byte `json:\",omitzero\"`; Ints [2][]int `json:\",omitzero\"`; Texts [2][]string `json:\",omitzero\"`; Numbers [2][2]json.Number `json:\",omitzero\"` }\n")
 }
 
 const gooseMapperOmitZeroStructFixtureMain = `fn main() {
@@ -190,6 +191,34 @@ const gooseMapperOmitZeroArrayFixtureMain = `fn main() {
     let matrix, matrix_valid = X::AnyFromJsonExact("[[0,0],[1,0]]");
     assert(matrix_valid);
     value.Matrix = copy(matrix);
+    let number_input, number_input_valid = X::AnyFromJsonExact("{\"Numbers\":[[0,1.20],[-0,1e+2]]}");
+    assert(number_input_valid);
+    var number_decoded = Wanted { .. };
+    assert(WantedFromAny(number_input, number_decoded));
+    let number_any = WantedToAny(number_decoded);
+    let number_json, number_json_valid = X::AnyToJson(number_any);
+    assert(number_json_valid && number_json == "{\"Numbers\":[[0,1.20],[-0,1e+2]]}");
+    let number_round_trip = WantedToAny(number_decoded);
+    let number_round_trip_json, number_round_trip_valid = X::AnyToJson(number_round_trip);
+    assert(number_round_trip_valid && number_round_trip_json == number_json);
+    let native_number_input, native_number_input_valid = X::AnyFromJson("{\"Numbers\":[[18446744073709551615,1.5],[-2,3]]}");
+    assert(native_number_input_valid);
+    var native_number_decoded = Wanted { .. };
+    assert(WantedFromAny(native_number_input, native_number_decoded));
+    let native_number_any = WantedToAny(native_number_decoded);
+    let native_number_json, native_number_json_valid = X::AnyToJson(native_number_any);
+    assert(native_number_json_valid && native_number_json == "{\"Numbers\":[[18446744073709551615,1.5],[-2,3]]}");
+    let null_number_input, null_number_input_valid = X::AnyFromJsonExact("{\"Numbers\":[[null,1],[2,3]]}");
+    assert(null_number_input_valid);
+    var null_number_decoded = Wanted { .. };
+    assert(WantedFromAny(null_number_input, null_number_decoded));
+    let null_number_any = WantedToAny(null_number_decoded);
+    let null_number_json, null_number_json_valid = X::AnyToJson(null_number_any);
+    assert(null_number_json_valid && null_number_json == "{\"Numbers\":[[0,1],[2,3]]}");
+    let malformed_numbers, malformed_numbers_valid = X::AnyFromJsonExact("{\"Numbers\":[[0],[1,2]]}");
+    assert(malformed_numbers_valid);
+    var invalid_number_target = Wanted { .. };
+    assert(!WantedFromAny(malformed_numbers, invalid_number_target));
     let pointers, pointers_valid = X::AnyFromJsonExact("[null,0]");
     assert(pointers_valid);
     value.Pointers = copy(pointers);
@@ -508,7 +537,6 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero(t *testing.T)
 		{name: "struct with custom IsZero method", source: "package p\ntype Child struct { Value int }; func (Child) IsZero() bool { return false }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
 		{name: "fixed array with pointer to nullable slice elements", source: "package p\ntype Wanted struct { Values [2]*[]int `json:\",omitzero\"` }"},
 		{name: "fixed array with pointer to nullable byte slice elements", source: "package p\ntype Wanted struct { Values [2]*[]byte `json:\",omitzero\"` }"},
-		{name: "nested fixed array with json.Number elements", source: "package p\nimport \"encoding/json\"; type Wanted struct { Values [2][2]json.Number `json:\",omitzero\"` }"},
 		{name: "named scalar method set", source: "package p\ntype Count int64; type Wanted struct { Value Count `json:\",omitzero\"` }"},
 		{name: "named map method set", source: "package p\ntype Labels map[string]int; type Wanted struct { Values Labels `json:\",omitzero\"` }"},
 		{name: "custom IsZero method", source: "package p\ntype Count int; func (Count) IsZero() bool { return true }; type Wanted struct { Value Count `json:\",omitzero\"` }"},
@@ -659,6 +687,10 @@ func TestGenerateGooseStructMapperSourceOmitZeroCompositeArrays(t *testing.T) {
 		"X::AnyArrayLen(value.Children)",
 		"Wanted_ArrayChildIsZero(composite_struct_",
 		"X::AnyArrayLen(value.Matrix)",
+		"X::AnyAsJsonNumber(composite_item_",
+		"X::AnyKind(array_item_",
+		"X::AnyAsUInt(array_item_",
+		"X::AnyToJson(array_item_",
 		"X::AnyIsNull(composite_item_3000)",
 	} {
 		if !strings.Contains(generated, want) {
@@ -693,9 +725,10 @@ func TestGooseStructMapperJSONOmitZeroCompositeArraysOracle(t *testing.T) {
 		Labels  map[string]int
 	}
 	type values struct {
-		Children [2]child   `json:",omitzero"`
-		Groups   [2][]child `json:",omitzero"`
-		Matrix   [2][2]int  `json:",omitzero"`
+		Children [2]child          `json:",omitzero"`
+		Groups   [2][]child        `json:",omitzero"`
+		Matrix   [2][2]int         `json:",omitzero"`
+		Numbers  [2][2]json.Number `json:",omitzero"`
 	}
 	zeroJSON, err := json.Marshal(values{})
 	if err != nil || string(zeroJSON) != `{}` {
@@ -705,10 +738,30 @@ func TestGooseStructMapperJSONOmitZeroCompositeArraysOracle(t *testing.T) {
 		Children: [2]child{{}, {Count: 3, Enabled: true}},
 		Groups:   [2][]child{{}, nil},
 		Matrix:   [2][2]int{{}, {1, 0}},
+		Numbers:  [2][2]json.Number{{"0", "1.20"}, {"-0", "1e+2"}},
 	})
-	const want = `{"Children":[{"Count":0,"Enabled":false,"Labels":null},{"Count":3,"Enabled":true,"Labels":null}],"Groups":[[],null],"Matrix":[[0,0],[1,0]]}`
+	const want = `{"Children":[{"Count":0,"Enabled":false,"Labels":null},{"Count":3,"Enabled":true,"Labels":null}],"Groups":[[],null],"Matrix":[[0,0],[1,0]],"Numbers":[[0,1.20],[-0,1e+2]]}`
 	if err != nil || string(gotJSON) != want {
 		t.Fatalf("nonzero composite arrays = %s, %v; want %s", gotJSON, err, want)
+	}
+	const nativeJSON = `{"Numbers":[[18446744073709551615,1.5],[-2,3]]}`
+	var nativeValues values
+	if err := json.Unmarshal([]byte(nativeJSON), &nativeValues); err != nil {
+		t.Fatalf("unmarshal composite json.Number array: %v", err)
+	}
+	nativeRoundTrip, err := json.Marshal(nativeValues)
+	if err != nil || string(nativeRoundTrip) != nativeJSON {
+		t.Fatalf("round-trip composite json.Number array = %s, %v; want %s", nativeRoundTrip, err, nativeJSON)
+	}
+	const nullNumberJSON = `{"Numbers":[[null,1],[2,3]]}`
+	var nullNumberValues values
+	if err := json.Unmarshal([]byte(nullNumberJSON), &nullNumberValues); err != nil {
+		t.Fatalf("unmarshal null composite json.Number array: %v", err)
+	}
+	nullNumberRoundTrip, err := json.Marshal(nullNumberValues)
+	const wantNullNumberJSON = `{"Numbers":[[0,1],[2,3]]}`
+	if err != nil || string(nullNumberRoundTrip) != wantNullNumberJSON {
+		t.Fatalf("round-trip null composite json.Number array = %s, %v; want %s", nullNumberRoundTrip, err, wantNullNumberJSON)
 	}
 }
 

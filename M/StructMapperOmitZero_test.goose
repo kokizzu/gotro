@@ -556,9 +556,25 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
     var mapped_6 = copy(out.Number);
     let item_6, found_6 = X::x_any_map_get_string_case_insensitive_except(value, "Number", []);
     if found_6 && !X::AnyIsNull(item_6) {
-        let decoded_6, valid_6 = X::AnyAsJsonNumber(item_6);
-        if !valid_6 { return false; }
-        mapped_6 = str(decoded_6);
+        if X::AnyIsNull(item_6) {
+            mapped_6 = "";
+        } else if X::AnyKind(item_6) == X::AnyKindInt {
+            let integer_6, integer_valid_6 = X::AnyAsInt(item_6);
+            if !integer_valid_6 { return false; }
+            mapped_6 = I::ToS(integer_6);
+        } else if X::AnyKind(item_6) == X::AnyKindUInt {
+            let unsigned_6, unsigned_valid_6 = X::AnyAsUInt(item_6);
+            if !unsigned_valid_6 { return false; }
+            mapped_6 = I::UToS(unsigned_6);
+        } else if X::AnyKind(item_6) == X::AnyKindFloat {
+            let float_text_6, float_valid_6 = X::AnyToJson(item_6);
+            if !float_valid_6 { return false; }
+            mapped_6 = copy(float_text_6);
+        } else {
+            let decoded_6, valid_6 = X::AnyAsJsonNumber(item_6);
+            if !valid_6 { return false; }
+            mapped_6 = str(decoded_6);
+        }
     }
     var mapped_7 = out.Optional;
     var present_7 = out.hasOptional;
@@ -837,9 +853,25 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
                 let array_item_33, item_valid_33 = X::AnyArrayAt(item_23, position_33);
                 if !item_valid_33 { return false; }
                 var array_value_33: u8[>..] = [];
-                let decoded_34, valid_34 = X::AnyAsJsonNumber(array_item_33);
-                if !valid_34 { return false; }
-                array_value_33 = str(decoded_34);
+                if X::AnyIsNull(array_item_33) {
+                    array_value_33 = "";
+                } else if X::AnyKind(array_item_33) == X::AnyKindInt {
+                    let integer_34, integer_valid_34 = X::AnyAsInt(array_item_33);
+                    if !integer_valid_34 { return false; }
+                    array_value_33 = I::ToS(integer_34);
+                } else if X::AnyKind(array_item_33) == X::AnyKindUInt {
+                    let unsigned_34, unsigned_valid_34 = X::AnyAsUInt(array_item_33);
+                    if !unsigned_valid_34 { return false; }
+                    array_value_33 = I::UToS(unsigned_34);
+                } else if X::AnyKind(array_item_33) == X::AnyKindFloat {
+                    let float_text_34, float_valid_34 = X::AnyToJson(array_item_33);
+                    if !float_valid_34 { return false; }
+                    array_value_33 = copy(float_text_34);
+                } else {
+                    let decoded_34, valid_34 = X::AnyAsJsonNumber(array_item_33);
+                    if !valid_34 { return false; }
+                    array_value_33 = str(decoded_34);
+                }
                 A::StringListPush(decoded_strings_33, array_value_33);
             }
             mapped_23 = copy(decoded_strings_33);
@@ -947,9 +979,25 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
                 let array_item_44, item_valid_44 = X::AnyArrayAt(item_28, position_44);
                 if !item_valid_44 { return false; }
                 var array_value_44: u8[>..] = [];
-                let decoded_45, valid_45 = X::AnyAsJsonNumber(array_item_44);
-                if !valid_45 { return false; }
-                array_value_44 = str(decoded_45);
+                if X::AnyIsNull(array_item_44) {
+                    array_value_44 = "";
+                } else if X::AnyKind(array_item_44) == X::AnyKindInt {
+                    let integer_45, integer_valid_45 = X::AnyAsInt(array_item_44);
+                    if !integer_valid_45 { return false; }
+                    array_value_44 = I::ToS(integer_45);
+                } else if X::AnyKind(array_item_44) == X::AnyKindUInt {
+                    let unsigned_45, unsigned_valid_45 = X::AnyAsUInt(array_item_44);
+                    if !unsigned_valid_45 { return false; }
+                    array_value_44 = I::UToS(unsigned_45);
+                } else if X::AnyKind(array_item_44) == X::AnyKindFloat {
+                    let float_text_45, float_valid_45 = X::AnyToJson(array_item_44);
+                    if !float_valid_45 { return false; }
+                    array_value_44 = copy(float_text_45);
+                } else {
+                    let decoded_45, valid_45 = X::AnyAsJsonNumber(array_item_44);
+                    if !valid_45 { return false; }
+                    array_value_44 = str(decoded_45);
+                }
                 A::StringListPush(decoded_strings_44, array_value_44);
             }
             mapped_28 = copy(decoded_strings_44);

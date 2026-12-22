@@ -1832,9 +1832,25 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     var mapped_37 = copy(out.Amount);
     let item_37, found_37 = X::x_any_map_get_string_case_insensitive_except(value, "amount", []);
     if found_37 && !X::AnyIsNull(item_37) {
-        let decoded_99, valid_99 = X::AnyAsJsonNumber(item_37);
-        if !valid_99 { return false; }
-        mapped_37 = str(decoded_99);
+        if X::AnyIsNull(item_37) {
+            mapped_37 = "";
+        } else if X::AnyKind(item_37) == X::AnyKindInt {
+            let integer_99, integer_valid_99 = X::AnyAsInt(item_37);
+            if !integer_valid_99 { return false; }
+            mapped_37 = I::ToS(integer_99);
+        } else if X::AnyKind(item_37) == X::AnyKindUInt {
+            let unsigned_99, unsigned_valid_99 = X::AnyAsUInt(item_37);
+            if !unsigned_valid_99 { return false; }
+            mapped_37 = I::UToS(unsigned_99);
+        } else if X::AnyKind(item_37) == X::AnyKindFloat {
+            let float_text_99, float_valid_99 = X::AnyToJson(item_37);
+            if !float_valid_99 { return false; }
+            mapped_37 = copy(float_text_99);
+        } else {
+            let decoded_99, valid_99 = X::AnyAsJsonNumber(item_37);
+            if !valid_99 { return false; }
+            mapped_37 = str(decoded_99);
+        }
     }
     var mapped_38 = copy(out.Numbers);
     var nil_slice_38 = out.isNilNumbers;
@@ -1850,9 +1866,25 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
                 let array_item_100, item_valid_100 = X::AnyArrayAt(item_38, position_100);
                 if !item_valid_100 { return false; }
                 var array_value_100: u8[>..] = [];
-                let decoded_101, valid_101 = X::AnyAsJsonNumber(array_item_100);
-                if !valid_101 { return false; }
-                array_value_100 = str(decoded_101);
+                if X::AnyIsNull(array_item_100) {
+                    array_value_100 = "";
+                } else if X::AnyKind(array_item_100) == X::AnyKindInt {
+                    let integer_101, integer_valid_101 = X::AnyAsInt(array_item_100);
+                    if !integer_valid_101 { return false; }
+                    array_value_100 = I::ToS(integer_101);
+                } else if X::AnyKind(array_item_100) == X::AnyKindUInt {
+                    let unsigned_101, unsigned_valid_101 = X::AnyAsUInt(array_item_100);
+                    if !unsigned_valid_101 { return false; }
+                    array_value_100 = I::UToS(unsigned_101);
+                } else if X::AnyKind(array_item_100) == X::AnyKindFloat {
+                    let float_text_101, float_valid_101 = X::AnyToJson(array_item_100);
+                    if !float_valid_101 { return false; }
+                    array_value_100 = copy(float_text_101);
+                } else {
+                    let decoded_101, valid_101 = X::AnyAsJsonNumber(array_item_100);
+                    if !valid_101 { return false; }
+                    array_value_100 = str(decoded_101);
+                }
                 A::StringListPush(decoded_strings_100, array_value_100);
             }
             mapped_38 = copy(decoded_strings_100);
@@ -1869,9 +1901,25 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
                 let array_item_102, item_valid_102 = X::AnyArrayAt(item_39, position_102);
                 if !item_valid_102 { return false; }
                 var array_value_102: u8[>..] = [];
-                let decoded_103, valid_103 = X::AnyAsJsonNumber(array_item_102);
-                if !valid_103 { return false; }
-                array_value_102 = str(decoded_103);
+                if X::AnyIsNull(array_item_102) {
+                    array_value_102 = "";
+                } else if X::AnyKind(array_item_102) == X::AnyKindInt {
+                    let integer_103, integer_valid_103 = X::AnyAsInt(array_item_102);
+                    if !integer_valid_103 { return false; }
+                    array_value_102 = I::ToS(integer_103);
+                } else if X::AnyKind(array_item_102) == X::AnyKindUInt {
+                    let unsigned_103, unsigned_valid_103 = X::AnyAsUInt(array_item_102);
+                    if !unsigned_valid_103 { return false; }
+                    array_value_102 = I::UToS(unsigned_103);
+                } else if X::AnyKind(array_item_102) == X::AnyKindFloat {
+                    let float_text_103, float_valid_103 = X::AnyToJson(array_item_102);
+                    if !float_valid_103 { return false; }
+                    array_value_102 = copy(float_text_103);
+                } else {
+                    let decoded_103, valid_103 = X::AnyAsJsonNumber(array_item_102);
+                    if !valid_103 { return false; }
+                    array_value_102 = str(decoded_103);
+                }
                 A::StringListPush(decoded_strings_102, array_value_102);
             }
             mapped_39 = copy(decoded_strings_102);
@@ -1891,9 +1939,25 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
                 let map_key_104, key_valid_104 = X::AnyAsString(key_any_104);
                 if !key_valid_104 { return false; }
                 var map_value_104: u8[>..] = [];
-                let decoded_105, valid_105 = X::AnyAsJsonNumber(value_any_104);
-                if !valid_105 { return false; }
-                map_value_104 = str(decoded_105);
+                if X::AnyIsNull(value_any_104) {
+                    map_value_104 = "";
+                } else if X::AnyKind(value_any_104) == X::AnyKindInt {
+                    let integer_105, integer_valid_105 = X::AnyAsInt(value_any_104);
+                    if !integer_valid_105 { return false; }
+                    map_value_104 = I::ToS(integer_105);
+                } else if X::AnyKind(value_any_104) == X::AnyKindUInt {
+                    let unsigned_105, unsigned_valid_105 = X::AnyAsUInt(value_any_104);
+                    if !unsigned_valid_105 { return false; }
+                    map_value_104 = I::UToS(unsigned_105);
+                } else if X::AnyKind(value_any_104) == X::AnyKindFloat {
+                    let float_text_105, float_valid_105 = X::AnyToJson(value_any_104);
+                    if !float_valid_105 { return false; }
+                    map_value_104 = copy(float_text_105);
+                } else {
+                    let decoded_105, valid_105 = X::AnyAsJsonNumber(value_any_104);
+                    if !valid_105 { return false; }
+                    map_value_104 = str(decoded_105);
+                }
             }
             mapped_40 = copy(item_40);
         }
@@ -1904,9 +1968,25 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     if found_41 {
         if X::AnyIsNull(item_41) { present_41 = false; }
         else {
-            let decoded_106, valid_106 = X::AnyAsJsonNumber(item_41);
-            if !valid_106 { return false; }
-            mapped_41 = str(decoded_106);
+            if X::AnyIsNull(item_41) {
+                mapped_41 = "";
+            } else if X::AnyKind(item_41) == X::AnyKindInt {
+                let integer_106, integer_valid_106 = X::AnyAsInt(item_41);
+                if !integer_valid_106 { return false; }
+                mapped_41 = I::ToS(integer_106);
+            } else if X::AnyKind(item_41) == X::AnyKindUInt {
+                let unsigned_106, unsigned_valid_106 = X::AnyAsUInt(item_41);
+                if !unsigned_valid_106 { return false; }
+                mapped_41 = I::UToS(unsigned_106);
+            } else if X::AnyKind(item_41) == X::AnyKindFloat {
+                let float_text_106, float_valid_106 = X::AnyToJson(item_41);
+                if !float_valid_106 { return false; }
+                mapped_41 = copy(float_text_106);
+            } else {
+                let decoded_106, valid_106 = X::AnyAsJsonNumber(item_41);
+                if !valid_106 { return false; }
+                mapped_41 = str(decoded_106);
+            }
             present_41 = true;
         }
     }

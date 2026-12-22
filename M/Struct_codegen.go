@@ -101,7 +101,9 @@ type gooseStructMapperContext struct {
 // values, encoding/json.Number, time.Time, maps, typed slices, direct
 // json.RawMessage values, and pointer chains to supported values. Fixed arrays
 // with supported scalar elements, including strings, encoding/json.Number, and
-// time.Time, plus zero-length fixed arrays, are also supported. X::Any-backed
+// time.Time, plus zero-length fixed arrays, are also supported. Composite
+// fixed arrays may contain nested fixed arrays of encoding/json.Number when
+// their values can be inspected recursively. X::Any-backed
 // and typed slices preserve nil versus non-nil empty values. Plain aliases to
 // supported types are allowed. Named scalar, map, fixed-array, typed slice, and
 // X::Any-backed slice types, plus direct local struct fields, are allowed with
@@ -664,7 +666,7 @@ func gooseMapperFixedArrayOmitZeroSupported(field gooseStructMapperField) bool {
 	case "fixed_array":
 		return field.element != nil && gooseMapperFixedArrayOmitZeroSupported(*field.element)
 	case "fixed_string_array":
-		return field.element != nil && field.element.kind == "string"
+		return field.element != nil && (field.element.kind == "string" || field.element.kind == "json_number")
 	case "fixed_dynamic_array":
 		return field.length == 0 || (field.element != nil && gooseMapperFixedArrayOmitZeroSupported(*field.element))
 	default:
@@ -1214,7 +1216,7 @@ func gooseMapperAnyFieldIsZero(
 		return zero, nil
 	}
 	switch field.kind {
-	case "bool", "int", "uint", "float", "string":
+	case "bool", "int", "uint", "float", "string", "json_number":
 		reader := "AnyAsString"
 		if field.kind == "bool" {
 			reader = "AnyAsBool"
@@ -1224,6 +1226,8 @@ func gooseMapperAnyFieldIsZero(
 			reader = "AnyAsUInt"
 		} else if field.kind == "float" {
 			reader = "AnyAsFloat"
+		} else if field.kind == "json_number" {
+			reader = "AnyAsJsonNumber"
 		}
 		decoded := fmt.Sprintf("composite_value_%d", index)
 		valid := fmt.Sprintf("composite_valid_%d", index)
@@ -1231,7 +1235,7 @@ func gooseMapperAnyFieldIsZero(
 		switch field.kind {
 		case "bool":
 			fmt.Fprintf(output, "%svar %s = %s && !%s;\n", indent, zero, valid, decoded)
-		case "string":
+		case "string", "json_number":
 			fmt.Fprintf(output, "%svar %s = %s && %s.len == 0;\n", indent, zero, valid, decoded)
 		default:
 			fmt.Fprintf(output, "%svar %s = %s && %s == 0;\n", indent, zero, valid, decoded)
@@ -1725,9 +1729,31 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 		} else {
 			decoded := fmt.Sprintf("decoded_%d", index)
 			valid := fmt.Sprintf("valid_%d", index)
-			fmt.Fprintf(output, "%slet %s, %s = X::AnyAsJsonNumber(%s);\n", indent, decoded, valid, source)
-			fmt.Fprintf(output, "%sif !%s { %s }\n", indent, valid, failureReturn)
-			fmt.Fprintf(output, "%s%s = str(%s);\n", indent, target, decoded)
+			fmt.Fprintf(output, "%sif X::AnyIsNull(%s) {\n", indent, source)
+			fmt.Fprintf(output, "%s    %s = \"\";\n", indent, target)
+			fmt.Fprintf(output, "%s} else if X::AnyKind(%s) == X::AnyKindInt {\n", indent, source)
+			integer := fmt.Sprintf("integer_%d", index)
+			integerValid := fmt.Sprintf("integer_valid_%d", index)
+			fmt.Fprintf(output, "%s    let %s, %s = X::AnyAsInt(%s);\n", indent, integer, integerValid, source)
+			fmt.Fprintf(output, "%s    if !%s { %s }\n", indent, integerValid, failureReturn)
+			fmt.Fprintf(output, "%s    %s = I::ToS(%s);\n", indent, target, integer)
+			fmt.Fprintf(output, "%s} else if X::AnyKind(%s) == X::AnyKindUInt {\n", indent, source)
+			unsigned := fmt.Sprintf("unsigned_%d", index)
+			unsignedValid := fmt.Sprintf("unsigned_valid_%d", index)
+			fmt.Fprintf(output, "%s    let %s, %s = X::AnyAsUInt(%s);\n", indent, unsigned, unsignedValid, source)
+			fmt.Fprintf(output, "%s    if !%s { %s }\n", indent, unsignedValid, failureReturn)
+			fmt.Fprintf(output, "%s    %s = I::UToS(%s);\n", indent, target, unsigned)
+			fmt.Fprintf(output, "%s} else if X::AnyKind(%s) == X::AnyKindFloat {\n", indent, source)
+			floatText := fmt.Sprintf("float_text_%d", index)
+			floatValid := fmt.Sprintf("float_valid_%d", index)
+			fmt.Fprintf(output, "%s    let %s, %s = X::AnyToJson(%s);\n", indent, floatText, floatValid, source)
+			fmt.Fprintf(output, "%s    if !%s { %s }\n", indent, floatValid, failureReturn)
+			fmt.Fprintf(output, "%s    %s = copy(%s);\n", indent, target, floatText)
+			fmt.Fprintf(output, "%s} else {\n", indent)
+			fmt.Fprintf(output, "%s    let %s, %s = X::AnyAsJsonNumber(%s);\n", indent, decoded, valid, source)
+			fmt.Fprintf(output, "%s    if !%s { %s }\n", indent, valid, failureReturn)
+			fmt.Fprintf(output, "%s    %s = str(%s);\n", indent, target, decoded)
+			fmt.Fprintf(output, "%s}\n", indent)
 		}
 	case "json_raw_message":
 		decoded := fmt.Sprintf("decoded_%d", index)

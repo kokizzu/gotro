@@ -1200,15 +1200,16 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   and zero-length fixed arrays also follow Go's zero-value rule. Plain aliases to
   supported types are accepted. Composite fixed arrays tagged with `omitzero`
   are supported when their elements can be inspected exactly, including nested
-  structs and fixed arrays, scalar values, maps, and `X::Any`-backed collection
-  values. Pointer elements are supported when non-nil values cannot encode as
-  JSON `null`, including pointers to scalars, structs, and fixed arrays. Pointers
-  to maps, slices, and raw JSON remain unsupported because `X::Any` cannot
-  distinguish a nil pointer from a non-nil pointer to a nil payload. Native
-  slice elements preserve nil versus non-nil empty values through `X::AnyNull`
-  and an empty array or binary value; paired cases cover integer, string, and
-  byte slices. Direct raw JSON message elements and nested `json.Number` arrays
-  remain unsupported. Direct fixed arrays of `json.Number` remain supported.
+  structs, fixed arrays (including nested arrays with `json.Number` elements),
+  scalar values, maps, and `X::Any`-backed collections. Pointer elements are
+  supported when non-nil
+  values cannot encode as JSON `null`, including pointers to scalars, structs,
+  and fixed arrays. Pointers to maps, slices, and raw JSON remain unsupported
+  because `X::Any` cannot distinguish a nil pointer from a non-nil pointer to a
+  nil payload. Native slice elements preserve nil versus non-nil empty values
+  with `X::AnyNull` and an empty array or binary value; paired cases cover
+  integer, string, and byte slices. Direct raw JSON message elements remain
+  unsupported.
   Struct slices and nested collection slices
   stored as `X::Any` also preserve nil versus non-nil empty values: `omitzero`
   omits nil and retains an empty non-nil slice, while `omitempty` omits both.

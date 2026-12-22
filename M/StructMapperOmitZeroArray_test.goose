@@ -29,6 +29,7 @@ root struct Wanted {
     Bytes:           X::Any = X::AnyNull(),
     Ints:            X::Any = X::AnyNull(),
     Texts:           X::Any = X::AnyNull(),
+    Numbers:         X::Any = X::AnyNull(),
 }
 
 fn Wanted_ArrayChildIsZero(value: Wanted_ArrayChild&) -> bool {
@@ -708,6 +709,119 @@ fn WantedToAny(value: Wanted&) -> X::Any {
         let field_8 = encoded_38;
         if !X::AnyMapAppendString(result, "Texts", field_8) { return X::Any { .. }; }
     }
+    var composite_is_zero_9000 = X::AnyIsNull(value.Numbers);
+    if !composite_is_zero_9000 {
+        let composite_count_9000, composite_count_valid_9000 = X::AnyArrayLen(value.Numbers);
+        if composite_count_valid_9000 && composite_count_9000 == 2 {
+            composite_is_zero_9000 = true;
+            for composite_position_9000 in composite_count_9000 {
+                let composite_item_9000, composite_item_valid_9000 = X::AnyArrayAt(value.Numbers, composite_position_9000);
+                if !composite_item_valid_9000 { composite_is_zero_9000 = false; }
+                else {
+                    var composite_is_zero_9001 = X::AnyIsNull(composite_item_9000);
+                    if !composite_is_zero_9001 {
+                        let composite_count_9001, composite_count_valid_9001 = X::AnyArrayLen(composite_item_9000);
+                        if composite_count_valid_9001 && composite_count_9001 == 2 {
+                            composite_is_zero_9001 = true;
+                            for composite_position_9001 in composite_count_9001 {
+                                let composite_item_9001, composite_item_valid_9001 = X::AnyArrayAt(composite_item_9000, composite_position_9001);
+                                if !composite_item_valid_9001 { composite_is_zero_9001 = false; }
+                                else {
+                                    let composite_value_9002, composite_valid_9002 = X::AnyAsJsonNumber(composite_item_9001);
+                                    var composite_is_zero_9002 = composite_valid_9002 && composite_value_9002.len == 0;
+                                    if !(composite_is_zero_9002) { composite_is_zero_9001 = false; }
+                                }
+                            }
+                        }
+                    }
+                    if !(composite_is_zero_9001) { composite_is_zero_9000 = false; }
+                }
+            }
+        }
+    }
+    if !(composite_is_zero_9000) {
+        var encoded_43 = X::AnyNull();
+        if X::AnyIsNull(value.Numbers) {
+            var fixed_array_43 = X::AnyArrayBegin();
+            for fixed_position_43 in 2 {
+                var fixed_element_43 = A::NewStringList();
+                A::StringListPush(fixed_element_43, "");
+                A::StringListPush(fixed_element_43, "");
+                if A::StringListLen(fixed_element_43) != 2 { return X::Any { .. }; }
+                var array_44 = X::AnyArrayBegin();
+                for position_44 in 2 {
+                    let element_44 = A::StringListAt(fixed_element_43, position_44);
+                    let number_source_45 = if element_44.len == 0 { "0" } else { element_44 };
+                    let encoded_45, valid_45 = X::AnyJsonNumber(number_source_45);
+                    if !valid_45 { return X::Any { .. }; }
+                    if !X::AnyArrayAppend(array_44, encoded_45) { return X::Any { .. }; }
+                }
+                let encoded_44 = X::AnyArrayFinish(array_44);
+                if !X::AnyArrayAppend(fixed_array_43, encoded_44) { return X::Any { .. }; }
+            }
+            encoded_43 = X::AnyArrayFinish(fixed_array_43);
+        } else {
+            let fixed_count_43, fixed_count_valid_43 = X::AnyArrayLen(value.Numbers);
+            if !fixed_count_valid_43 || fixed_count_43 != 2 { return X::Any { .. }; }
+            var fixed_array_43 = X::AnyArrayBegin();
+            for fixed_position_43 in fixed_count_43 {
+                let fixed_element_43, fixed_item_valid_43 = X::AnyArrayAt(value.Numbers, fixed_position_43);
+                if !fixed_item_valid_43 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_43) && false {
+                    if !X::AnyArrayAppend(fixed_array_43, fixed_element_43) { return X::Any { .. }; }
+                } else {
+                    var fixed_value_43 = A::NewStringList();
+                    A::StringListPush(fixed_value_43, "");
+                    A::StringListPush(fixed_value_43, "");
+                    if !X::AnyIsNull(fixed_element_43) {
+                        let count_46, count_valid_46 = X::AnyArrayLen(fixed_element_43);
+                        if !count_valid_46 || count_46 != 2 { return X::Any { .. }; }
+                        var decoded_strings_46 = A::NewStringList();
+                        for position_46 in count_46 {
+                            let array_item_46, item_valid_46 = X::AnyArrayAt(fixed_element_43, position_46);
+                            if !item_valid_46 { return X::Any { .. }; }
+                            var array_value_46: u8[>..] = [];
+                            if X::AnyIsNull(array_item_46) {
+                                array_value_46 = "";
+                            } else if X::AnyKind(array_item_46) == X::AnyKindInt {
+                                let integer_47, integer_valid_47 = X::AnyAsInt(array_item_46);
+                                if !integer_valid_47 { return X::Any { .. }; }
+                                array_value_46 = I::ToS(integer_47);
+                            } else if X::AnyKind(array_item_46) == X::AnyKindUInt {
+                                let unsigned_47, unsigned_valid_47 = X::AnyAsUInt(array_item_46);
+                                if !unsigned_valid_47 { return X::Any { .. }; }
+                                array_value_46 = I::UToS(unsigned_47);
+                            } else if X::AnyKind(array_item_46) == X::AnyKindFloat {
+                                let float_text_47, float_valid_47 = X::AnyToJson(array_item_46);
+                                if !float_valid_47 { return X::Any { .. }; }
+                                array_value_46 = copy(float_text_47);
+                            } else {
+                                let decoded_47, valid_47 = X::AnyAsJsonNumber(array_item_46);
+                                if !valid_47 { return X::Any { .. }; }
+                                array_value_46 = str(decoded_47);
+                            }
+                            A::StringListPush(decoded_strings_46, array_value_46);
+                        }
+                        fixed_value_43 = copy(decoded_strings_46);
+                    }
+                    if A::StringListLen(fixed_value_43) != 2 { return X::Any { .. }; }
+                    var array_48 = X::AnyArrayBegin();
+                    for position_48 in 2 {
+                        let element_48 = A::StringListAt(fixed_value_43, position_48);
+                        let number_source_49 = if element_48.len == 0 { "0" } else { element_48 };
+                        let encoded_49, valid_49 = X::AnyJsonNumber(number_source_49);
+                        if !valid_49 { return X::Any { .. }; }
+                        if !X::AnyArrayAppend(array_48, encoded_49) { return X::Any { .. }; }
+                    }
+                    let encoded_48 = X::AnyArrayFinish(array_48);
+                    if !X::AnyArrayAppend(fixed_array_43, encoded_48) { return X::Any { .. }; }
+                }
+            }
+            encoded_43 = X::AnyArrayFinish(fixed_array_43);
+        }
+        let field_9 = encoded_43;
+        if !X::AnyMapAppendString(result, "Numbers", field_9) { return X::Any { .. }; }
+    }
     return X::AnyMapFinish(result);
 }
 
@@ -1047,6 +1161,69 @@ fn WantedFromAny(value: X::Any&, out: Wanted&) -> bool {
             mapped_8 = X::AnyArrayFinish(normalized_array_32);
         }
     }
+    var mapped_9 = copy(out.Numbers);
+    let item_9, found_9 = X::x_any_map_get_string_case_insensitive_except(value, "Numbers", []);
+    if found_9 {
+        if !X::AnyIsNull(item_9) {
+            let count_37, count_valid_37 = X::AnyArrayLen(item_9);
+            if !count_valid_37 || count_37 != 2 { return false; }
+            var normalized_array_37 = X::AnyArrayBegin();
+            for position_37 in count_37 {
+                let array_item_37, item_valid_37 = X::AnyArrayAt(item_9, position_37);
+                if !item_valid_37 { return false; }
+                if X::AnyIsNull(array_item_37) && false {
+                    if !X::AnyArrayAppend(normalized_array_37, array_item_37) { return false; }
+                } else {
+                    var array_value_37 = A::NewStringList();
+                    A::StringListPush(array_value_37, "");
+                    A::StringListPush(array_value_37, "");
+                    if !X::AnyIsNull(array_item_37) {
+                        let count_38, count_valid_38 = X::AnyArrayLen(array_item_37);
+                        if !count_valid_38 || count_38 != 2 { return false; }
+                        var decoded_strings_38 = A::NewStringList();
+                        for position_38 in count_38 {
+                            let array_item_38, item_valid_38 = X::AnyArrayAt(array_item_37, position_38);
+                            if !item_valid_38 { return false; }
+                            var array_value_38: u8[>..] = [];
+                            if X::AnyIsNull(array_item_38) {
+                                array_value_38 = "";
+                            } else if X::AnyKind(array_item_38) == X::AnyKindInt {
+                                let integer_39, integer_valid_39 = X::AnyAsInt(array_item_38);
+                                if !integer_valid_39 { return false; }
+                                array_value_38 = I::ToS(integer_39);
+                            } else if X::AnyKind(array_item_38) == X::AnyKindUInt {
+                                let unsigned_39, unsigned_valid_39 = X::AnyAsUInt(array_item_38);
+                                if !unsigned_valid_39 { return false; }
+                                array_value_38 = I::UToS(unsigned_39);
+                            } else if X::AnyKind(array_item_38) == X::AnyKindFloat {
+                                let float_text_39, float_valid_39 = X::AnyToJson(array_item_38);
+                                if !float_valid_39 { return false; }
+                                array_value_38 = copy(float_text_39);
+                            } else {
+                                let decoded_39, valid_39 = X::AnyAsJsonNumber(array_item_38);
+                                if !valid_39 { return false; }
+                                array_value_38 = str(decoded_39);
+                            }
+                            A::StringListPush(decoded_strings_38, array_value_38);
+                        }
+                        array_value_37 = copy(decoded_strings_38);
+                    }
+                    if A::StringListLen(array_value_37) != 2 { return false; }
+                    var array_40 = X::AnyArrayBegin();
+                    for position_40 in 2 {
+                        let element_40 = A::StringListAt(array_value_37, position_40);
+                        let number_source_41 = if element_40.len == 0 { "0" } else { element_40 };
+                        let encoded_41, valid_41 = X::AnyJsonNumber(number_source_41);
+                        if !valid_41 { return false; }
+                        if !X::AnyArrayAppend(array_40, encoded_41) { return false; }
+                    }
+                    let encoded_40 = X::AnyArrayFinish(array_40);
+                    if !X::AnyArrayAppend(normalized_array_37, encoded_40) { return false; }
+                }
+            }
+            mapped_9 = X::AnyArrayFinish(normalized_array_37);
+        }
+    }
     out.Children = copy(mapped_0);
     out.Groups = copy(mapped_1);
     out.Matrix = copy(mapped_2);
@@ -1056,6 +1233,7 @@ fn WantedFromAny(value: X::Any&, out: Wanted&) -> bool {
     out.Bytes = copy(mapped_6);
     out.Ints = copy(mapped_7);
     out.Texts = copy(mapped_8);
+    out.Numbers = copy(mapped_9);
     return true;
 }
 
@@ -1108,6 +1286,34 @@ fn main() {
     let matrix, matrix_valid = X::AnyFromJsonExact("[[0,0],[1,0]]");
     assert(matrix_valid);
     value.Matrix = copy(matrix);
+    let number_input, number_input_valid = X::AnyFromJsonExact("{\"Numbers\":[[0,1.20],[-0,1e+2]]}");
+    assert(number_input_valid);
+    var number_decoded = Wanted { .. };
+    assert(WantedFromAny(number_input, number_decoded));
+    let number_any = WantedToAny(number_decoded);
+    let number_json, number_json_valid = X::AnyToJson(number_any);
+    assert(number_json_valid && number_json == "{\"Numbers\":[[0,1.20],[-0,1e+2]]}");
+    let number_round_trip = WantedToAny(number_decoded);
+    let number_round_trip_json, number_round_trip_valid = X::AnyToJson(number_round_trip);
+    assert(number_round_trip_valid && number_round_trip_json == number_json);
+    let native_number_input, native_number_input_valid = X::AnyFromJson("{\"Numbers\":[[18446744073709551615,1.5],[-2,3]]}");
+    assert(native_number_input_valid);
+    var native_number_decoded = Wanted { .. };
+    assert(WantedFromAny(native_number_input, native_number_decoded));
+    let native_number_any = WantedToAny(native_number_decoded);
+    let native_number_json, native_number_json_valid = X::AnyToJson(native_number_any);
+    assert(native_number_json_valid && native_number_json == "{\"Numbers\":[[18446744073709551615,1.5],[-2,3]]}");
+    let null_number_input, null_number_input_valid = X::AnyFromJsonExact("{\"Numbers\":[[null,1],[2,3]]}");
+    assert(null_number_input_valid);
+    var null_number_decoded = Wanted { .. };
+    assert(WantedFromAny(null_number_input, null_number_decoded));
+    let null_number_any = WantedToAny(null_number_decoded);
+    let null_number_json, null_number_json_valid = X::AnyToJson(null_number_any);
+    assert(null_number_json_valid && null_number_json == "{\"Numbers\":[[0,1],[2,3]]}");
+    let malformed_numbers, malformed_numbers_valid = X::AnyFromJsonExact("{\"Numbers\":[[0],[1,2]]}");
+    assert(malformed_numbers_valid);
+    var invalid_number_target = Wanted { .. };
+    assert(!WantedFromAny(malformed_numbers, invalid_number_target));
     let pointers, pointers_valid = X::AnyFromJsonExact("[null,0]");
     assert(pointers_valid);
     value.Pointers = copy(pointers);
