@@ -1141,12 +1141,19 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   a nil outer pointer is omitted, while a non-nil outer pointer with a nil inner
   pointer is encoded as JSON `null`.
   For JSON tags, `omitzero` supports built-in scalar values, `json.Number`,
-  `json.RawMessage`, `time.Time`, maps, typed slices, and pointer chains to
-  those values. Pointer-chain omission follows outer-pointer presence, and
+  `json.RawMessage`, `time.Time`, maps, typed slices, direct local struct
+  fields, and pointer chains to those values. Direct structs use recursive
+  zero-value checks for their supported members, matching Go's struct
+  zero-value rule; their package method set must be fully supplied so custom
+  `IsZero` methods can be rejected. Structs with unexported or `json:"-"`
+  fields are rejected because Goose cannot inspect those values. Pointer-chain
+  omission follows outer-pointer presence, and
   JSON `null` clears that presence during decoding. Fixed arrays with
   supported scalar elements, including strings, `json.Number`, and `time.Time`,
   and zero-length fixed arrays also follow Go's zero-value rule. Plain aliases to
-  supported types are accepted. Struct slices and nested collection slices
+  supported types are accepted. Composite fixed arrays tagged with `omitzero`
+  remain unsupported, including when nested inside a direct struct field.
+  Struct slices and nested collection slices
   stored as `X::Any` also preserve nil versus non-nil empty values: `omitzero`
   omits nil and retains an empty non-nil slice, while `omitempty` omits both.
   Generated fields start as `X::AnyNull()` for Go's nil zero value; assign
