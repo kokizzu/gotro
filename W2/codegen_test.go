@@ -178,6 +178,11 @@ func TestWriteUrlAndGraphqlHelpers(t *testing.T) {
 		t.Fatalf("graphqlType should add model import: %#v", imports)
 	}
 
+	sfMapArray := StructField{Name: "TagGroups", Type: "string", MapKeyType: "string", IsArray: true, IsMap: true}
+	if got := r.graphqlType(&sfMapArray, imports, types); !strings.HasPrefix(got, "graphql.NewList(graphql.String)") {
+		t.Fatalf("graphqlType map-of-array should preserve Go's list schema: %q", got)
+	}
+
 	sfUnknown := StructField{Name: "Unknown", Type: "Whatever"}
 	if got := r.graphqlType(&sfUnknown, imports, types); got != "graphql.String, // Whatever" {
 		t.Fatalf("graphqlType unknown mismatch: %q", got)

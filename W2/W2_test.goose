@@ -1431,6 +1431,7 @@ fn main() {
     inputs.push(W2::StructField { Name: "Password", Type: "string", Tags: "graphql:\"-\"", .. });
     inputs.push(W2::StructField { Name: "Name", Type: "string", .. });
     inputs.push(W2::StructField { Name: "Tags", Type: "string", IsArray: true, .. });
+    inputs.push(W2::StructField { Name: "TagGroups", Type: "string", MapKeyType: "string", IsArray: true, IsMap: true, .. });
     inputs.push(W2::StructField { Name: "Metadata", Type: "string", MapKeyType: "string", IsMap: true, .. });
     inputs.push(W2::StructField { Name: "SessionToken", Type: "string", .. });
     var outputs: W2::StructField[>..] = [];
@@ -1570,7 +1571,7 @@ fn main() {
 
     let graphql = W2::BuildGraphqlSDL(config);
     assert(find(graphql, "type Mutation {") >= 0);
-    assert(find(graphql, "Login(userId: ID, name: String, tags: [String], metadata: String, sessionToken: String): LoginOut!") >= 0);
+    assert(find(graphql, "Login(userId: ID, name: String, tags: [String], tagGroups: [String], metadata: String, sessionToken: String): LoginOut!") >= 0);
     assert(find(graphql, "password") == -1);
     assert(find(graphql, "accessToken") == -1);
     assert(find(graphql, "refreshToken") == -1);
