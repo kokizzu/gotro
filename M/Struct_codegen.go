@@ -99,7 +99,7 @@ type gooseStructMapperContext struct {
 // `msgpack` for MessagePack records. The generator honors `omitempty` for
 // supported field kinds. For JSON tags, `omitzero` supports built-in scalar
 // values, encoding/json.Number, time.Time, maps, typed slices, direct
-// json.RawMessage values, and one-level pointers to those values. Fixed arrays
+// json.RawMessage values, and pointer chains to supported values. Fixed arrays
 // with supported scalar elements, including strings, encoding/json.Number, and
 // time.Time, plus zero-length fixed arrays, are also supported. X::Any-backed
 // and typed slices preserve nil versus non-nil empty values. Plain aliases to
@@ -108,10 +108,8 @@ type gooseStructMapperContext struct {
 // `omitzero` only when PackageSources contains every other non-test source file
 // in the same package, so the generator can prove that no custom IsZero method
 // exists.
-// Pointer chains, composite fixed arrays, structs, custom IsZero methods, and
-// named types whose full method set is unavailable also fail generation.
-// Multi-level pointer fields with `omitempty` are rejected because the
-// generated representation cannot preserve the distinctions those cases need.
+// Composite fixed arrays, structs, custom IsZero methods, and named types whose
+// full method set is unavailable also fail generation.
 // For the json tag, `string` is honored for bool, numeric, string, and
 // encoding/json.Number fields, including pointer fields; unsupported field
 // shapes ignore it as encoding/json does. Generated JSON mappers also accept
