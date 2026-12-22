@@ -196,9 +196,10 @@ test-l:
 
 # Go generator and compiled Goose tests for reflection-free struct mapper tags.
 test-goose-struct-mapper:
-	go test ./M -run '^(TestGenerateGooseStructMapperSource|TestGenerateGooseStructMapperSourcePointerChains|TestGenerateGooseStructMapperSourceOmitEmpty|TestGenerateGooseStructMapperSourceStringOption|TestGooseStructMapperJSONStringOptionOracle|TestGenerateGooseStructMapperSourceRejectsUnsupportedInput|TestGenerateGooseStructMapperIntegerMapKeys|TestGenerateGooseStructMapperIntegerMapKeyWidths|TestGoStructMapperEmbeddedFieldOracle|TestGoStructMapperIntegerMapKeyOracle)'
+	go test ./M -run '^(TestGenerateGooseStructMapperSource|TestGenerateGooseStructMapperSourcePointerChains|TestGenerateGooseStructMapperSourceOmitEmpty|TestGenerateGooseStructMapperSourceStringOption|TestGooseStructMapperJSONStringOptionOracle|TestGenerateGooseStructMapperSourceOmitZero|TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero|TestGooseStructMapperJSONOmitZeroOracle|TestGenerateGooseStructMapperSourceRejectsUnsupportedInput|TestGenerateGooseStructMapperIntegerMapKeys|TestGenerateGooseStructMapperIntegerMapKeyWidths|TestGoStructMapperEmbeddedFieldOracle|TestGoStructMapperIntegerMapKeyOracle)'
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapper_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperStringOption_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperOmitZero_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=X/Conversion_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperCollections_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperMsgpack_test.goose
@@ -279,6 +280,7 @@ update-goose-struct-mapper-fixtures:
 	UPDATE_GOOSE_MAPPER_FIXTURES=1 go test ./M -run '^TestUpdateGooseStructMapperFixtures$$'
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapper_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperStringOption_test.goose
+	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperOmitZero_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperCollections_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperMsgpack_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperCrypto_test.goose

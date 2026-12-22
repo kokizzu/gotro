@@ -1130,6 +1130,14 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   checks to supported scalar, pointer, slice, map, and array fields. Multi-level
   pointer and direct `json.RawMessage` fields with `omitempty` are rejected
   because the Goose representation cannot preserve the required distinctions.
+  For JSON tags, `omitzero` supports built-in scalar values, `json.Number`,
+  `time.Time`, maps, and one-level pointers to those values. Plain aliases to
+  supported types are also accepted. It follows Go's zero-value rule, so nil
+  maps are omitted while non-nil empty maps are retained unless `omitempty` is
+  also present. Pointer chains, slices, byte slices, arrays, structs, custom
+  `IsZero` methods, and named types fail generation when the full method set is
+  unavailable. The current Goose record cannot preserve their exact zero-value
+  behavior.
   Unsupported field types fail generation instead of being silently dropped.
   The decoder ignores unknown keys, preserves existing values for missing
   fields, treats null map values as dynamic null, marks pointer

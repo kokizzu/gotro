@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func gooseMapperFixtureSource() []byte {
@@ -44,6 +45,15 @@ func gooseMapperStringOptionFixtureSource() []byte {
 		"import \"encoding/json\"\n" +
 		"type StringOptions struct {\n" +
 		"Flag bool `json:\",string\"`; Signed int64 `json:\",string\"`; Unsigned uint64 `json:\",string\"`; Ratio float32 `json:\",string\"`; WideRatio float64 `json:\",string\"`; Text string `json:\",string\"`; Number json.Number `json:\",string\"`; Optional *int32 `json:\",string\"`; Omit int32 `json:\"omit,string,omitempty\"`; Values []int `json:\",string\"`\n" +
+		"}\n")
+}
+
+func gooseMapperOmitZeroFixtureSource() []byte {
+	return []byte("package example\n" +
+		"import \"encoding/json\"\n" +
+		"import \"time\"\n" +
+		"type OmitZeroOptions struct {\n" +
+		"Flag bool `json:\",omitzero\"`; Count int64 `json:\",omitzero\"`; Unsigned uint64 `json:\",omitzero\"`; Ratio float64 `json:\",omitzero\"`; SmallRatio float32 `json:\",omitzero\"`; Name string `json:\",omitzero\"`; Number json.Number `json:\",omitzero\"`; Optional *int32 `json:\",omitzero\"`; Moment time.Time `json:\",omitzero\"`; Labels map[string]int `json:\",omitzero\"`; Both map[string]int `json:\",omitempty,omitzero\"`\n" +
 		"}\n")
 }
 
@@ -200,6 +210,125 @@ func TestGenerateGooseStructMapperSourceStringOption(t *testing.T) {
 	}
 	if strings.Contains(msgpackGenerated, "quoted_text_0") {
 		t.Fatalf("JSON string option unexpectedly affected the msgpack tag namespace:\n%s", msgpackGenerated)
+	}
+}
+
+func TestGenerateGooseStructMapperSourceOmitZero(t *testing.T) {
+	generated, err := GenerateGooseStructMapperSource(gooseMapperOmitZeroFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "OmitZeroOptions",
+		GooseTypeName: "OmitZeroRecord",
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with omitzero: %v", err)
+	}
+	for _, want := range []string{
+		"if value.Flag",
+		"value.Count != 0",
+		"value.Unsigned != 0",
+		"value.Ratio != 0",
+		"value.SmallRatio != 0",
+		"value.Name.len > 0",
+		"value.Number.len > 0",
+		"value.hasOptional",
+		"(value.Moment.UnixSeconds != -62135596800 || value.Moment.Nanoseconds != 0)",
+		"!X::AnyIsNull(value.Labels)",
+		"X::AnyMapLen(value.Both)",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated omitzero mapper missing %q:\n%s", want, generated)
+		}
+	}
+	fixture, err := os.ReadFile("StructMapperOmitZero_test.goose")
+	if err != nil {
+		t.Fatalf("read compiled Goose omitzero fixture: %v", err)
+	}
+	mainStart := bytes.Index(fixture, []byte("fn main() {"))
+	fixtureGenerated := fixture[:max(0, mainStart)]
+	if mainStart < 0 || !bytes.Equal(fixtureGenerated, []byte(generated)) {
+		mismatch := 0
+		for mismatch < len(fixtureGenerated) && mismatch < len(generated) && fixtureGenerated[mismatch] == generated[mismatch] {
+			mismatch++
+		}
+		start := max(0, mismatch-24)
+		wantEnd := min(len(generated), mismatch+48)
+		gotEnd := min(len(fixtureGenerated), mismatch+48)
+		t.Fatalf("compiled Goose omitzero fixture is stale at byte %d; regenerate its generated section\nwant: %q\ngot:  %q", mismatch, generated[start:wantEnd], fixtureGenerated[start:gotEnd])
+	}
+
+	msgpackSource := []byte("package p\ntype Wanted struct { Count int64 `msgpack:\",omitzero\"` }\n")
+	msgpackGenerated, err := GenerateGooseStructMapperSource(msgpackSource, GooseStructMapperOptions{
+		TypeName: "Wanted",
+		TagName:  "msgpack",
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with msgpack tags: %v", err)
+	}
+	if strings.Contains(msgpackGenerated, "if value.Count != 0") {
+		t.Fatalf("JSON omitzero unexpectedly affected the msgpack tag namespace:\n%s", msgpackGenerated)
+	}
+	aliasGenerated, err := GenerateGooseStructMapperSource([]byte("package p\ntype Count = int64; type Wanted struct { Value Count `json:\",omitzero\"` }"), GooseStructMapperOptions{TypeName: "Wanted"})
+	if err != nil || !strings.Contains(aliasGenerated, "value.Value != 0") {
+		t.Fatalf("omitzero rejected a plain alias of a built-in scalar: err=%v\n%s", err, aliasGenerated)
+	}
+}
+
+func TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{name: "slice nil distinction", source: "package p\ntype Wanted struct { Values []int `json:\",omitzero\"` }"},
+		{name: "fixed array zero", source: "package p\ntype Wanted struct { Values [2]int `json:\",omitzero\"` }"},
+		{name: "struct zero", source: "package p\ntype Child struct { Value int }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
+		{name: "pointer chain", source: "package p\ntype Wanted struct { Value **int `json:\",omitzero\"` }"},
+		{name: "pointer slice nil distinction", source: "package p\ntype Wanted struct { Values *[]int `json:\",omitzero\"` }"},
+		{name: "binary nil distinction", source: "package p\ntype Wanted struct { Value []byte `json:\",omitzero\"` }"},
+		{name: "named scalar method set", source: "package p\ntype Count int64; type Wanted struct { Value Count `json:\",omitzero\"` }"},
+		{name: "named map method set", source: "package p\ntype Labels map[string]int; type Wanted struct { Values Labels `json:\",omitzero\"` }"},
+		{name: "custom IsZero method", source: "package p\ntype Count int; func (Count) IsZero() bool { return true }; type Wanted struct { Value Count `json:\",omitzero\"` }"},
+		{name: "aliased custom IsZero method", source: "package p\ntype Count int; type Alias = Count; func (Count) IsZero() bool { return true }; type Wanted struct { Value Alias `json:\",omitzero\"` }"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := GenerateGooseStructMapperSource([]byte(tc.source), GooseStructMapperOptions{TypeName: "Wanted"})
+			if err == nil || !strings.Contains(err.Error(), "omitzero") {
+				t.Fatalf("GenerateGooseStructMapperSource error = %v, want an omitzero limitation", err)
+			}
+		})
+	}
+}
+
+func TestGooseStructMapperJSONOmitZeroOracle(t *testing.T) {
+	type values struct {
+		Flag     bool           `json:",omitzero"`
+		Count    int64          `json:",omitzero"`
+		Unsigned uint64         `json:",omitzero"`
+		Ratio    float64        `json:",omitzero"`
+		Small    float32        `json:",omitzero"`
+		Name     string         `json:",omitzero"`
+		Number   json.Number    `json:",omitzero"`
+		Optional *int32         `json:",omitzero"`
+		Moment   time.Time      `json:",omitzero"`
+		Labels   map[string]int `json:",omitzero"`
+		Both     map[string]int `json:",omitempty,omitzero"`
+	}
+	zeroJSON, err := json.Marshal(values{})
+	if err != nil || string(zeroJSON) != `{}` {
+		t.Fatalf("zero omitzero record = %s, %v; want {}", zeroJSON, err)
+	}
+	zero := int32(0)
+	value := values{
+		Flag: true, Count: 9, Unsigned: 10, Ratio: 1.5, Small: 0.25, Name: "active",
+		Number: json.Number("0"), Optional: &zero, Moment: time.Unix(1, 0).UTC(),
+		Labels: map[string]int{}, Both: map[string]int{},
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("json.Marshal omitzero record: %v", err)
+	}
+	const want = `{"Flag":true,"Count":9,"Unsigned":10,"Ratio":1.5,"Small":0.25,"Name":"active","Number":0,"Optional":0,"Moment":"1970-01-01T00:00:01Z","Labels":{}}`
+	if string(encoded) != want {
+		t.Fatalf("json.Marshal omitzero = %s, want %s", encoded, want)
 	}
 }
 
@@ -1841,6 +1970,16 @@ func TestUpdateGooseStructMapperFixtures(t *testing.T) {
 	if err := updateGooseMapperFixture("StructMapperStringOption_test.goose", generated, gooseMapperStringOptionFixtureMain); err != nil {
 		t.Fatal(err)
 	}
+	generated, err = GenerateGooseStructMapperSource(gooseMapperOmitZeroFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "OmitZeroOptions",
+		GooseTypeName: "OmitZeroRecord",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateGooseMapperFixture("StructMapperOmitZero_test.goose", generated, gooseMapperOmitZeroFixtureMain); err != nil {
+		t.Fatal(err)
+	}
 	generated, err = GenerateGooseStructMapperSource(gooseMapperMessagePackFixtureSource(), GooseStructMapperOptions{
 		TypeName:      "TtReply",
 		GooseTypeName: "TtReplyRecord",
@@ -1999,6 +2138,40 @@ const gooseMapperStringOptionFixtureMain = `fn main() {
     assert(unwrapped_integer_valid && !StringOptionRecordFromAny(unwrapped_integer, preserved));
     assert(preserved.Signed == 77);
     print("Gotro Goose JSON string-tag mapper tests: ok");
+}`
+
+const gooseMapperOmitZeroFixtureMain = `fn main() {
+    var zero_source = OmitZeroRecord { .. };
+    let zero_any = OmitZeroRecordToAny(zero_source);
+    let zero_json, zero_valid = X::AnyToJson(zero_any);
+    assert(zero_valid && zero_json == "{}");
+
+    var source = OmitZeroRecord { .. };
+    source.Flag = true;
+    source.Count = 9;
+    source.Unsigned = 10;
+    source.Ratio = 1.5;
+    source.SmallRatio = 0.25;
+    source.Name = "active";
+    source.Number = "0";
+    source.Optional = 0;
+    source.hasOptional = true;
+    source.Moment = X::Timestamp { UnixSeconds: 1, Nanoseconds: 0 };
+    let empty_map, map_valid = X::AnyMapFromJson("{}");
+    assert(map_valid);
+    source.Labels = copy(empty_map);
+    source.Both = copy(empty_map);
+    let encoded = OmitZeroRecordToAny(source);
+    let encoded_json, encoded_valid = X::AnyToJson(encoded);
+    assert(encoded_valid);
+    assert(encoded_json == "{\"Count\":9,\"Flag\":true,\"Labels\":{},\"Moment\":\"1970-01-01T00:00:01Z\",\"Name\":\"active\",\"Number\":0,\"Optional\":0,\"Ratio\":1.5,\"SmallRatio\":0.25,\"Unsigned\":10}");
+
+    var decoded = OmitZeroRecord { .. };
+    assert(OmitZeroRecordFromAny(encoded, decoded));
+    let decoded_any = OmitZeroRecordToAny(decoded);
+    let decoded_json, decoded_valid = X::AnyToJson(decoded_any);
+    assert(decoded_valid && decoded_json == encoded_json);
+    print("Goose struct mapper omitzero tests: ok");
 }`
 
 func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {

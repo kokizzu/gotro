@@ -32,6 +32,7 @@ type gooseStructMapperField struct {
 	pointer      bool
 	pointerDepth int
 	omitEmpty    bool
+	omitZero     bool
 	quoted       bool
 	min          string
 	max          string
@@ -49,7 +50,9 @@ type gooseStructMapperStruct struct {
 
 type gooseStructMapperContext struct {
 	declarations map[string]ast.Expr
+	typeAliases  map[string]ast.Expr
 	imports      map[string]string
+	isZeroTypes  map[string]bool
 	structs      map[string]*gooseStructMapperStruct
 	visiting     map[string]bool
 	order        []*gooseStructMapperStruct
@@ -85,9 +88,15 @@ type gooseStructMapperContext struct {
 // represented as X::AnyTimestamp values. TagName selects the Go struct tag used
 // for field names and exclusions, defaulting to `json`; set it to
 // `msgpack` for MessagePack records. The generator honors `omitempty` for
-// supported field kinds. Multi-level pointer fields with `omitempty` and
-// direct json.RawMessage fields with `omitempty` are rejected because the
-// generated representation cannot preserve the distinction those cases need.
+// supported field kinds. For JSON tags, `omitzero` supports built-in scalar
+// values, encoding/json.Number, time.Time, maps, and one-level pointers to
+// those values. Plain aliases to supported types are allowed. Shapes that
+// cannot preserve Go's exact zero value, including pointer chains, slices,
+// arrays, structs, custom IsZero methods, and named types whose full method set
+// is unavailable, fail generation. Multi-level pointer fields with
+// `omitempty` and direct json.RawMessage fields with `omitempty` are rejected
+// because the generated representation cannot preserve the distinction those
+// cases need.
 // For the json tag, `string` is honored for bool, numeric, string, and
 // encoding/json.Number fields, including pointer fields; unsupported field
 // shapes ignore it as encoding/json does.
@@ -163,12 +172,35 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 			declarations[typeSpec.Name.Name] = typeSpec.Type
 		}
 	}
+	typeAliases := make(map[string]ast.Expr)
+	isZeroTypes := make(map[string]bool)
+	for _, decl := range file.Decls {
+		switch value := decl.(type) {
+		case *ast.GenDecl:
+			if value.Tok != token.TYPE {
+				continue
+			}
+			for _, spec := range value.Specs {
+				typeSpec, ok := spec.(*ast.TypeSpec)
+				if !ok || !typeSpec.Assign.IsValid() {
+					continue
+				}
+				typeAliases[typeSpec.Name.Name] = typeSpec.Type
+			}
+		case *ast.FuncDecl:
+			if receiver, ok := gooseMapperIsZeroReceiver(value); ok {
+				isZeroTypes[receiver] = true
+			}
+		}
+	}
 	if _, found := declarations[options.TypeName]; !found {
 		return "", fmt.Errorf("Goose struct mapper type %s was not found", options.TypeName)
 	}
 	mapper := gooseStructMapperContext{
 		declarations: declarations,
+		typeAliases:  typeAliases,
 		imports:      imports,
+		isZeroTypes:  isZeroTypes,
 		structs:      make(map[string]*gooseStructMapperStruct),
 		visiting:     make(map[string]bool),
 		rootGoose:    options.GooseTypeName,
@@ -247,21 +279,22 @@ func gooseMapperRelatedImport(xImportPath, packageName string) string {
 	return base + packageName + ref
 }
 
-func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool, bool, bool, error) {
+func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool, bool, bool, bool, error) {
 	if tag == nil {
-		return name, false, false, false, nil
+		return name, false, false, false, false, nil
 	}
 	text, err := strconv.Unquote(tag.Value)
 	if err != nil {
-		return "", false, false, false, fmt.Errorf("invalid struct tag: %w", err)
+		return "", false, false, false, false, fmt.Errorf("invalid struct tag: %w", err)
 	}
 	value, found := reflect.StructTag(text).Lookup(tagName)
 	if !found {
-		return name, false, false, false, nil
+		return name, false, false, false, false, nil
 	}
 	options := strings.Split(value, ",")
 	key := options[0]
 	omitEmpty := false
+	omitZero := false
 	quoted := false
 	for _, option := range options[1:] {
 		if option == "omitempty" {
@@ -270,14 +303,83 @@ func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool,
 		if option == "string" {
 			quoted = true
 		}
+		if option == "omitzero" && tagName == "json" {
+			omitZero = true
+		}
 	}
 	if key == "-" {
-		return "", true, omitEmpty, quoted, nil
+		return "", true, omitEmpty, omitZero, quoted, nil
 	}
 	if key == "" {
 		key = name
 	}
-	return key, false, omitEmpty, quoted, nil
+	return key, false, omitEmpty, omitZero, quoted, nil
+}
+
+func gooseMapperIsZeroReceiver(function *ast.FuncDecl) (string, bool) {
+	if function.Name.Name != "IsZero" || function.Recv == nil || len(function.Recv.List) != 1 ||
+		function.Type.Params == nil || len(function.Type.Params.List) != 0 ||
+		function.Type.Results == nil || len(function.Type.Results.List) != 1 {
+		return "", false
+	}
+	result, ok := function.Type.Results.List[0].Type.(*ast.Ident)
+	if !ok || result.Name != "bool" {
+		return "", false
+	}
+	receiver := function.Recv.List[0].Type
+	if pointer, ok := receiver.(*ast.StarExpr); ok {
+		receiver = pointer.X
+	}
+	name, ok := receiver.(*ast.Ident)
+	return name.Name, ok
+}
+
+func (mapper *gooseStructMapperContext) hasCustomIsZeroMethod(expr ast.Expr) bool {
+	for {
+		if pointer, ok := expr.(*ast.StarExpr); ok {
+			expr = pointer.X
+			continue
+		}
+		name, ok := expr.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		if mapper.isZeroTypes[name.Name] {
+			return true
+		}
+		alias, ok := mapper.typeAliases[name.Name]
+		if !ok {
+			return false
+		}
+		expr = alias
+	}
+}
+
+func (mapper *gooseStructMapperContext) hasUninspectableDefinedType(expr ast.Expr) bool {
+	seen := make(map[string]bool)
+	for {
+		if pointer, ok := expr.(*ast.StarExpr); ok {
+			expr = pointer.X
+			continue
+		}
+		name, ok := expr.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		if _, primitive := gooseMapperPrimitive(name.Name); primitive {
+			return false
+		}
+		if seen[name.Name] {
+			return false
+		}
+		seen[name.Name] = true
+		if alias, ok := mapper.typeAliases[name.Name]; ok {
+			expr = alias
+			continue
+		}
+		_, defined := mapper.declarations[name.Name]
+		return defined
+	}
 }
 
 func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) (*gooseStructMapperStruct, error) {
@@ -315,7 +417,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 			if !ast.IsExported(name.Name) {
 				continue
 			}
-			key, skip, omitEmpty, quoted, err := gooseMapperFieldKey(field.Tag, name.Name, mapper.tagName)
+			key, skip, omitEmpty, omitZero, quoted, err := gooseMapperFieldKey(field.Tag, name.Name, mapper.tagName)
 			if err != nil {
 				return nil, fmt.Errorf("Goose struct mapper %s field %s: %w", goName, name.Name, err)
 			}
@@ -338,9 +440,27 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitempty for direct json.RawMessage is not supported because nil and empty bytes cannot be distinguished", goName, name.Name)
 				}
 			}
+			if omitZero {
+				if mapper.hasCustomIsZeroMethod(field.Type) {
+					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero with a custom IsZero method is not supported", goName, name.Name)
+				}
+				if mappedField.pointerDepth > 1 {
+					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero with pointer chains is not supported", goName, name.Name)
+				}
+				supported := mappedField.kind == "bool" || mappedField.kind == "int" || mappedField.kind == "uint" ||
+					mappedField.kind == "float" || mappedField.kind == "string" || mappedField.kind == "json_number" ||
+					mappedField.kind == "timestamp" || mappedField.kind == "map"
+				if !supported {
+					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero for %s is not supported", goName, name.Name, mappedField.kind)
+				}
+				if mapper.hasUninspectableDefinedType(field.Type) {
+					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero for a named type is not supported because its IsZero methods may be declared outside the supplied source", goName, name.Name)
+				}
+			}
 			mappedField.name = name.Name
 			mappedField.key = key
 			mappedField.omitEmpty = omitEmpty
+			mappedField.omitZero = omitZero
 			mappedField.quoted = mapper.tagName == "json" && quoted && (mappedField.kind == "bool" || mappedField.kind == "int" || mappedField.kind == "uint" || mappedField.kind == "float" || mappedField.kind == "string" || mappedField.kind == "json_number")
 			mapped.fields = append(mapped.fields, mappedField)
 		}
@@ -657,7 +777,7 @@ func gooseMapperHasFixedStringArrays(structs []*gooseStructMapperStruct) bool {
 	return false
 }
 
-func gooseMapperEmitOmitEmpty(output *strings.Builder, field gooseStructMapperField, value string, index int, indent string) (string, error) {
+func gooseMapperEmitOmit(output *strings.Builder, field gooseStructMapperField, value string, index int, indent string) (string, error) {
 	if field.pointer {
 		return "value." + gooseMapperPresentName(field.name), nil
 	}
@@ -670,7 +790,12 @@ func gooseMapperEmitOmitEmpty(output *strings.Builder, field gooseStructMapperFi
 		return value + ".len > 0", nil
 	case "string_slice":
 		return "A::StringListLen(" + value + ") > 0", nil
-	case "fixed_array", "struct", "timestamp":
+	case "timestamp":
+		if field.omitZero {
+			return "(" + value + ".UnixSeconds != -62135596800 || " + value + ".Nanoseconds != 0)", nil
+		}
+		return "true", nil
+	case "fixed_array", "struct":
 		return "true", nil
 	case "fixed_string_array", "fixed_dynamic_array":
 		return fmt.Sprintf("%t", field.length > 0), nil
@@ -680,7 +805,11 @@ func gooseMapperEmitOmitEmpty(output *strings.Builder, field gooseStructMapperFi
 			fmt.Fprintf(output, "%sif !X::AnyIsNull(%s) {\n", indent, value)
 			fmt.Fprintf(output, "%s    let omit_count_%d, omit_valid_%d = X::AnyMapLen(%s);\n", indent, index, index, value)
 			fmt.Fprintf(output, "%s    if !omit_valid_%d { return X::Any { .. }; }\n", indent, index)
-			fmt.Fprintf(output, "%s    include_%d = omit_count_%d > 0;\n", indent, index, index)
+			if field.omitEmpty {
+				fmt.Fprintf(output, "%s    include_%d = omit_count_%d > 0;\n", indent, index, index)
+			} else {
+				fmt.Fprintf(output, "%s    include_%d = true;\n", indent, index)
+			}
 			fmt.Fprintf(output, "%s}\n", indent)
 		} else {
 			fmt.Fprintf(output, "%svar include_%d = false;\n", indent, index)
@@ -704,15 +833,15 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 	sequence := 0
 	for index, field := range mapped.fields {
 		indent := "    "
-		if field.omitEmpty {
-			include, err := gooseMapperEmitOmitEmpty(output, field, "value."+field.name, index, indent)
+		if field.omitEmpty || field.omitZero {
+			include, err := gooseMapperEmitOmit(output, field, "value."+field.name, index, indent)
 			if err != nil {
 				return err
 			}
 			fmt.Fprintf(output, "    if %s {\n", include)
 			indent = "        "
 		}
-		if field.pointer && field.omitEmpty {
+		if field.pointer && (field.omitEmpty || field.omitZero) {
 			encoded, err := gooseMapperEmitEncode(output, field, "value."+field.name, &sequence, indent, "X::Any { .. }")
 			if err != nil {
 				return err
@@ -735,7 +864,7 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 			fmt.Fprintf(output, "%slet field_%d = %s;\n", indent, index, encoded)
 		}
 		fmt.Fprintf(output, "%sif !X::AnyMapAppendString(result, %s, field_%d) { return X::Any { .. }; }\n", indent, gooseMapperQuote(field.key), index)
-		if field.omitEmpty {
+		if field.omitEmpty || field.omitZero {
 			output.WriteString("    }\n")
 		}
 	}
