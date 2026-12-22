@@ -6012,6 +6012,16 @@ fn SessionTokenMatchesUserAgent(session_token: const u8[:], user_agent: const u8
     return S::StartsWith(session_token, SessionUserAgentPrefix(user_agent));
 }
 
+// SessionOptionsFromNanoseconds converts W.InitSession's duration inputs to
+// the caller-owned second values used by W2 session lifecycle helpers.
+fn SessionOptionsFromNanoseconds(expire_ns: i64, renew_ns: i64) -> SessionOptions {
+    let nanos_per_second = LegacyNanosecondsPerSecond();
+    return SessionOptions {
+        ExpireSeconds: expire_ns / nanos_per_second,
+        RenewSeconds:  renew_ns / nanos_per_second,
+    };
+}
+
 fn session_options_valid(options: SessionOptions) -> bool {
     return options.ExpireSeconds > 0 && options.RenewSeconds >= 0;
 }

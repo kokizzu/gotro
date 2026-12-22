@@ -1698,6 +1698,17 @@ fn verify_legacy_globals_parity_fixture() {
         } else if fields[0] == "session_default" {
             assert(fields[1] == "SESS_KEY");
             assert(W2::LegacyDefaultSessionKey() == fields[2]);
+        } else if fields[0] == "session_duration" {
+            let inputs = S::Split(fields[1], ",");
+            let expected = S::Split(fields[2], ",");
+            assert(inputs.len == 2 && expected.len == 2);
+            let expire_ns, expire_ok = parse_int(inputs[0]);
+            let renew_ns, renew_ok = parse_int(inputs[1]);
+            let expected_expire, expected_expire_ok = parse_int(expected[0]);
+            let expected_renew, expected_renew_ok = parse_int(expected[1]);
+            assert(expire_ok && renew_ok && expected_expire_ok && expected_renew_ok);
+            let options = W2::SessionOptionsFromNanoseconds(expire_ns, renew_ns);
+            assert(options.ExpireSeconds == expected_expire && options.RenewSeconds == expected_renew);
         } else if fields[0] == "permission" {
             assert(fields[1] == "DEFAULT_FILEDIR_PERM");
             assert(W2::LegacyDefaultFileDirPerm() == 493);
@@ -1713,7 +1724,7 @@ fn verify_legacy_globals_parity_fixture() {
         } else { assert(false); }
         cases++;
     }
-    assert(cases == 40);
+    assert(cases == 45);
     for index in A::StringListLen(youtube_types) {
         let content_type = A::StringListAt(youtube_types, index);
         assert(W2::LegacyYouTubeMimeExtension(content_type).len > 0);

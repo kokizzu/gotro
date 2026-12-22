@@ -377,7 +377,9 @@ checks `LegacyPublicSubdir`, `LegacyViewsSubdir`, `LegacyLogSubdir`, and
 HTML templates; the shared fixture checks their exact bytes by digest.
 `LegacyNanosecondsPerSecond` and `LegacyDefaultSessionKey` expose W's `NS2SEC`
 conversion factor and initial `SESS_KEY` value. Session expiry and renewal
-remain application-owned through `SessionOptions`.
+remain application-owned through `SessionOptions`; `SessionOptionsFromNanoseconds`
+matches `W.InitSession`'s signed integer division from nanoseconds to seconds,
+including truncation toward zero.
 `PostsGetBool` preserves `W.Posts.GetBool`'s exact, case-sensitive false
 markers when applied to a decoded form value; use `W2Http::RequestPostFormValue`
 to retrieve that value from URL-encoded or multipart form data. Its `found`

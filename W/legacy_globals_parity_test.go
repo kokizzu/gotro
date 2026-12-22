@@ -67,6 +67,20 @@ func TestLegacyGlobalsSharedParityFixture(t *testing.T) {
 				t.Fatalf("fixture line %d has unknown W session default %q", lineNumber+1, fields[1])
 			}
 			got = SESS_KEY
+		case "session_duration":
+			inputs := strings.Split(fields[1], ",")
+			if len(inputs) != 2 {
+				t.Fatalf("fixture line %d has invalid duration inputs %q", lineNumber+1, fields[1])
+			}
+			expireNS, err := strconv.ParseInt(inputs[0], 10, 64)
+			if err != nil {
+				t.Fatalf("fixture line %d has invalid expiry duration: %v", lineNumber+1, err)
+			}
+			renewNS, err := strconv.ParseInt(inputs[1], 10, 64)
+			if err != nil {
+				t.Fatalf("fixture line %d has invalid renewal duration: %v", lineNumber+1, err)
+			}
+			got = strconv.FormatInt(expireNS/NS2SEC, 10) + "," + strconv.FormatInt(renewNS/NS2SEC, 10)
 		case "permission":
 			if fields[1] != "DEFAULT_FILEDIR_PERM" {
 				t.Fatalf("fixture line %d has unknown W permission %q", lineNumber+1, fields[1])
