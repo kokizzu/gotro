@@ -113,3 +113,32 @@ func TestAnyJsonPrettyParityFixture(t *testing.T) {
 		t.Fatalf("shared Go/Goose pretty JSON fixture has %d cases, want 30", caseCount)
 	}
 }
+
+func TestToJsonPrettyTypedMapParity(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+	}{
+		{name: "string-keys-sorted", value: map[string]int64{"z": 2, "a": 1}},
+		{name: "signed-int8-keys", value: map[int8]string{-2: "negative", 7: "seven"}},
+		{name: "signed-int16-keys", value: map[int16]bool{3: true}},
+		{name: "signed-int32-keys", value: map[int32]float32{2: 0.1}},
+		{name: "signed-int64-keys-lexical", value: map[int64]int64{2: 2, 10: 10}},
+		{name: "unsigned-byte-keys", value: map[uint8]string{5: "five"}},
+		{name: "unsigned-short-keys", value: map[uint16]int32{4: 4}},
+		{name: "unsigned-int32-keys", value: map[uint32]string{^uint32(0): "max32"}},
+		{name: "unsigned-int64-keys", value: map[uint64]string{^uint64(0): "max64"}},
+		{name: "empty-map", value: map[string]int64{}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			want, err := json.MarshalIndent(test.value, "", "  ")
+			if err != nil {
+				t.Fatalf("MarshalIndent(%T): %v", test.value, err)
+			}
+			if got := ToJsonPretty(test.value); got != string(want) {
+				t.Fatalf("ToJsonPretty(%T) = %q, want %q", test.value, got, want)
+			}
+		})
+	}
+}

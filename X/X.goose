@@ -2643,6 +2643,52 @@ fn ToJson<V>(values: dictionary<u64, V>&) -> u8[>..] {
     return output;
 }
 
+fn x_json_pretty_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..] {
+    let compact = ToJson(values);
+    if compact.len == 0 { return []; }
+    let decoded, decoded_valid = AnyFromJson(compact);
+    if !decoded_valid { return []; }
+    let pretty, pretty_valid = AnyToJsonPretty(decoded);
+    if !pretty_valid { return []; }
+    return pretty;
+}
+
+fn ToJsonPretty<V>(values: dictionary<const u8[:], V>&) -> u8[>..] {
+    return x_json_pretty_dictionary(values);
+}
+
+fn ToJsonPretty<V>(values: dictionary<i8, V>&) -> u8[>..] {
+    return x_json_pretty_dictionary(values);
+}
+
+fn ToJsonPretty<V>(values: dictionary<i16, V>&) -> u8[>..] {
+    return x_json_pretty_dictionary(values);
+}
+
+fn ToJsonPretty<V>(values: dictionary<i32, V>&) -> u8[>..] {
+    return x_json_pretty_dictionary(values);
+}
+
+fn ToJsonPretty<V>(values: dictionary<i64, V>&) -> u8[>..] {
+    return x_json_pretty_dictionary(values);
+}
+
+fn ToJsonPretty<V>(values: dictionary<u8, V>&) -> u8[>..] {
+    return x_json_pretty_dictionary(values);
+}
+
+fn ToJsonPretty<V>(values: dictionary<u16, V>&) -> u8[>..] {
+    return x_json_pretty_dictionary(values);
+}
+
+fn ToJsonPretty<V>(values: dictionary<u32, V>&) -> u8[>..] {
+    return x_json_pretty_dictionary(values);
+}
+
+fn ToJsonPretty<V>(values: dictionary<u64, V>&) -> u8[>..] {
+    return x_json_pretty_dictionary(values);
+}
+
 fn ToJson5<V>(values: dictionary<const u8[:], V>&) -> u8[>..], bool {
     return x_json_string_dictionary(values);
 }

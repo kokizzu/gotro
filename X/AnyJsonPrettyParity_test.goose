@@ -112,4 +112,45 @@ fn main() {
     let unsupported_key_value = X::AnyMapFinish(unsupported_key_map);
     let _, unsupported_key_ok = X::AnyToJsonPretty(unsupported_key_value);
     assert(!unsupported_key_ok);
+
+    var string_map = dictionary<const u8[:], i64> {};
+    string_map.insert("z", 2);
+    string_map.insert("a", 1);
+    assert(X::ToJsonPretty(string_map) == "{\n  \"a\": 1,\n  \"z\": 2\n}");
+
+    var signed_i8_map = dictionary<i8, const u8[:]> {};
+    signed_i8_map.insert(-2, "negative");
+    assert(X::ToJsonPretty(signed_i8_map) == "{\n  \"-2\": \"negative\"\n}");
+
+    var signed_i16_map = dictionary<i16, bool> {};
+    signed_i16_map.insert(3, true);
+    assert(X::ToJsonPretty(signed_i16_map) == "{\n  \"3\": true\n}");
+
+    var signed_i32_map = dictionary<i32, f32> {};
+    signed_i32_map.insert(2, 0.1);
+    assert(X::ToJsonPretty(signed_i32_map) == "{\n  \"2\": 0.1\n}");
+
+    var signed_i64_map = dictionary<i64, i64> {};
+    signed_i64_map.insert(2, 2);
+    signed_i64_map.insert(10, 10);
+    assert(X::ToJsonPretty(signed_i64_map) == "{\n  \"10\": 10,\n  \"2\": 2\n}");
+
+    var unsigned_u8_map = dictionary<u8, const u8[:]> {};
+    unsigned_u8_map.insert(5, "five");
+    assert(X::ToJsonPretty(unsigned_u8_map) == "{\n  \"5\": \"five\"\n}");
+
+    var unsigned_u16_map = dictionary<u16, i32> {};
+    unsigned_u16_map.insert(4, 4);
+    assert(X::ToJsonPretty(unsigned_u16_map) == "{\n  \"4\": 4\n}");
+
+    var unsigned_u32_map = dictionary<u32, const u8[:]> {};
+    unsigned_u32_map.insert(0xFFFFFFFF, "max32");
+    assert(X::ToJsonPretty(unsigned_u32_map) == "{\n  \"4294967295\": \"max32\"\n}");
+
+    var unsigned_u64_map = dictionary<u64, const u8[:]> {};
+    unsigned_u64_map.insert(0xFFFFFFFFFFFFFFFF, "max64");
+    assert(X::ToJsonPretty(unsigned_u64_map) == "{\n  \"18446744073709551615\": \"max64\"\n}");
+
+    var empty_map = dictionary<const u8[:], i64> {};
+    assert(X::ToJsonPretty(empty_map) == "{}");
 }

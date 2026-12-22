@@ -214,7 +214,9 @@ unsigned-integer keys and supported scalar/string values. They quote integer
 keys as JSON and sort their text like Go's `encoding/json`; a non-finite float
 leaves an empty result, matching Go's error-return path.
 `X::ToJsonPretty` accepts the same scalar types and emits the same text for a
-scalar value, matching Go's `json.MarshalIndent` behavior.
+scalar value, matching Go's `json.MarshalIndent` behavior. It also accepts the
+same native typed dictionaries and emits Go-compatible two-space indentation
+with lexically sorted rendered keys.
 
 #### func  ToJson5
 

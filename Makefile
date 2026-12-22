@@ -370,9 +370,9 @@ test-x-any-yaml-parity:
 	go test -count=1 ./X -run '^TestAnyYamlParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyYamlParity_test.goose
 
-# Go/Goose pretty JSON serialization parity for explicitly represented X::Any values.
+# Go/Goose pretty JSON serialization parity for X::Any and native typed maps.
 test-x-any-json-pretty-parity:
-	go test -count=1 ./X -run '^TestAnyJsonPrettyParityFixture$$'
+	go test -count=1 ./X -run '^Test(AnyJsonPrettyParityFixture|ToJsonPrettyTypedMapParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyJsonPrettyParity_test.goose
 
 # Go/Goose compact JSON serialization parity for X::Any and native typed maps.

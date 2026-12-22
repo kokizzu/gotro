@@ -579,7 +579,9 @@ unsigned-integer keys and supported scalar/string values. It quotes integer
 keys as JSON and sorts their text to match Go's JSON map encoding; a
 non-finite float leaves an empty result after Go's marshal error path.
 `X::ToJsonPretty` has matching scalar overloads; scalar output has no added
-indentation, as with Go's `json.MarshalIndent`.
+indentation, as with Go's `json.MarshalIndent`. It also accepts the same native
+typed dictionaries as `X::ToJson` and formats them with two-space indentation
+and Go-compatible key ordering.
 
 Go-named converter entry points `X::ToJsonPretty`, `X::ToJson5`, and `X::ToYaml`
 delegate to their `AnyTo...` forms for explicit `X::Any` values and provide
