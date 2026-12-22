@@ -1230,8 +1230,9 @@ fn RedisGetMSXTree(
     return root, no_error();
 }
 
-// RedisGetAnyMap parses a JSON object into owned X::Any storage. A missing or
-// empty value returns an empty map, matching Go's S.JsonToMap behavior.
+// RedisGetAnyMap parses JSON into owned X::Any storage with Go's
+// map[string]any numeric decoding semantics. A missing or empty value returns
+// an empty map, matching Go's S.JsonToMap behavior.
 fn RedisGetAnyMap(session: RedisSession&, key: const u8[:]) -> X::Any, http::Error {
     let text, error = RedisGetStr(session, key);
     if error.code != 0 { return X::AnyInvalid(), error; }
@@ -1240,7 +1241,7 @@ fn RedisGetAnyMap(session: RedisSession&, key: const u8[:]) -> X::Any, http::Err
         if !valid { return X::AnyInvalid(), protocol_error("Redis JSON object"); }
         return empty, no_error();
     }
-    let value, valid = X::AnyMapFromJson(text);
+    let value, valid = X::AnyStringMapFromJson(text);
     if !valid { return X::AnyInvalid(), protocol_error("Redis JSON object"); }
     return value, no_error();
 }

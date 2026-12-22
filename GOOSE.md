@@ -1749,6 +1749,8 @@ matching Go's dynamic `map[string]any` helpers. The descriptive
 `RedisSetAnyMap`, `RedisFadeAnyMap`, and `RedisGetAnyMap` entry points remain
 available; root keys must be strings, values may include nested objects, arrays,
 numbers, booleans, strings, and null, and missing/empty reads return an empty map.
+JSON numbers on reads become Float64 at every nesting level, matching Go's
+`encoding/json` decode into `map[string]any`.
 `RedisGetMSXTree` remains
 available for borrowed `S::JsonTree` reads whose node and string spans reference
 the caller-owned tree and backing buffer. Both APIs reject malformed JSON and

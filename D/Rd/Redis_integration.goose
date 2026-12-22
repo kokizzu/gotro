@@ -131,7 +131,7 @@ fn main() {
     assert(S::JsonTreeKind(S::JsonTreeElement(dynamic_items, 2)) == S::JSON_KIND_NULL);
     assert(dynamic_second_ok && dynamic_second == 9);
 
-    let dynamic_json = "{\"active\":true,\"name\":\"Ada\",\"nested\":{\"items\":[\"x\",9,null],\"score\":1.25}}";
+    let dynamic_json = "{\"active\":true,\"count\":7,\"name\":\"Ada\",\"nested\":{\"count\":2,\"items\":[\"x\",9,null],\"score\":1.25}}";
     let dynamic_any, dynamic_any_ok = X::AnyMapFromJson(dynamic_json);
     assert(dynamic_any_ok);
     assert(Rd::SetMSX(session, "dynamic_map", dynamic_any).code == 0);
@@ -140,17 +140,35 @@ fn main() {
     assert(dynamic_any_error.code == 0 && dynamic_any_json_ok && dynamic_any_json.len > 0);
     let any_active, any_active_ok = X::AnyMapGetString(dynamic_any_read, "active");
     let any_active_value, any_active_value_ok = X::AnyAsBool(any_active);
+    let any_count, any_count_ok = X::AnyMapGetString(dynamic_any_read, "count");
+    let any_count_value, any_count_value_ok = X::AnyAsFloat(any_count);
     let any_name, any_name_ok = X::AnyMapGetString(dynamic_any_read, "name");
     let any_name_value, any_name_value_ok = X::AnyAsString(any_name);
     assert(any_active_ok && any_active_value_ok && any_active_value);
+    assert(any_count_ok && X::AnyKind(any_count) == X::AnyKindFloat);
+    assert(any_count_value_ok && any_count_value == 7.0);
     assert(any_name_ok && any_name_value_ok && any_name_value == "Ada");
     let any_nested, any_nested_ok = X::AnyMapGetString(dynamic_any_read, "nested");
     let any_items, any_items_ok = X::AnyMapGetString(any_nested, "items");
     let any_third, any_third_ok = X::AnyArrayAt(any_items, 2);
+    let any_second, any_second_ok = X::AnyArrayAt(any_items, 1);
+    let any_second_value, any_second_value_ok = X::AnyAsFloat(any_second);
+    let any_nested_count, any_nested_count_ok = X::AnyMapGetString(any_nested, "count");
+    let any_nested_count_value, any_nested_count_value_ok = X::AnyAsFloat(any_nested_count);
     let any_score, any_score_ok = X::AnyMapGetString(any_nested, "score");
     let any_score_value, any_score_value_ok = X::AnyAsFloat(any_score);
     assert(any_nested_ok && any_items_ok && any_third_ok && X::AnyIsNull(any_third));
+    assert(any_second_ok && X::AnyKind(any_second) == X::AnyKindFloat);
+    assert(any_second_value_ok && any_second_value == 9.0);
+    assert(any_nested_count_ok && X::AnyKind(any_nested_count) == X::AnyKindFloat);
+    assert(any_nested_count_value_ok && any_nested_count_value == 2.0);
     assert(any_score_ok && any_score_value_ok && any_score_value == 1.25);
+    var dynamic_any_float_backing: u8[>..] = [];
+    let dynamic_any_float_map, dynamic_any_float_ok =
+        M::GetMSF(dynamic_any_read, "nested", dynamic_any_float_backing);
+    let dynamic_any_count = dynamic_any_float_map.get("count");
+    assert(dynamic_any_float_ok && dynamic_any_count);
+    if dynamic_any_count { assert(dynamic_any_count == 2.0); }
 
     assert(Rd::FadeMSX(session, "dynamic_map", "{\"name\":\"Ada\",\"active\":true,\"nested\":{\"items\":[\"x\",9,null]}}", 30).code == 0);
     let dynamic_expiry, dynamic_expiry_error = Rd::Expiry(session, "dynamic_map");

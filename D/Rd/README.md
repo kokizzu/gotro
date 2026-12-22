@@ -31,7 +31,9 @@ empty result.
 `RedisGetMSX`, `RedisSetMSX`, and `RedisFadeMSX` also have `X::Any` overloads
 matching Go's dynamic `map[string]any` helpers. These overloads accept only
 string-keyed map roots and return Goose's explicit Redis errors; `RedisGetMSX`
-returns an empty map when the Redis key is missing.
+returns an empty map when the Redis key is missing. JSON numbers on reads become
+Float64 at every nesting level, matching Go's `encoding/json` decode into
+`map[string]any`.
 
 ## Event-loop pool
 
