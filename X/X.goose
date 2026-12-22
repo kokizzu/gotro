@@ -4017,6 +4017,34 @@ fn ToMsgp(value: f64) -> u8[>..] {
     return encoded;
 }
 
+fn x_msgp_append_dictionary_encoded(output: u8[>..]&, encoded: const u8[:]) -> bool {
+    if encoded.len == 0 { return false; }
+    output.append(encoded);
+    return true;
+}
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: const u8[:]) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: bool) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: i8) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: i16) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: i32) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: i64) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: u8) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: u16) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: u32) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: u64) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: f32) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: f64) -> bool { return x_msgp_append_dictionary_encoded(output, ToMsgp(value)); }
+fn x_msgp_append_dictionary_value(output: u8[>..]&, value: Any) -> bool { return x_msgp_append_dictionary_encoded(output, AnyToMsgp(value)); }
+
+recursive fn x_msgp_append_dictionary_value<T>(output: u8[>..]&, values: const T[:]) -> bool {
+    S::MsgpAppendArrayHeader(output, values.len);
+    for index in values.len {
+        let value = values[index];
+        if !x_msgp_append_dictionary_value(output, value) { return false; }
+    }
+    return true;
+}
+
 fn x_msgp_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..] {
     var keys: K[>..] = [];
     values.each() { key, _ => keys.push(key); };
@@ -4027,7 +4055,7 @@ fn x_msgp_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..] {
         let value = values.get(key);
         guard value else { return []; }
         encoded.append(ToMsgp(key));
-        encoded.append(ToMsgp(value));
+        if !x_msgp_append_dictionary_value(encoded, value) { return []; }
     }
     return encoded;
 }

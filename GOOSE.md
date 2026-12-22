@@ -1352,7 +1352,11 @@ preserved when decoding Go's `int8`/`int16`/`int32` and unsigned equivalents.
 Direct `X::ToMsgp` scalar overloads preserve Go's MessagePack marker for each
 integer width, Float32/64, booleans, and strings. Goose's `u8[:]` overload is a
 string; `X::AnyBinary` retains binary semantics. `X::ToMsgp` also accepts
-`X::AnyArray` and `A::MSX`, using their checked MessagePack encoders.
+`X::AnyArray` and `A::MSX`, using their checked MessagePack encoders. Native
+typed dictionaries also accept nested slices and fixed arrays of supported
+scalar/string values, preserving each element's static MessagePack marker.
+Use `X::AnyBinary` for Go `[]byte` binary encoding and `X::AnyNull` for a nil
+typed slice; Goose slices do not distinguish nil from empty.
 Positive and negative fixints decode like Go's `DecodeInterface` as `int8` and
 re-encode with the `int8` marker. `AnyFromMsgp` consumes the first value and
 ignores trailing bytes like Go `FromMsgp`; malformed first values still fail.

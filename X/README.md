@@ -318,10 +318,12 @@ Goose `X::ToMsgp` accepts strings, booleans, each signed and unsigned integer
 width, Float32/64, `X::Any`, `X::AnyArray`, and `A::MSX` directly. Its integer
 overloads preserve the same MessagePack markers as Go's values of those static
 widths. It also accepts native dictionaries with string, boolean, Float32/64,
-and signed/unsigned integer keys and values supported by the scalar overloads;
-map entry ordering is not a stable parity contract because Go maps are
-unordered. Goose's `u8[:]` overload encodes a string; use `X::AnyBinary` with
-`X::AnyToMsgp` for Go `[]byte` binary encoding.
+and signed/unsigned integer keys and supported scalar/string values or nested
+slices/fixed arrays of those values. Array elements retain their static
+MessagePack markers. Map entry ordering is not a stable parity contract because
+Go maps are unordered. Goose's `u8[:]` overload encodes a string; use
+`X::AnyBinary` for Go `[]byte` binary encoding and `X::AnyNull` for a nil typed
+slice, since Goose slices do not retain nil versus empty state.
 
 #### func  ToS
 
