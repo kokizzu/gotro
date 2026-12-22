@@ -55,6 +55,15 @@ fn main() {
     let send_error = W2Mail::SendMessage(config, message);
     assert(send_error.len == 0);
 
+    var raw_message = W2Mail::Message { .. };
+    raw_message.Subject = "SMTP default From";
+    raw_message.Text = "raw body";
+    A::StringListPush(raw_message.To, "raw-recipient@example.test");
+    assert(raw_message.From.len == 0);
+    let raw_send_error = W2Mail::SendRaw(config, raw_message);
+    assert(raw_send_error.len == 0);
+    assert(raw_message.From == config.Username);
+
     var mismatch = W2Mail::NewMailer("sender@example.test", "fixture-password", "localhost", mismatch_port);
     mismatch.TrustedCAPEM = mismatch_ca_pem;
     mismatch.TimeoutMs = 5000;

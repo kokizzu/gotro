@@ -8160,10 +8160,10 @@ async function runW2MailIntegration() {
       throw new Error(`Goose SMTP integration failed (${result.code ?? result.signal}): ${childOutput}`);
     }
     if (trustedPeer.errors.length > 0) throw new Error(`SMTP fixture errors: ${trustedPeer.errors.join('; ')}`);
-    if (trustedPeer.recipients.join(',') !== 'sender@example.test,hidden@example.test') {
+    if (trustedPeer.messages.length !== 2) throw new Error(`SMTP fixture received ${trustedPeer.messages.length} messages`);
+    if (trustedPeer.recipients.join(',') !== 'sender@example.test,hidden@example.test,raw-recipient@example.test') {
       throw new Error(`SMTP envelope recipients = ${trustedPeer.recipients.join(',')}`);
     }
-    if (trustedPeer.messages.length !== 1) throw new Error(`SMTP fixture received ${trustedPeer.messages.length} messages`);
     const message = trustedPeer.messages[0];
     const mimeRoot = parseMIMEEntity(message);
     const mimeType = (entity) => (entity.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
@@ -8211,6 +8211,14 @@ async function runW2MailIntegration() {
       }
     }
     if (/^Bcc:/im.test(message)) throw new Error('SMTP MIME message exposed a Bcc header');
+    const rawMessage = trustedPeer.messages[1];
+    if (!rawMessage.startsWith('From: sender@example.test\r\n')
+      || !rawMessage.includes('To: raw-recipient@example.test\r\n')
+      || !rawMessage.includes('Subject: SMTP default From\r\n')
+      || !rawMessage.includes(Buffer.from('raw body').toString('base64'))
+      || trustedPeer.commands.filter((command) => command === 'MAIL FROM:<sender@example.test>').length !== 2) {
+      throw new Error('Goose SendRaw did not default From to the SMTP username in the sent message and envelope');
+    }
     if (!trustedPeer.commands.some((command) => command.startsWith('AUTH PLAIN '))) {
       throw new Error('SMTP peer did not receive AUTH PLAIN over STARTTLS');
     }

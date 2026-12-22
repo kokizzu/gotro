@@ -781,8 +781,9 @@ fn SendSyncAttachBCC(
 }
 
 // SendRaw sends a caller-built message without imposing W's signature or To
-// field. This replaces the third-party Email value with an explicit Goose type.
-fn SendRaw(config: const SMTPConfig&, message: const Message&) -> u8[>..] {
+// field. It defaults an empty From to the configured username, matching W.
+fn SendRaw(config: const SMTPConfig&, message: Message&) -> u8[>..] {
+    if message.From.len == 0 { message.From = str(config.Username); }
     return SendMessage(config, message);
 }
 

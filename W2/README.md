@@ -1702,10 +1702,11 @@ and dot-terminated DATA transfers.
 
 `SendSyncBCC` and `SendSyncAttachBCC` mirror W's visible-To sender, Bcc
 recipients, HTML signature, and optional file attachments. `SendMessage` and
-`SendRaw` accept an explicit Goose `Message`; `BuildMessage` creates MIME
-headers, encoded Unicode subjects, text/HTML alternatives, and base64
-attachments. `AddInlineAttachment` adds a base64 inline part with a bare caller
-Content-ID, defaulting to its filename. Inline parts require an HTML body and
+`SendRaw` accept an explicit Goose `Message`; `SendRaw` fills an empty `From`
+with the configured username, matching Go's `SmtpConfig.SendRaw`. `BuildMessage`
+creates MIME headers, encoded Unicode subjects, text/HTML alternatives, and
+base64 attachments. `AddInlineAttachment` adds a base64 inline part with a bare
+caller Content-ID, defaulting to its filename. Inline parts require an HTML body and
 use `multipart/related`; text plus HTML wraps that related body in
 `multipart/alternative`, with ordinary attachments in `multipart/mixed`.
 `AddAttachmentHeader` takes a zero-based attachment index and preserves repeated
