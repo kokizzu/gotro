@@ -1149,6 +1149,14 @@ cutset by decoded UTF-8 code points rather than individual bytes.
 - The old QLDB adapter is omitted because AWS has shut the service down. Several
   other `D/*` folders only provide Docker test helpers, not Gotro client
   adapters, so they are not missing Goose drivers.
+- The built-in values in `W.Errors`, `W.MIME2EXT`, and `W.YOUTUBE_MIME2EXT`
+  are available through `W2::LegacyErrorTitle`, `W2::LegacyMimeExtension`,
+  and `W2::LegacyYouTubeMimeExtension`. A shared fixture checks every default
+  entry and unknown-key behavior. Since Goose has no mutable module globals,
+  Go-side changes to these process-wide maps need an equivalent caller-owned
+  mapping in Goose. `W2::LegacyYouTubeMimeTypes` returns the same nine MIME
+  values in deterministic order, while Go's `W.YOUTUBE_MIME_LIST` order varies
+  because it is built from map iteration.
 - Go's `D.DEBUG` and `D.Pg.DEBUG` are mutable process-wide switches. Goose does
   not support mutable module globals. `Pg::SetDebug(adapter, enabled)` provides
   caller-owned query timing for successful `Pg::Query` calls that take at least

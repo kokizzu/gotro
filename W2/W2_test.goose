@@ -26,6 +26,8 @@ fn CountOccurrences(text: const u8[:], needle: const u8[:]) -> i64 {
 }
 
 fn main() {
+    verify_legacy_globals_parity_fixture();
+
     let params = W2::RouteParameterNames("/login/:userId/:encodedId");
     assert(A::StringListLen(params) == 2);
     assert(A::StringListAt(params, 0) == "userId");
@@ -1646,4 +1648,41 @@ fn main() {
     assert(wrong_type_status == 200);
     assert(!W2::RequestMultipartFile(wrong_type_req, upload_body, "rawFile", uploaded_file));
     print("Gotro Goose W2 tests: ok");
+}
+
+fn verify_legacy_globals_parity_fixture() {
+    let fixture = L::ReadFile("W/legacy_globals_parity.tsv");
+    assert(fixture.len > 0);
+    var youtube_types = A::NewStringList();
+    W2::LegacyYouTubeMimeTypes(youtube_types);
+    assert(A::StringListLen(youtube_types) == 9);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        if fields[0] == "error" {
+            let code, ok = parse_int(fields[1]);
+            assert(ok && W2::LegacyErrorTitle(code) == fields[2]);
+        } else if fields[0] == "mime" {
+            assert(W2::LegacyMimeExtension(fields[1]) == fields[2]);
+        } else if fields[0] == "youtube" {
+            assert(W2::LegacyYouTubeMimeExtension(fields[1]) == fields[2]);
+            var found = false;
+            for index in A::StringListLen(youtube_types) {
+                if A::StringListAt(youtube_types, index) == fields[1] { found = true; }
+            }
+            assert(found == (fields[2].len > 0));
+        } else { assert(false); }
+        cases++;
+    }
+    assert(cases == 32);
+    for index in A::StringListLen(youtube_types) {
+        let content_type = A::StringListAt(youtube_types, index);
+        assert(W2::LegacyYouTubeMimeExtension(content_type).len > 0);
+        assert(W2::LegacyMimeExtension(content_type) == W2::LegacyYouTubeMimeExtension(content_type));
+        for earlier in index { assert(A::StringListAt(youtube_types, earlier) != content_type); }
+    }
 }

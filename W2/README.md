@@ -361,6 +361,16 @@ an explicit `X::Any` map, so unrelated application fields survive updates.
 `error` interface. `AjaxInfo`, `AjaxOverwriteInfo`, and `AjaxClearErrors`
 return `false` for a non-map; error append operations leave malformed error
 arrays unchanged.
+`LegacyErrorTitle`, `LegacyMimeExtension`, and `LegacyYouTubeMimeExtension`
+expose the default entries from `W.Errors`, `W.MIME2EXT`, and
+`W.YOUTUBE_MIME2EXT`; unknown keys return an empty string. These are immutable
+defaults because Goose has no mutable module globals. Go applications that
+modify those maps need an equivalent caller-owned mapping in Goose. The
+`LegacyYouTubeMimeTypes` helper fills a caller-owned list with the same nine
+MIME values in deterministic order; Go's `YOUTUBE_MIME_LIST` is built from a
+map and its order varies.
+The `test-w2-legacy-globals-parity` target checks all default entries and unknown
+keys against the shared `W/legacy_globals_parity.tsv` fixture.
 `PostsGetBool` preserves `W.Posts.GetBool`'s exact, case-sensitive false
 markers when applied to a decoded form value; use `W2Http::RequestPostFormValue`
 to retrieve that value from URL-encoded or multipart form data. Its `found`

@@ -96,6 +96,11 @@ test-w2-context-upload-parity:
 	go test -count=1 ./W -run '^TestContextUploadedFileSniffsContent$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose
 
+# Shared fixture for W's default error-title and MIME-extension lookup tables.
+test-w2-legacy-globals-parity:
+	go test -count=1 ./W -run '^TestLegacyGlobalsSharedParityFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose
+
 # Full supported Go/Goose net/http parity plus local client and server integrations.
 test-w2-net-http:
 	$(MAKE) -s test-w2-parity

@@ -7932,6 +7932,67 @@ fn SetError(response: ResponseCommon&, code: i32, message: const u8[:]) {
     response.Error = message;
 }
 
+// LegacyErrorTitle returns W.Errors' built-in title, or an empty view for an
+// unmapped code. Goose has no mutable module globals, so this is the default
+// table rather than a process-wide caller-mutable map.
+fn LegacyErrorTitle(code: i64) -> const u8[:] {
+    match code {
+        0 => "Unknown Error",
+        500 => "Internal Server Error",
+        404 => "Page Not Found",
+        403 => "Forbidden",
+        503 => "Server is Overloaded",
+        _ => "",
+    }
+}
+
+// LegacyMimeExtension returns W.MIME2EXT's built-in extension or an empty
+// view for an unmapped content type.
+fn LegacyMimeExtension(content_type: const u8[:]) -> const u8[:] {
+    if content_type == "application/pdf" { return "pdf"; }
+    if content_type == "image/png" { return "png"; }
+    if content_type == "image/jpeg" { return "jpg"; }
+    if content_type == "application/zip" { return "zip"; }
+    if content_type == "video/x-flv" { return "flv"; }
+    if content_type == "video/mp4" { return "mp4"; }
+    if content_type == "video/quicktime" { return "mov"; }
+    if content_type == "video/x-msvideo" { return "avi"; }
+    if content_type == "video/x-ms-wmv" { return "wmv"; }
+    if content_type == "video/webm" { return "webm"; }
+    if content_type == "video/3gpp" { return "3gp"; }
+    if content_type == "video/mp2p" || content_type == "video/mp1s" { return "mpegps"; }
+    return "";
+}
+
+// LegacyYouTubeMimeExtension returns an entry from W.YOUTUBE_MIME2EXT, or an
+// empty view when the content type is not one of the built-in YouTube types.
+fn LegacyYouTubeMimeExtension(content_type: const u8[:]) -> const u8[:] {
+    if content_type == "video/x-flv" { return "flv"; }
+    if content_type == "video/mp4" { return "mp4"; }
+    if content_type == "video/quicktime" { return "mov"; }
+    if content_type == "video/x-msvideo" { return "avi"; }
+    if content_type == "video/x-ms-wmv" { return "wmv"; }
+    if content_type == "video/webm" { return "webm"; }
+    if content_type == "video/3gpp" { return "3gp"; }
+    if content_type == "video/mp2p" || content_type == "video/mp1s" { return "mpegps"; }
+    return "";
+}
+
+// LegacyYouTubeMimeTypes fills output with the W.YOUTUBE_MIME_LIST members in
+// deterministic order. Go builds that slice from a map, so its order varies.
+fn LegacyYouTubeMimeTypes(output: A::StringList&) {
+    A::StringListClear(output);
+    A::StringListPush(output, "video/3gpp");
+    A::StringListPush(output, "video/mp1s");
+    A::StringListPush(output, "video/mp2p");
+    A::StringListPush(output, "video/mp4");
+    A::StringListPush(output, "video/quicktime");
+    A::StringListPush(output, "video/webm");
+    A::StringListPush(output, "video/x-flv");
+    A::StringListPush(output, "video/x-msvideo");
+    A::StringListPush(output, "video/x-ms-wmv");
+}
+
 fn AddTrace(response: ResponseCommon&, action: const u8[:]) {
     begin_trace_entry(response);
     json::format_string(response.TraceEntries, action);

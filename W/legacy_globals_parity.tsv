@@ -1,0 +1,33 @@
+# kind|key|value
+error|0|Unknown Error
+error|500|Internal Server Error
+error|404|Page Not Found
+error|403|Forbidden
+error|503|Server is Overloaded
+error|501|
+mime|application/pdf|pdf
+mime|image/png|png
+mime|image/jpeg|jpg
+mime|application/zip|zip
+mime|video/x-flv|flv
+mime|video/mp4|mp4
+mime|video/quicktime|mov
+mime|video/x-msvideo|avi
+mime|video/x-ms-wmv|wmv
+mime|video/webm|webm
+mime|video/3gpp|3gp
+mime|video/mp2p|mpegps
+mime|video/mp1s|mpegps
+mime|application/x-unknown|
+mime|Video/mp4|
+youtube|video/x-flv|flv
+youtube|video/mp4|mp4
+youtube|video/quicktime|mov
+youtube|video/x-msvideo|avi
+youtube|video/x-ms-wmv|wmv
+youtube|video/webm|webm
+youtube|video/3gpp|3gp
+youtube|video/mp2p|mpegps
+youtube|video/mp1s|mpegps
+youtube|application/pdf|
+youtube|Video/mp4|
