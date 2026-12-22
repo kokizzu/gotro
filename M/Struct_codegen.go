@@ -23,8 +23,9 @@ type GooseStructMapperOptions struct {
 	GenerateCryptoAdapters bool   // Emit typed AES and AES-GCM decrypt helpers for the root record.
 	// PackageSources contains every other non-test source file from the same Go
 	// package. A non-nil slice declares the method-set source complete and lets
-	// the generator accept named omitzero scalar/map types when no IsZero method
-	// is found. The selected type declarations and imports remain in source.
+	// the generator accept named omitzero scalar/map/fixed-array types when no
+	// IsZero method is found. The selected type declarations and imports remain
+	// in source.
 	PackageSources [][]byte
 }
 
@@ -96,13 +97,17 @@ type gooseStructMapperContext struct {
 // `msgpack` for MessagePack records. The generator honors `omitempty` for
 // supported field kinds. For JSON tags, `omitzero` supports built-in scalar
 // values, encoding/json.Number, time.Time, maps, and one-level pointers to
-// those values. Plain aliases to supported types are allowed. Named scalar
-// and map types are allowed with `omitzero` only when PackageSources contains
-// every other non-test source file in the same package, so the generator can
-// prove that no custom IsZero method exists. Shapes that
-// cannot preserve Go's exact zero value, including pointer chains, slices,
-// arrays, structs, custom IsZero methods, and named types whose full method set
-// is unavailable, fail generation. Multi-level pointer fields with
+// those values. Fixed arrays with supported scalar elements, including strings,
+// encoding/json.Number, and time.Time, plus zero-length fixed arrays, are also
+// supported. Plain aliases to supported types are allowed. Named scalar, map,
+// and fixed-array
+// types are allowed with `omitzero` only when PackageSources contains every
+// other non-test source file
+// in the same package, so the generator can prove that no custom IsZero method
+// exists. Shapes that cannot preserve Go's exact zero value, including pointer
+// chains, slices, composite fixed arrays, structs, custom IsZero methods, and
+// named types whose full method set is unavailable, fail
+// generation. Multi-level pointer fields with
 // `omitempty` and direct json.RawMessage fields with `omitempty` are rejected
 // because the generated representation cannot preserve the distinction those
 // cases need.
@@ -513,7 +518,9 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 				}
 				supported := mappedField.kind == "bool" || mappedField.kind == "int" || mappedField.kind == "uint" ||
 					mappedField.kind == "float" || mappedField.kind == "string" || mappedField.kind == "json_number" ||
-					mappedField.kind == "timestamp" || mappedField.kind == "map"
+					mappedField.kind == "timestamp" || mappedField.kind == "map" || mappedField.kind == "fixed_array" ||
+					mappedField.kind == "fixed_string_array" ||
+					(mappedField.kind == "fixed_dynamic_array" && mappedField.length == 0)
 				if !supported {
 					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero for %s is not supported", goName, name.Name, mappedField.kind)
 				}
@@ -859,10 +866,55 @@ func gooseMapperEmitOmit(output *strings.Builder, field gooseStructMapperField, 
 			return "(" + value + ".UnixSeconds != -62135596800 || " + value + ".Nanoseconds != 0)", nil
 		}
 		return "true", nil
-	case "fixed_array", "struct":
-		return "true", nil
-	case "fixed_string_array", "fixed_dynamic_array":
+	case "fixed_array":
+		if !field.omitZero {
+			return "true", nil
+		}
+		if field.length == 0 {
+			return "false", nil
+		}
+		include := fmt.Sprintf("include_%d", index)
+		position := fmt.Sprintf("omitzero_position_%d", index)
+		fmt.Fprintf(output, "%svar %s = false;\n", indent, include)
+		fmt.Fprintf(output, "%sfor %s in %d {\n", indent, position, field.length)
+		var condition string
+		switch field.element.kind {
+		case "bool":
+			condition = fmt.Sprintf("%s[%s]", value, position)
+		case "int", "uint", "float":
+			condition = fmt.Sprintf("%s[%s] != 0", value, position)
+		case "timestamp":
+			condition = fmt.Sprintf("(%s[%s].UnixSeconds != -62135596800 || %s[%s].Nanoseconds != 0)", value, position, value, position)
+		default:
+			return "", fmt.Errorf("omitzero is not supported for fixed-array element kind %s", field.element.kind)
+		}
+		fmt.Fprintf(output, "%s    if %s { %s = true; }\n", indent, condition, include)
+		fmt.Fprintf(output, "%s}\n", indent)
+		return include, nil
+	case "fixed_string_array":
+		if !field.omitZero {
+			return fmt.Sprintf("%t", field.length > 0), nil
+		}
+		fmt.Fprintf(output, "%sif A::StringListLen(%s) != %d { return X::Any { .. }; }\n", indent, value, field.length)
+		include := fmt.Sprintf("include_%d", index)
+		position := fmt.Sprintf("omitzero_position_%d", index)
+		item := fmt.Sprintf("omitzero_string_%d", index)
+		fmt.Fprintf(output, "%svar %s = false;\n", indent, include)
+		fmt.Fprintf(output, "%sfor %s in %d {\n", indent, position, field.length)
+		fmt.Fprintf(output, "%s    let %s = A::StringListAt(%s, %s);\n", indent, item, value, position)
+		fmt.Fprintf(output, "%s    if %s.len > 0 { %s = true; }\n", indent, item, include)
+		fmt.Fprintf(output, "%s}\n", indent)
+		return include, nil
+	case "fixed_dynamic_array":
+		if field.omitZero && field.length == 0 {
+			return "false", nil
+		}
+		if field.omitZero {
+			return "", fmt.Errorf("omitzero is not supported for fixed-array element kind %s", field.element.kind)
+		}
 		return fmt.Sprintf("%t", field.length > 0), nil
+	case "struct":
+		return "true", nil
 	case "struct_slice", "dynamic_array", "map":
 		if field.kind == "map" {
 			fmt.Fprintf(output, "%svar include_%d = false;\n", indent, index)

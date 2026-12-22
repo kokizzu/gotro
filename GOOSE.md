@@ -1131,16 +1131,19 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   pointer and direct `json.RawMessage` fields with `omitempty` are rejected
   because the Goose representation cannot preserve the required distinctions.
   For JSON tags, `omitzero` supports built-in scalar values, `json.Number`,
-  `time.Time`, maps, and one-level pointers to those values. Plain aliases to
-  supported types are also accepted. Named scalar and map types are supported
-  when `GooseStructMapperOptions.PackageSources` contains every other non-test
+  `time.Time`, maps, and one-level pointers to those values. Fixed arrays with
+  supported scalar elements, including strings, `json.Number`, and `time.Time`,
+  and zero-length fixed arrays also follow Go's zero-value rule. Plain aliases to
+  supported types are accepted.
+  Named scalar, map, and fixed-array types are supported when
+  `GooseStructMapperOptions.PackageSources` contains every other non-test
   source file from the same package, proving that no custom `IsZero` method is
   present; without that complete method-set input, generation rejects named
-  types. It follows Go's zero-value rule, so nil maps are omitted while
-  non-nil empty maps are retained unless `omitempty` is also present. Pointer
-  chains, slices, byte slices, arrays, structs, custom `IsZero` methods, and
-  named types with an unavailable method set remain unsupported. The current
-  Goose record cannot preserve their exact zero-value behavior.
+  types. Nil maps are omitted while non-nil empty maps are retained unless
+  `omitempty` is also present. Pointer chains, slices, byte slices,
+  composite fixed arrays, structs, custom `IsZero` methods,
+  and named types with an unavailable method set remain unsupported. The
+  current Goose record cannot preserve their exact zero-value behavior.
   Unsupported field types fail generation instead of being silently dropped.
   The decoder ignores unknown keys, preserves existing values for missing
   fields, treats null map values as dynamic null, marks pointer

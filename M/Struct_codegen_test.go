@@ -55,8 +55,9 @@ func gooseMapperOmitZeroFixtureSource() []byte {
 		"import \"time\"\n" +
 		"type NamedCount int64\n" +
 		"type NamedLabels map[string]int\n" +
+		"type NamedFlags [2]bool\n" +
 		"type OmitZeroOptions struct {\n" +
-		"Flag bool `json:\",omitzero\"`; Count int64 `json:\",omitzero\"`; Unsigned uint64 `json:\",omitzero\"`; Ratio float64 `json:\",omitzero\"`; SmallRatio float32 `json:\",omitzero\"`; Name string `json:\",omitzero\"`; Number json.Number `json:\",omitzero\"`; Optional *int32 `json:\",omitzero\"`; Moment time.Time `json:\",omitzero\"`; Labels map[string]int `json:\",omitzero\"`; Both map[string]int `json:\",omitempty,omitzero\"`; NamedCount NamedCount `json:\",omitzero\"`; NamedLabels NamedLabels `json:\",omitzero\"`\n" +
+		"Flag bool `json:\",omitzero\"`; Count int64 `json:\",omitzero\"`; Unsigned uint64 `json:\",omitzero\"`; Ratio float64 `json:\",omitzero\"`; SmallRatio float32 `json:\",omitzero\"`; Name string `json:\",omitzero\"`; Number json.Number `json:\",omitzero\"`; Optional *int32 `json:\",omitzero\"`; Moment time.Time `json:\",omitzero\"`; Labels map[string]int `json:\",omitzero\"`; Both map[string]int `json:\",omitempty,omitzero\"`; NamedCount NamedCount `json:\",omitzero\"`; NamedLabels NamedLabels `json:\",omitzero\"`; Flags [2]bool `json:\",omitzero\"`; Counts [3]int64 `json:\",omitzero\"`; Unsigneds [2]uint64 `json:\",omitzero\"`; Ratios [2]float32 `json:\",omitzero\"`; Instants [2]time.Time `json:\",omitzero\"`; Named NamedFlags `json:\",omitzero\"`; Names [2]string `json:\",omitzero\"`; NumberPair [2]json.Number `json:\",omitzero\"`; Empty [0]string `json:\",omitzero\"`\n" +
 		"}\n")
 }
 
@@ -284,8 +285,8 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero(t *testing.T)
 		source string
 	}{
 		{name: "slice nil distinction", source: "package p\ntype Wanted struct { Values []int `json:\",omitzero\"` }"},
-		{name: "fixed array zero", source: "package p\ntype Wanted struct { Values [2]int `json:\",omitzero\"` }"},
 		{name: "struct zero", source: "package p\ntype Child struct { Value int }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
+		{name: "fixed composite array", source: "package p\ntype Child struct { Value int }; type Wanted struct { Values [2]Child `json:\",omitzero\"` }"},
 		{name: "pointer chain", source: "package p\ntype Wanted struct { Value **int `json:\",omitzero\"` }"},
 		{name: "pointer slice nil distinction", source: "package p\ntype Wanted struct { Values *[]int `json:\",omitzero\"` }"},
 		{name: "binary nil distinction", source: "package p\ntype Wanted struct { Value []byte `json:\",omitzero\"` }"},
@@ -335,9 +336,50 @@ func TestGenerateGooseStructMapperSourceOmitZeroNamedTypes(t *testing.T) {
 	}
 }
 
+func TestGenerateGooseStructMapperSourceOmitZeroArrays(t *testing.T) {
+	source := []byte("package p\n" +
+		"import \"encoding/json\"\n" +
+		"import \"time\"\n" +
+		"type NamedFlags [2]bool\n" +
+		"type Wanted struct { Flags [2]bool `json:\",omitzero\"`; Counts [3]int64 `json:\",omitzero\"`; Unsigned [2]uint64 `json:\",omitzero\"`; Ratios [2]float32 `json:\",omitzero\"`; Instants [2]time.Time `json:\",omitzero\"`; Named NamedFlags `json:\",omitzero\"`; Names [2]string `json:\",omitzero\"`; NumberPair [2]json.Number `json:\",omitzero\"`; Empty [0]string `json:\",omitzero\"` }\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{
+		TypeName:       "Wanted",
+		PackageSources: [][]byte{},
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with fixed-array omitzero: %v", err)
+	}
+	for _, want := range []string{
+		"for omitzero_position_0 in 2",
+		"value.Flags[omitzero_position_0]",
+		"value.Counts[omitzero_position_1] != 0",
+		"value.Unsigned[omitzero_position_2] != 0",
+		"value.Ratios[omitzero_position_3] != 0",
+		"value.Instants[omitzero_position_4].UnixSeconds != -62135596800",
+		"value.Named[omitzero_position_5]",
+		"A::StringListLen(value.Names) != 2",
+		"A::StringListAt(value.Names, omitzero_position_6)",
+		"A::StringListLen(value.NumberPair) != 2",
+		"A::StringListAt(value.NumberPair, omitzero_position_7)",
+		"if false {",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+	withMethod := [][]byte{[]byte("package p\nfunc (NamedFlags) IsZero() bool { return true }\n")}
+	if _, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{
+		TypeName:       "Wanted",
+		PackageSources: withMethod,
+	}); err == nil || !strings.Contains(err.Error(), "custom IsZero") {
+		t.Fatalf("named array custom IsZero error = %v, want explicit unsupported-method error", err)
+	}
+}
+
 func TestGooseStructMapperJSONOmitZeroOracle(t *testing.T) {
 	type NamedCount int64
 	type NamedLabels map[string]int
+	type NamedFlags [2]bool
 	type values struct {
 		Flag        bool           `json:",omitzero"`
 		Count       int64          `json:",omitzero"`
@@ -352,6 +394,15 @@ func TestGooseStructMapperJSONOmitZeroOracle(t *testing.T) {
 		Both        map[string]int `json:",omitempty,omitzero"`
 		NamedCount  NamedCount     `json:",omitzero"`
 		NamedLabels NamedLabels    `json:",omitzero"`
+		Flags       [2]bool        `json:",omitzero"`
+		Counts      [3]int64       `json:",omitzero"`
+		Unsigneds   [2]uint64      `json:",omitzero"`
+		Ratios      [2]float32     `json:",omitzero"`
+		Instants    [2]time.Time   `json:",omitzero"`
+		Named       NamedFlags     `json:",omitzero"`
+		Names       [2]string      `json:",omitzero"`
+		NumberPair  [2]json.Number `json:",omitzero"`
+		Empty       [0]string      `json:",omitzero"`
 	}
 	zeroJSON, err := json.Marshal(values{})
 	if err != nil || string(zeroJSON) != `{}` {
@@ -362,13 +413,16 @@ func TestGooseStructMapperJSONOmitZeroOracle(t *testing.T) {
 		Flag: true, Count: 9, Unsigned: 10, Ratio: 1.5, Small: 0.25, Name: "active",
 		Number: json.Number("0"), Optional: &zero, Moment: time.Unix(1, 0).UTC(),
 		Labels: map[string]int{}, Both: map[string]int{},
-		NamedCount: 11, NamedLabels: NamedLabels{},
+		NamedCount: 11, NamedLabels: NamedLabels{}, Flags: [2]bool{true, false}, Counts: [3]int64{1, 0, -2},
+		Unsigneds: [2]uint64{0, 9}, Ratios: [2]float32{0.25, 0},
+		Instants: [2]time.Time{{}, time.Unix(1, 0).UTC()}, Named: NamedFlags{false, true}, Names: [2]string{"", "active"},
+		NumberPair: [2]json.Number{"0", "1"},
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		t.Fatalf("json.Marshal omitzero record: %v", err)
 	}
-	const want = `{"Flag":true,"Count":9,"Unsigned":10,"Ratio":1.5,"Small":0.25,"Name":"active","Number":0,"Optional":0,"Moment":"1970-01-01T00:00:01Z","Labels":{},"NamedCount":11,"NamedLabels":{}}`
+	const want = `{"Flag":true,"Count":9,"Unsigned":10,"Ratio":1.5,"Small":0.25,"Name":"active","Number":0,"Optional":0,"Moment":"1970-01-01T00:00:01Z","Labels":{},"NamedCount":11,"NamedLabels":{},"Flags":[true,false],"Counts":[1,0,-2],"Unsigneds":[0,9],"Ratios":[0.25,0],"Instants":["0001-01-01T00:00:00Z","1970-01-01T00:00:01Z"],"Named":[false,true],"Names":["","active"],"NumberPair":[0,1]}`
 	if string(encoded) != want {
 		t.Fatalf("json.Marshal omitzero = %s, want %s", encoded, want)
 	}
@@ -2268,6 +2322,19 @@ const gooseMapperOmitZeroFixtureMain = `fn main() {
     source.hasOptional = true;
     source.Moment = X::Timestamp { UnixSeconds: 1, Nanoseconds: 0 };
     source.NamedCount = 11;
+    source.Flags[0] = true;
+    source.Counts[0] = 1;
+    source.Counts[2] = -2;
+    source.Unsigneds[1] = 9;
+    source.Ratios[0] = 0.25;
+    source.Instants[1] = X::Timestamp { UnixSeconds: 1, Nanoseconds: 0 };
+    source.Named[1] = true;
+    source.Names = A::NewStringList();
+    A::StringListPush(source.Names, "");
+    A::StringListPush(source.Names, "active");
+    source.NumberPair = A::NewStringList();
+    A::StringListPush(source.NumberPair, "0");
+    A::StringListPush(source.NumberPair, "1");
     let empty_map, map_valid = X::AnyMapFromJson("{}");
     assert(map_valid);
     source.Labels = copy(empty_map);
@@ -2276,7 +2343,7 @@ const gooseMapperOmitZeroFixtureMain = `fn main() {
     let encoded = OmitZeroRecordToAny(source);
     let encoded_json, encoded_valid = X::AnyToJson(encoded);
     assert(encoded_valid);
-    assert(encoded_json == "{\"Count\":9,\"Flag\":true,\"Labels\":{},\"Moment\":\"1970-01-01T00:00:01Z\",\"Name\":\"active\",\"NamedCount\":11,\"NamedLabels\":{},\"Number\":0,\"Optional\":0,\"Ratio\":1.5,\"SmallRatio\":0.25,\"Unsigned\":10}");
+    assert(encoded_json == "{\"Count\":9,\"Counts\":[1,0,-2],\"Flag\":true,\"Flags\":[true,false],\"Instants\":[\"0001-01-01T00:00:00Z\",\"1970-01-01T00:00:01Z\"],\"Labels\":{},\"Moment\":\"1970-01-01T00:00:01Z\",\"Name\":\"active\",\"Named\":[false,true],\"NamedCount\":11,\"NamedLabels\":{},\"Names\":[\"\",\"active\"],\"Number\":0,\"NumberPair\":[0,1],\"Optional\":0,\"Ratio\":1.5,\"Ratios\":[0.25,0],\"SmallRatio\":0.25,\"Unsigned\":10,\"Unsigneds\":[0,9]}");
 
     var decoded = OmitZeroRecord { .. };
     assert(OmitZeroRecordFromAny(encoded, decoded));
