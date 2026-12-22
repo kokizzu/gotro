@@ -343,14 +343,17 @@ lifetime; restart the worker to pick up DNS changes. IP literals and Unix
 socket paths keep their existing direct-connect behavior.
 The blocking `Pg::Adapter` offers TLS 1.3 and TLS 1.2, allowing the server to
 select TLS 1.2 when it has no TLS 1.3 support. The event-loop pool still uses
-`goose-tls` and supports TLS 1.3 only. The `tlsgoose` pool port is currently
-rejected by Goose's borrow checker: `tlsgoose::client_feed` is treated as able
-to resize the global `SYSTEM_ROOTS` cache while an HTTP reply is borrowed, even
-when the client config uses an explicit root pool. Storing `tlsgoose::ClientConfig`
-beside the dynamic pool slots also requires a root struct, which cannot be
-returned by the existing by-value pool factory. Closing this gap safely needs
-an explicit-root feed API without the global-root mutation effect, or a
-deliberate caller-owned pool API extension.
+`goose-tls` and supports TLS 1.3 only. Compile probes show that `PgTls::feed`
+can be called while an `http::Reply` is live, a `PgTls::Conn` can be stored in
+the connection-slot array, and a pool-shaped value plus `PgTls::Config` can be
+returned as separate values. A config cannot be stored in an ordinary pool
+beside its resizable slot array, but a caller-owned root can hold copies of
+both. The remaining integration blocker is a package-root name collision:
+both `goose-tls` and `tlsgoose` expose `tls.goose`, and Goose requires the
+imported package name to match that file, so a root cannot import both sources
+under distinct aliases.
+Keep the event-loop pool TLS 1.3-only until an additive dependency arrangement
+can use `tlsgoose` without changing existing `goose-tls` imports.
 
 The pool opens connections as requests need them, queues requests when all
 slots are busy, and reconnects after idle peer closes. It supports one query

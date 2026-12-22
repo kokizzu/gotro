@@ -1870,13 +1870,17 @@ while result-bearing calls retain the existing typed `ClickHouseNativeQuery`
 API. Both pool APIs and their queue/response limits are documented in
 `D/Ch/README.md`. The blocking PostgreSQL adapter supports TLS 1.2 and TLS
 1.3 with certificate and hostname verification. The event-loop pool still
-uses the TLS 1.3-only `goose-tls` client. The `tlsgoose` pool port is rejected
-because Goose treats `tlsgoose::client_feed` as able to resize global
-`SYSTEM_ROOTS` while an `http::Reply` is borrowed, even with an explicit-root
-client config. Storing `tlsgoose::ClientConfig` alongside the dynamic pool
-slots also requires a root struct that the existing by-value pool factory
-cannot return. A safe port needs an explicit-root feed API without the global
-root mutation effect, or a deliberate caller-owned pool API extension;
+uses the TLS 1.3-only `goose-tls` client. Compile probes show that the
+`PgTls::feed` wrapper can run with a live `http::Reply`, `PgTls::Conn` fits in
+the connection-slot array, and a pool-shaped value plus `PgTls::Config` can be
+returned as separate values. A config cannot be stored beside the ordinary
+pool's resizable slot array, but a caller-owned root can hold copies of both
+values. The remaining integration blocker is a package-root name collision:
+both `goose-tls` and `tlsgoose` expose a root `tls.goose` package; Goose
+requires the package alias to match that file, so one compiler root cannot
+import both sources under distinct aliases. Keep the
+pool TLS 1.3-only until an additive dependency arrangement can use `tlsgoose`
+without changing existing `goose-tls` imports;
 Tarantool's automatic Go interface-value conversion for non-JSON custom values
 and its transparent future-based driver API; reflection-based ORM
 and struct conversion; automatic Go reflection from `any` to JSON maps/slices;
