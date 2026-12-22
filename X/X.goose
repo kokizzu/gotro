@@ -577,6 +577,84 @@ fn FromMsgp(source: const u8[:], destination: f64&) -> bool {
     return true;
 }
 
+fn x_msgp_decode_dictionary_item<T>(source: const u8[:], type_hint: T) -> T, bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return default<T>(), false; }
+    if value.kind == S::MSGP_NIL { return default<T>(), true; }
+    var destination = default<T>();
+    let decoded = FromMsgp(source, destination);
+    return destination, decoded;
+}
+
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: const u8[:]) -> const u8[:], bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return "", false; }
+    if value.kind == S::MSGP_NIL { return "", true; }
+    if value.kind != S::MSGP_STRING && value.kind != S::MSGP_BINARY { return "", false; }
+    let start = value.bytes_start;
+    let end = start + value.bytes_len;
+    if start < 0 || end > source.len { return "", false; }
+    return source[start..end], true;
+}
+
+fn x_from_msgp_typed_dictionary<K, V>(source: const u8[:], destination: dictionary<K, V>&) -> bool {
+    if source.len == 0 { return false; }
+    if source[0] == 0xC0 { destination.clear(); return true; }
+    let count, cursor_start, header_valid = S::MsgpMapHeaderAt(source, 0);
+    if !header_valid { return false; }
+    var cursor = cursor_start;
+    for _ in count {
+        let key_value, key_valid = S::MsgpReadValue(source, cursor);
+        if !key_valid { return false; }
+        let key, key_decoded = x_msgp_decode_dictionary_item(source[cursor..key_value.next], default<K>());
+        if !key_decoded { return false; }
+        let value_offset = key_value.next;
+        let item_value, item_valid = S::MsgpReadValue(source, value_offset);
+        if !item_valid { return false; }
+        let item, item_decoded = x_msgp_decode_dictionary_item(source[value_offset..item_value.next], default<V>());
+        if !item_decoded { return false; }
+        destination.insert(key, item);
+        cursor = item_value.next;
+    }
+    return true;
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<const u8[:], V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<i8, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<i16, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<i32, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<i64, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<u8, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<u16, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<u32, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<u64, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
 fn FromMsgp(source: const u8[:], destination: u8[>..]&) -> bool {
     let value, valid = S::MsgpReadValue(source, 0);
     if !valid { return false; }

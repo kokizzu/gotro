@@ -37,18 +37,25 @@ FromMsgp convert Msgpack bytes to anything
 ok := X.FromMsgp(`\x81\xa1A\x01`, &struct{ A int }{})
 
 Goose `X::FromMsgp` accepts `X::Any`, scalar booleans, signed/unsigned integer
-widths, Float32/64, resizable byte buffers, `X::AnyArray`, and `A::MSX`
-destinations. Narrow integer conversions match Go's MessagePack decoder,
-including truncating casts; decoding consumes the first value and ignores
-trailing bytes. Goose has no reflection-based struct destination. A resizable
-`u8` buffer accepts both MessagePack string and binary values. MessagePack nil
-zeros scalar destinations and clears byte-buffer/array destinations; those
-slice-like Goose types cannot distinguish nil from empty, while `A::MSX` and
-`X::Any` retain explicit null state. Like Go, scalar destinations reset to zero
-on decode failure; incompatible root types leave existing byte-buffer and array
-destinations unchanged. For `A::MSX`, direct `FromMsgp` converts string, binary,
-and nil map keys to Go strings and keeps the last duplicate; lower-level
-`MSXFromMsgp` remains strict and rejects duplicate or non-string keys.
+widths, Float32/64, resizable byte buffers, `X::AnyArray`, `A::MSX`, and native
+dictionaries with string or signed/unsigned integer keys and scalar or string
+values. Narrow integer conversions match Go's MessagePack decoder, including
+truncating casts; decoding consumes the first value and ignores trailing bytes.
+Goose has no reflection-based struct destination. A resizable `u8` buffer
+accepts both MessagePack string and binary values. MessagePack nil zeros scalar
+destinations and clears byte-buffer/array destinations; those slice-like Goose
+types cannot distinguish nil from empty, while `A::MSX` and `X::Any` retain
+explicit null state. Nil native-map roots clear the Goose dictionary, which
+also cannot distinguish nil from empty. For native dictionaries, successful
+entries merge into the existing map and duplicate keys keep the last value;
+entries decoded before a malformed later pair remain, matching Go's decoder.
+String keys and values are views into the source buffer, so keep that buffer
+alive and unchanged while the dictionary uses them. Like Go, scalar destinations
+reset to zero on decode failure; incompatible root types leave existing
+byte-buffer and array destinations unchanged. For `A::MSX`, direct `FromMsgp`
+converts string, binary, and nil map keys to Go strings and keeps the last
+duplicate; lower-level `MSXFromMsgp` remains strict and rejects duplicate or
+non-string keys.
 
 #### func  ToAF
 

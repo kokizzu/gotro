@@ -505,16 +505,23 @@ syntax, including hexadecimal floats, digit separators, and case-insensitive
 `Inf`/`Infinity`/`NaN`; invalid and range-overflow inputs use Go's zero
 fallback.
 `X::FromMsgp` also accepts direct scalar destinations, resizable byte buffers,
-`X::AnyArray`, and `A::MSX`; integer narrowing follows Go's truncating MessagePack
-casts, and each overload consumes the first value while ignoring trailing bytes.
-Resizable byte buffers accept both MessagePack strings and binary values. Nil
-zeros scalar destinations and clears byte-buffer/array destinations; Goose's
-slice-like values do not distinguish nil from empty, while `A::MSX` and `X::Any`
-retain explicit null state. Scalar destinations reset to zero on decode failure;
-incompatible root types leave byte-buffer and array destinations unchanged,
-matching Go. For `A::MSX`, direct `FromMsgp` converts string, binary, and nil
-map keys to Go strings and keeps the last duplicate; lower-level `MSXFromMsgp`
-remains strict and rejects duplicate or non-string keys.
+`X::AnyArray`, `A::MSX`, and native dictionaries with string or signed/unsigned
+integer keys and scalar or string values. Integer narrowing follows Go's
+truncating MessagePack casts, and each overload consumes the first value while
+ignoring trailing bytes. Resizable byte buffers accept both MessagePack strings
+and binary values. Nil zeros scalar destinations and clears byte-buffer/array
+destinations; Goose's slice-like values do not distinguish nil from empty,
+while `A::MSX` and `X::Any` retain explicit null state. A nil root clears a
+native Goose dictionary, which also cannot distinguish nil from empty. Native
+dictionary decoding merges complete entries into an existing map, keeps the
+last duplicate, and retains earlier entries if a later pair is malformed, like
+Go. String keys and values are views into the source buffer, so that buffer
+must remain alive and unchanged while the dictionary uses them. Scalar
+destinations reset to zero on decode failure; incompatible root types leave
+byte-buffer and array destinations unchanged, matching Go. For `A::MSX`,
+direct `FromMsgp` converts string, binary, and nil map keys to Go strings and
+keeps the last duplicate; lower-level `MSXFromMsgp` remains strict and rejects
+duplicate or non-string keys.
 `AnyObjectArrayFromJson` and `AnyObjectArrayFromMsgp` validate arrays of
 objects or null elements and return owned values; null roots remain `AnyNull`.
 The object-array JSON decoder represents numbers as `Float64` like Go's
