@@ -38,9 +38,10 @@ ok := X.FromMsgp(`\x81\xa1A\x01`, &struct{ A int }{})
 
 Goose `X::FromMsgp` accepts `X::Any`, scalar booleans, signed/unsigned integer
 widths, Float32/64, resizable byte buffers, `X::AnyArray`, `A::MSX`, and native
-dictionaries with string or signed/unsigned integer keys and scalar or string
-values. Narrow integer conversions match Go's MessagePack decoder, including
-truncating casts; decoding consumes the first value and ignores trailing bytes.
+dictionaries with string, boolean, Float32/Float64, or signed/unsigned integer
+keys and scalar or string values. Narrow integer conversions match Go's
+MessagePack decoder, including truncating casts; decoding consumes the first
+value and ignores trailing bytes.
 Goose has no reflection-based struct destination. A resizable `u8` buffer
 accepts both MessagePack string and binary values. MessagePack nil zeros scalar
 destinations and clears byte-buffer/array destinations; those slice-like Goose
@@ -309,11 +310,11 @@ ToMsgp convert anything to Msgpack bytes
 Goose `X::ToMsgp` accepts strings, booleans, each signed and unsigned integer
 width, Float32/64, `X::Any`, `X::AnyArray`, and `A::MSX` directly. Its integer
 overloads preserve the same MessagePack markers as Go's values of those static
-widths. It also accepts native dictionaries with string and signed/unsigned
-integer keys and values supported by the scalar overloads; map entry ordering
-is not a stable parity contract because Go maps are unordered. Goose's `u8[:]`
-overload encodes a string; use `X::AnyBinary` with `X::AnyToMsgp` for Go
-`[]byte` binary encoding.
+widths. It also accepts native dictionaries with string, boolean, Float32/64,
+and signed/unsigned integer keys and values supported by the scalar overloads;
+map entry ordering is not a stable parity contract because Go maps are
+unordered. Goose's `u8[:]` overload encodes a string; use `X::AnyBinary` with
+`X::AnyToMsgp` for Go `[]byte` binary encoding.
 
 #### func  ToS
 

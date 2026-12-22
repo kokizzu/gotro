@@ -14,6 +14,9 @@ func TestToMsgpTypedMapParity(t *testing.T) {
 		want  []byte
 	}{
 		{name: "string-key-i64-value", value: map[string]int64{"k": 7}, want: []byte{0x81, 0xa1, 'k', 0xd3, 0, 0, 0, 0, 0, 0, 0, 7}},
+		{name: "bool-key-i64-value", value: map[bool]int64{true: 7}, want: []byte{0x81, 0xc3, 0xd3, 0, 0, 0, 0, 0, 0, 0, 7}},
+		{name: "f32-key-string-value", value: map[float32]string{1.5: "f32"}, want: []byte{0x81, 0xca, 0x3f, 0xc0, 0, 0, 0xa3, 'f', '3', '2'}},
+		{name: "f64-key-bool-value", value: map[float64]bool{-2.5: true}, want: []byte{0x81, 0xcb, 0xc0, 0x04, 0, 0, 0, 0, 0, 0, 0xc3}},
 		{name: "i8-key-bool-value", value: map[int8]bool{-2: true}, want: []byte{0x81, 0xd0, 0xfe, 0xc3}},
 		{name: "i16-key-string-value", value: map[int16]string{3: "x"}, want: []byte{0x81, 0xd1, 0, 3, 0xa1, 'x'}},
 		{name: "i32-key-f32-value", value: map[int32]float32{2: 0.1}, want: []byte{0x81, 0xd2, 0, 0, 0, 2, 0xca, 0x3d, 0xcc, 0xcc, 0xcd}},

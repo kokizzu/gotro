@@ -12,6 +12,18 @@ fn main() {
     string_i64.insert("k", 7);
     assert(X::ToMsgp(string_i64) == "\x81\xA1k\xD3\x00\x00\x00\x00\x00\x00\x00\x07");
 
+    var bool_i64 = dictionary<bool, i64> {};
+    bool_i64.insert(true, 7);
+    assert(X::ToMsgp(bool_i64) == "\x81\xC3\xD3\x00\x00\x00\x00\x00\x00\x00\x07");
+
+    var f32_string = dictionary<f32, const u8[:]> {};
+    f32_string.insert(1.5, "f32");
+    assert(X::ToMsgp(f32_string) == "\x81\xCA\x3F\xC0\x00\x00\xA3f32");
+
+    var f64_bool = dictionary<f64, bool> {};
+    f64_bool.insert(-2.5, true);
+    assert(X::ToMsgp(f64_bool) == "\x81\xCB\xC0\x04\x00\x00\x00\x00\x00\x00\xC3");
+
     var i8_bool = dictionary<i8, bool> {};
     i8_bool.insert(-2, true);
     assert(X::ToMsgp(i8_bool) == "\x81\xD0\xFE\xC3");

@@ -38,6 +38,9 @@ func TestFromMsgpTypedMapParity(t *testing.T) {
 		value any
 	}{
 		{name: "string-key-i64-value", value: map[string]int64{"k": 7}},
+		{name: "bool-key-i64-value", value: map[bool]int64{true: 7}},
+		{name: "f32-key-string-value", value: map[float32]string{1.5: "f32"}},
+		{name: "f64-key-bool-value", value: map[float64]bool{-2.5: true}},
 		{name: "i8-key-bool-value", value: map[int8]bool{-2: true}},
 		{name: "i16-key-string-value", value: map[int16]string{3: "x"}},
 		{name: "i32-key-f32-value", value: map[int32]float32{2: 0.1}},
@@ -56,6 +59,12 @@ func TestFromMsgpTypedMapParity(t *testing.T) {
 			switch test.value.(type) {
 			case map[string]int64:
 				checkFromMsgpMap(t, test.name, wire, map[string]int64{"keep": 9})
+			case map[bool]int64:
+				checkFromMsgpMap(t, test.name, wire, map[bool]int64{false: 9})
+			case map[float32]string:
+				checkFromMsgpMap(t, test.name, wire, map[float32]string{2.5: "keep"})
+			case map[float64]bool:
+				checkFromMsgpMap(t, test.name, wire, map[float64]bool{2.5: false})
 			case map[int8]bool:
 				checkFromMsgpMap(t, test.name, wire, map[int8]bool{1: false})
 			case map[int16]string:
@@ -109,5 +118,11 @@ func TestFromMsgpTypedMapNilAndFailureParity(t *testing.T) {
 	nilKey := map[int64]int64{9: 9}
 	if !FromMsgp([]byte{0x81, 0xc0, 0x07}, &nilKey) || nilKey[0] != 7 || nilKey[9] != 9 {
 		t.Fatalf("FromMsgp(nil key) = %#v, want zero key and keep preserved", nilKey)
+	}
+
+	floatDuplicate := map[float64]int64{2.5: 9}
+	duplicateFloatKey := []byte{0x82, 0xcb, 0x3f, 0xf8, 0, 0, 0, 0, 0, 0, 0x01, 0xcb, 0x3f, 0xf8, 0, 0, 0, 0, 0, 0, 0x02}
+	if !FromMsgp(duplicateFloatKey, &floatDuplicate) || floatDuplicate[1.5] != 2 || floatDuplicate[2.5] != 9 {
+		t.Fatalf("FromMsgp(duplicate float key) = %#v, want last duplicate and keep preserved", floatDuplicate)
 	}
 }

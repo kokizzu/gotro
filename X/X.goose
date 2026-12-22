@@ -623,6 +623,18 @@ fn FromMsgp<V>(source: const u8[:], destination: dictionary<const u8[:], V>&) ->
     return x_from_msgp_typed_dictionary(source, destination);
 }
 
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<bool, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<f32, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
+fn FromMsgp<V>(source: const u8[:], destination: dictionary<f64, V>&) -> bool {
+    return x_from_msgp_typed_dictionary(source, destination);
+}
+
 fn FromMsgp<V>(source: const u8[:], destination: dictionary<i8, V>&) -> bool {
     return x_from_msgp_typed_dictionary(source, destination);
 }
@@ -3920,6 +3932,9 @@ fn x_msgp_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..] {
 }
 
 fn ToMsgp<V>(values: dictionary<const u8[:], V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<bool, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<f32, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<f64, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
 fn ToMsgp<V>(values: dictionary<i8, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
 fn ToMsgp<V>(values: dictionary<i16, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
 fn ToMsgp<V>(values: dictionary<i32, V>&) -> u8[>..] { return x_msgp_dictionary(values); }

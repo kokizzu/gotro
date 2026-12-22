@@ -15,6 +15,26 @@ fn main() {
     let string_i64_keep = string_i64.get("keep");
     assert(string_i64_value && string_i64_value == 7 && string_i64_keep && string_i64_keep == 9);
 
+    var bool_i64 = dictionary<bool, i64> {};
+    assert(X::FromMsgp("\x81\xC3\xD3\x00\x00\x00\x00\x00\x00\x00\x07", bool_i64));
+    let bool_i64_value = bool_i64.get(true);
+    assert(bool_i64_value && bool_i64_value == 7);
+
+    var f32_string = dictionary<f32, const u8[:]> {};
+    assert(X::FromMsgp("\x81\xCA\x3F\xC0\x00\x00\xA3f32", f32_string));
+    let f32_string_value = f32_string.get(1.5);
+    assert(f32_string_value && f32_string_value == "f32");
+
+    var f64_bool = dictionary<f64, bool> {};
+    assert(X::FromMsgp("\x81\xCB\xC0\x04\x00\x00\x00\x00\x00\x00\xC3", f64_bool));
+    let f64_bool_value = f64_bool.get(-2.5);
+    assert(f64_bool_value && f64_bool_value);
+
+    var duplicate_float = dictionary<f64, i64> {};
+    assert(X::FromMsgp("\x82\xCB\x3F\xF8\x00\x00\x00\x00\x00\x00\x01\xCB\x3F\xF8\x00\x00\x00\x00\x00\x00\x02", duplicate_float));
+    let duplicate_float_value = duplicate_float.get(1.5);
+    assert(duplicate_float_value && duplicate_float_value == 2);
+
     var i8_bool = dictionary<i8, bool> {};
     assert(X::FromMsgp("\x81\xD0\xFE\xC3", i8_bool));
     let i8_bool_value = i8_bool.get(-2);

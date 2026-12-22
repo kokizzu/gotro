@@ -505,13 +505,14 @@ syntax, including hexadecimal floats, digit separators, and case-insensitive
 `Inf`/`Infinity`/`NaN`; invalid and range-overflow inputs use Go's zero
 fallback.
 `X::FromMsgp` also accepts direct scalar destinations, resizable byte buffers,
-`X::AnyArray`, `A::MSX`, and native dictionaries with string or signed/unsigned
-integer keys and scalar or string values. Integer narrowing follows Go's
-truncating MessagePack casts, and each overload consumes the first value while
-ignoring trailing bytes. Resizable byte buffers accept both MessagePack strings
-and binary values. Nil zeros scalar destinations and clears byte-buffer/array
-destinations; Goose's slice-like values do not distinguish nil from empty,
-while `A::MSX` and `X::Any` retain explicit null state. A nil root clears a
+`X::AnyArray`, `A::MSX`, and native dictionaries with string, boolean, Float32,
+Float64, or signed/unsigned integer keys and scalar or string values. Integer
+narrowing follows Go's truncating MessagePack casts, and each overload consumes
+the first value while ignoring trailing bytes. Resizable byte buffers accept
+both MessagePack strings and binary values. Nil zeros scalar destinations and
+clears byte-buffer/array destinations; Goose's slice-like values do not
+distinguish nil from empty, while `A::MSX` and `X::Any` retain explicit null
+state. A nil root clears a
 native Goose dictionary, which also cannot distinguish nil from empty. Native
 dictionary decoding merges complete entries into an existing map, keeps the
 last duplicate, and retains earlier entries if a later pair is malformed, like
@@ -601,10 +602,10 @@ native dictionaries with string, signed-integer, or unsigned-integer keys and
 supported scalar/string values, including non-finite floats. It matches Go's
 YAML key quoting and text ordering. The existing `X::AnyArray` and `A::MSX`
 overloads return a validity flag for unsupported contents.
-`X::ToMsgp` also accepts native dictionaries with string or signed/unsigned
-integer keys and scalar values, preserving static-width MessagePack markers.
-Map entry order is not a stable byte-level contract because Go maps are
-unordered.
+`X::ToMsgp` also accepts native dictionaries with string, boolean, Float32/64,
+or signed/unsigned integer keys and scalar values, preserving static-width
+MessagePack markers. Map entry order is not a stable byte-level contract
+because Go maps are unordered.
 The Float32 YAML overload preserves Float32 formatting; the `u8[:]` YAML
 overload is a string, while `X::AnyBinary` preserves Go's byte-slice sequence
 behavior. Goose's `X::ToAX` adapter copies an encoded array into `X::AnyArray`,
