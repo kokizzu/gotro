@@ -385,11 +385,17 @@ MessagePack extensions, nil keys, and maps with binary or compound keys return
 
 `X::ToYaml` also accepts scalar strings, booleans, signed and unsigned integer
 widths, and Float32/64 directly, plus native dictionaries with string, boolean,
-Float32/64, or signed/unsigned integer keys and supported scalar/string values,
-including non-finite floats. Dictionary keys use Go-compatible quoting and text
-order.
+Float32/64, or signed/unsigned integer keys. Dictionary values can be supported
+scalars and strings, or nested slices/fixed arrays of those values; empty arrays
+remain `[]` (as do nil Go slices), and non-finite floats use Go-compatible YAML
+spellings. Float32 and Float64 array elements use Go's typed-map number
+formatting. Dictionary keys use
+Go-compatible quoting and text order.
 Checked overloads for `X::AnyArray` and `A::MSX` return the same YAML text as Go
 for supported values.
 Its `u8[:]` overload represents a string; use `X::AnyBinary` with
 `X::AnyToYaml` when the value should match Go's `[]byte` YAML sequence behavior.
+A fixed `u8[N]` value is ambiguous with a string slice in the native overload;
+build an `X::Any` array with `AnyArrayBegin`/`AnyArrayAppend` for a numeric byte
+array.
 Goose still has no reflection-based struct conversion.

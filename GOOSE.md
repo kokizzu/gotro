@@ -599,17 +599,22 @@ string, signed-integer, or unsigned-integer keys and scalar/string values; its
 checked dictionary overloads sort keys as text and retain Go's typed-map
 branches for `i64`/bool keys and string/`i64` values. `X::ToYaml` also accepts
 native dictionaries with string, boolean, Float32/64, signed-integer, or
-unsigned-integer keys and supported scalar/string values, including non-finite
-floats. It matches Go's YAML key quoting and text ordering. The existing
+unsigned-integer keys. Their values can be supported scalars and strings or
+nested slices/fixed arrays of those values, including non-finite floats and
+empty arrays; nil Go slices also encode as `[]`. Float32/64 array elements use
+Go's typed-map number formatting.
+It matches Go's YAML key quoting and text ordering. The existing
 `X::AnyArray` and `A::MSX` overloads return a validity flag for unsupported
 contents.
 `X::ToMsgp` also accepts native dictionaries with string, boolean, Float32/64,
 or signed/unsigned integer keys and scalar values, preserving static-width
 MessagePack markers. Map entry order is not a stable byte-level contract
 because Go maps are unordered.
-The Float32 YAML overload preserves Float32 formatting; the `u8[:]` YAML
-overload is a string, while `X::AnyBinary` preserves Go's byte-slice sequence
-behavior. Goose's `X::ToAX` adapter copies an encoded array into `X::AnyArray`,
+The direct Float32 YAML overload and explicit `X::AnyFloat32` value preserve
+Float32 formatting. The `u8[:]` YAML overload is a string, while `X::AnyBinary`
+preserves Go's byte-slice sequence behavior. A fixed `u8[N]` value is ambiguous
+with a string slice in the native overload; build an `X::Any` array for numeric
+byte arrays. Goose's `X::ToAX` adapter copies an encoded array into `X::AnyArray`,
 treating null as an empty result. `X::ToMSX` copies a string-keyed dynamic map
 into canonical map form. `X::ToMSS` projects only string-to-string maps into
 Goose's statically typed `dictionary<const u8[:], const u8[:]>`; callers provide

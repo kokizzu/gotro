@@ -3259,13 +3259,36 @@ fn x_yaml_typed_value(value: u64) -> Any { return AnyUInt(value); }
 fn x_yaml_typed_value(value: f32) -> Any { return AnyFloat32(value); }
 fn x_yaml_typed_value(value: f64) -> Any { return AnyFloat(value); }
 
+fn x_yaml_typed_array_element(value: const u8[:]) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: bool) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: i8) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: i16) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: i32) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: i64) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: u8) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: u16) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: u32) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: u64) -> Any { return x_yaml_typed_value(value); }
+
+fn x_yaml_typed_array_element(value: f32) -> Any { return x_yaml_typed_value(value); }
+fn x_yaml_typed_array_element(value: f64) -> Any { return x_yaml_typed_value(value); }
+
+recursive fn x_yaml_typed_array_element<T>(values: const T[:]) -> Any {
+    var builder = AnyArrayBegin();
+    for value in values {
+        let any_value = x_yaml_typed_array_element(value);
+        if !AnyArrayAppend(builder, any_value) { return AnyInvalid(); }
+    }
+    return AnyArrayFinish(builder);
+}
+
 fn x_yaml_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..] {
     var builder = AnyMapBegin();
     var valid = true;
     values.each() { key, value =>
         if valid {
             let any_key = x_yaml_typed_value(key);
-            let any_value = x_yaml_typed_value(value);
+            let any_value = x_yaml_typed_array_element(value);
             valid = AnyMapAppend(builder, any_key, any_value);
         }
     };

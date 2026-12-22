@@ -8,6 +8,146 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 import X from "../X";
 
+fn yaml_typed_slice_map<T>(values: const T[:]) -> u8[>..] {
+    var typed_map = dictionary<const u8[:], const T[:]> {};
+    typed_map.insert("values", values);
+    return X::ToYaml(typed_map);
+}
+
+fn yaml_typed_fixed_array_map<T>(values: T[2]) -> u8[>..] {
+    var typed_map = dictionary<const u8[:], T[2]> {};
+    typed_map.insert("values", values);
+    return X::ToYaml(typed_map);
+}
+
+fn yaml_typed_map_array_fixture_value(name: const u8[:]) -> u8[>..] {
+    if name == "fixed-bool-array" {
+        var fixed: bool[2] = [true, false];
+        return yaml_typed_fixed_array_map(fixed);
+    }
+    if name == "bool-slice" {
+        var values: bool[>..] = [];
+        values.push(true);
+        values.push(false);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "int8-slice" {
+        var values: i8[>..] = [];
+        values.push(-7);
+        values.push(2);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "int16-slice" {
+        var values: i16[>..] = [];
+        values.push(-256);
+        values.push(3);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "int32-slice" {
+        var values: i32[>..] = [];
+        values.push(-257);
+        values.push(4);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "int64-empty-and-numbers" {
+        var empty_values: i64[>..] = [];
+        var values:       i64[>..] = [];
+        values.push(2);
+        values.push(10);
+        var typed_map = dictionary<const u8[:], const i64[:]> {};
+        typed_map.insert("empty", empty_values[..]);
+        typed_map.insert("numbers", values[..]);
+        return X::ToYaml(typed_map);
+    }
+    if name == "uint16-slice" {
+        var values: u16[>..] = [];
+        values.push(256);
+        values.push(6);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "uint32-slice" {
+        var values: u32[>..] = [];
+        values.push(65536);
+        values.push(7);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "uint64-slice" {
+        var values: u64[>..] = [];
+        values.push(18446744073709551615);
+        values.push(8);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "float32-slice" || name == "fixed-float32-array" {
+        if name == "fixed-float32-array" {
+            var fixed: f32[2] = [1.2, 12.0];
+            return yaml_typed_fixed_array_map(fixed);
+        }
+        var values: f32[>..] = [];
+        values.push(1.2);
+        values.push(12.0);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "float64-slice" || name == "fixed-float64-array" {
+        if name == "fixed-float64-array" {
+            var fixed: f64[2] = [1e-8, 12.5];
+            return yaml_typed_fixed_array_map(fixed);
+        }
+        var values: f64[>..] = [];
+        values.push(1e-8);
+        values.push(12.5);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "string-slice" || name == "fixed-string-array" {
+        if name == "fixed-string-array" {
+            var fixed: const u8[:][2] = ["alpha", "beta"];
+            return yaml_typed_fixed_array_map(fixed);
+        }
+        var values: const u8[:][>..] = [];
+        values.push("alpha");
+        values.push("beta");
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "nested-int64-slice" {
+        var first_row: i64[>..] = [];
+        first_row.push(1);
+        first_row.push(2);
+        var second_row: i64[>..] = [];
+        second_row.push(3);
+        var values: const i64[:][>..] = [];
+        values.push(first_row[..]);
+        values.push(second_row[..]);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "empty-string-slice" {
+        var values: const u8[:][>..] = [];
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "nil-int64-slice" {
+        var values: i64[>..] = [];
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "non-finite-float-slice" {
+        var values: f64[>..] = [];
+        values.push(X::ToF("-Inf"));
+        values.push(X::ToF("NaN"));
+        values.push(X::ToF("Inf"));
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "non-finite-float32-slice" {
+        var values: f32[>..] = [];
+        values.push(X::ToF("-Inf") as! f32);
+        values.push(X::ToF("NaN") as! f32);
+        values.push(X::ToF("Inf") as! f32);
+        return yaml_typed_slice_map(values[..]);
+    }
+    if name == "fixed-int64-array" {
+        var fixed: i64[2] = [2, 10];
+        return yaml_typed_fixed_array_map(fixed);
+    }
+    assert(false);
+    return [];
+}
+
 fn any_yaml_fixture_value(name: const u8[:]) -> X::Any {
     if name == "null" { return X::AnyNull(); }
     if name == "bool" { return X::AnyBool(true); }
@@ -158,6 +298,28 @@ fn main() {
     string_map.insert("z", 2);
     string_map.insert("a", 1);
     assert(X::ToYaml(string_map) == "a: 1\nz: 2\n");
+
+    let typed_array_fixture = L::ReadFile("X/testdata/any_yaml_typed_map_array_values.tsv");
+    assert(typed_array_fixture.len > 0);
+    let typed_array_lines = S::Split(typed_array_fixture, "\n");
+    var typed_array_case_count = 0;
+    for line_index in typed_array_lines.len {
+        let line = typed_array_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "\t");
+        assert(fields.len == 2);
+        let expected_value, expected_valid = X::AnyFromJson(fields[1]);
+        assert(expected_valid);
+        let expected_yaml, expected_yaml_valid = X::AnyAsString(expected_value);
+        assert(expected_yaml_valid);
+        let actual_yaml = yaml_typed_map_array_fixture_value(fields[0]);
+        if actual_yaml != expected_yaml {
+            print("typed YAML map fixture ", fields[0], " actual=", actual_yaml, " expected=", expected_yaml);
+            assert(false);
+        }
+        typed_array_case_count++;
+    }
+    assert(typed_array_case_count == 21);
 
     var boolean_key_map = dictionary<bool, const u8[:]> {};
     boolean_key_map.insert(true, "enabled");

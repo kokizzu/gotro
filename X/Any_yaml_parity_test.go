@@ -192,3 +192,90 @@ func TestToYamlTypedMapParity(t *testing.T) {
 		})
 	}
 }
+
+func anyYAMLTypedMapArrayFixtureValue(name string) any {
+	switch name {
+	case "bool-slice":
+		return map[string][]bool{"values": {true, false}}
+	case "int8-slice":
+		return map[string][]int8{"values": {-7, 2}}
+	case "int16-slice":
+		return map[string][]int16{"values": {-256, 3}}
+	case "int32-slice":
+		return map[string][]int32{"values": {-257, 4}}
+	case "int64-empty-and-numbers":
+		return map[string][]int64{"empty": {}, "numbers": {2, 10}}
+	case "uint16-slice":
+		return map[string][]uint16{"values": {256, 6}}
+	case "uint32-slice":
+		return map[string][]uint32{"values": {65536, 7}}
+	case "uint64-slice":
+		return map[string][]uint64{"values": {^uint64(0), 8}}
+	case "float32-slice":
+		return map[string][]float32{"values": {1.2, 12}}
+	case "float64-slice":
+		return map[string][]float64{"values": {1e-8, 12.5}}
+	case "string-slice":
+		return map[string][]string{"values": {"alpha", "beta"}}
+	case "nested-int64-slice":
+		return map[string][][]int64{"values": {{1, 2}, {3}}}
+	case "empty-string-slice":
+		return map[string][]string{"values": {}}
+	case "nil-int64-slice":
+		return map[string][]int64{"values": nil}
+	case "non-finite-float-slice":
+		return map[string][]float64{"values": {math.Inf(-1), math.NaN(), math.Inf(1)}}
+	case "non-finite-float32-slice":
+		return map[string][]float32{"values": {float32(math.Inf(-1)), float32(math.NaN()), float32(math.Inf(1))}}
+	case "fixed-int64-array":
+		return map[string][2]int64{"values": {2, 10}}
+	case "fixed-bool-array":
+		return map[string][2]bool{"values": {true, false}}
+	case "fixed-float32-array":
+		return map[string][2]float32{"values": {1.2, 12}}
+	case "fixed-float64-array":
+		return map[string][2]float64{"values": {1e-8, 12.5}}
+	case "fixed-string-array":
+		return map[string][2]string{"values": {"alpha", "beta"}}
+	default:
+		panic("unknown typed YAML array fixture case: " + name)
+	}
+}
+
+func TestToYamlTypedMapArrayValuesParity(t *testing.T) {
+	file, err := os.Open("testdata/any_yaml_typed_map_array_values.tsv")
+	if err != nil {
+		t.Fatalf("open shared typed YAML array fixture: %v", err)
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	caseCount := 0
+	for scanner.Scan() {
+		line := scanner.Text()
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) != 2 {
+			t.Fatalf("invalid typed YAML array fixture line %d: expected 2 fields, got %d", caseCount+1, len(fields))
+		}
+		var want string
+		if err := json.Unmarshal([]byte(fields[1]), &want); err != nil {
+			t.Fatalf("decode typed YAML array fixture case %q: %v", fields[0], err)
+		}
+		t.Run(fields[0], func(t *testing.T) {
+			value := anyYAMLTypedMapArrayFixtureValue(fields[0])
+			if got := ToYaml(value); got != want {
+				t.Fatalf("ToYaml(%T) = %q, want %q", value, got, want)
+			}
+		})
+		caseCount++
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatalf("read shared typed YAML array fixture: %v", err)
+	}
+	if caseCount != 21 {
+		t.Fatalf("shared typed YAML array fixture has %d cases, want 21", caseCount)
+	}
+}
