@@ -31,6 +31,13 @@ fn any_yaml_fixture_value(name: const u8[:]) -> X::Any {
         assert(X::AnyMapAppend(builder, key, value));
         return X::AnyMapFinish(builder);
     }
+    if name == "float-nan-key-map" {
+        var builder = X::AnyMapBegin();
+        let key = X::AnyFloat(X::ToF("NaN"));
+        let value = X::AnyString("nan");
+        assert(X::AnyMapAppend(builder, key, value));
+        return X::AnyMapFinish(builder);
+    }
     if name == "plain-string" { return X::AnyString("hello"); }
     if name == "empty-string" { return X::AnyString(""); }
     if name == "keyword-string" { return X::AnyString("true"); }
@@ -112,7 +119,7 @@ fn main() {
         }
         case_count++;
     }
-    assert(case_count == 31);
+    assert(case_count == 32);
 
     let signed8:    i8  = -7;
     let signed16:   i16 = -256;
@@ -151,6 +158,65 @@ fn main() {
     string_map.insert("z", 2);
     string_map.insert("a", 1);
     assert(X::ToYaml(string_map) == "a: 1\nz: 2\n");
+
+    var boolean_key_map = dictionary<bool, const u8[:]> {};
+    boolean_key_map.insert(true, "enabled");
+    assert(X::ToYaml(boolean_key_map) == "\"true\": enabled\n");
+
+    var boolean_keys_sorted = dictionary<bool, const u8[:]> {};
+    boolean_keys_sorted.insert(true, "enabled");
+    boolean_keys_sorted.insert(false, "disabled");
+    assert(X::ToYaml(boolean_keys_sorted) == "\"false\": disabled\n\"true\": enabled\n");
+
+    var float32_key_map = dictionary<f32, const u8[:]> {};
+    float32_key_map.insert(1.5, "f32");
+    assert(X::ToYaml(float32_key_map) == "\"1.5\": f32\n");
+
+    var float32_integral_keys_sorted = dictionary<f32, const u8[:]> {};
+    float32_integral_keys_sorted.insert(10.0, "ten");
+    float32_integral_keys_sorted.insert(2.0, "two");
+    let float32_integral_yaml = X::ToYaml(float32_integral_keys_sorted);
+    if float32_integral_yaml != "\"10\": ten\n\"2\": two\n" {
+        print("float32 integral key YAML=", float32_integral_yaml);
+        assert(false);
+    }
+
+    var float64_decimal_key_map = dictionary<f64, const u8[:]> {};
+    float64_decimal_key_map.insert(1.5, "f64");
+    assert(X::ToYaml(float64_decimal_key_map) == "\"1.5\": f64\n");
+
+    var float64_exponent_key_map = dictionary<f64, const u8[:]> {};
+    float64_exponent_key_map.insert(1e20, "huge");
+    assert(X::ToYaml(float64_exponent_key_map) == "1e+20: huge\n");
+
+    var float64_keys_sorted = dictionary<f64, const u8[:]> {};
+    float64_keys_sorted.insert(10.0, "ten");
+    float64_keys_sorted.insert(2.0, "two");
+    assert(X::ToYaml(float64_keys_sorted) == "\"10\": ten\n\"2\": two\n");
+
+    var float32_nan_key = dictionary<f32, const u8[:]> {};
+    float32_nan_key.insert(X::ToF("NaN") as! f32, "nan");
+    assert(X::ToYaml(float32_nan_key) == "NaN: null\n");
+
+    var float32_positive_infinity_key = dictionary<f32, const u8[:]> {};
+    float32_positive_infinity_key.insert(X::ToF("Inf") as! f32, "positive");
+    assert(X::ToYaml(float32_positive_infinity_key) == "+Inf: positive\n");
+
+    var float32_negative_infinity_key = dictionary<f32, const u8[:]> {};
+    float32_negative_infinity_key.insert(X::ToF("-Inf") as! f32, "negative");
+    assert(X::ToYaml(float32_negative_infinity_key) == "-Inf: negative\n");
+
+    var float64_nan_key = dictionary<f64, const u8[:]> {};
+    float64_nan_key.insert(X::ToF("NaN"), "nan");
+    assert(X::ToYaml(float64_nan_key) == "NaN: null\n");
+
+    var float64_positive_infinity_key = dictionary<f64, const u8[:]> {};
+    float64_positive_infinity_key.insert(X::ToF("Inf"), "positive");
+    assert(X::ToYaml(float64_positive_infinity_key) == "+Inf: positive\n");
+
+    var float64_negative_infinity_key = dictionary<f64, const u8[:]> {};
+    float64_negative_infinity_key.insert(X::ToF("-Inf"), "negative");
+    assert(X::ToYaml(float64_negative_infinity_key) == "-Inf: negative\n");
 
     var signed_i8_map = dictionary<i8, const u8[:]> {};
     signed_i8_map.insert(-2, "negative");

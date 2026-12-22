@@ -384,9 +384,10 @@ MessagePack extensions, nil keys, and maps with binary or compound keys return
 `valid = false`. The pinned Go YAML encoder panics on a nil interface map key.
 
 `X::ToYaml` also accepts scalar strings, booleans, signed and unsigned integer
-widths, and Float32/64 directly, plus native dictionaries with string or
-signed/unsigned integer keys and supported scalar/string values, including
-non-finite floats. Dictionary keys use Go-compatible quoting and text order.
+widths, and Float32/64 directly, plus native dictionaries with string, boolean,
+Float32/64, or signed/unsigned integer keys and supported scalar/string values,
+including non-finite floats. Dictionary keys use Go-compatible quoting and text
+order.
 Checked overloads for `X::AnyArray` and `A::MSX` return the same YAML text as Go
 for supported values.
 Its `u8[:]` overload represents a string; use `X::AnyBinary` with

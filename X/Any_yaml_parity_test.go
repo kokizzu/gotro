@@ -29,6 +29,8 @@ func anyYAMLFixtureValue(name string) any {
 		return []any{float32(1.2), float32(12.0)}
 	case "float32-key-map":
 		return map[any]any{float32(1.2): "float32"}
+	case "float-nan-key-map":
+		return map[any]any{math.NaN(): "nan"}
 	case "plain-string":
 		return "hello"
 	case "empty-string":
@@ -156,6 +158,19 @@ func TestToYamlTypedMapParity(t *testing.T) {
 		value any
 		want  string
 	}{
+		{name: "boolean-key", value: map[bool]string{true: "enabled"}, want: "\"true\": enabled\n"},
+		{name: "boolean-keys-sorted", value: map[bool]string{false: "disabled", true: "enabled"}, want: "\"false\": disabled\n\"true\": enabled\n"},
+		{name: "float32-key", value: map[float32]string{1.5: "f32"}, want: "\"1.5\": f32\n"},
+		{name: "float32-integral-keys-text-sorted", value: map[float32]string{10: "ten", 2: "two"}, want: "\"10\": ten\n\"2\": two\n"},
+		{name: "float64-decimal-key", value: map[float64]string{1.5: "f64"}, want: "\"1.5\": f64\n"},
+		{name: "float64-key", value: map[float64]string{1e20: "huge"}, want: "1e+20: huge\n"},
+		{name: "float64-keys-text-sorted", value: map[float64]string{10: "ten", 2: "two"}, want: "\"10\": ten\n\"2\": two\n"},
+		{name: "float32-nan-key", value: map[float32]string{float32(math.NaN()): "nan"}, want: "NaN: null\n"},
+		{name: "float32-positive-infinity-key", value: map[float32]string{float32(math.Inf(1)): "positive"}, want: "+Inf: positive\n"},
+		{name: "float32-negative-infinity-key", value: map[float32]string{float32(math.Inf(-1)): "negative"}, want: "-Inf: negative\n"},
+		{name: "float64-positive-infinity-key", value: map[float64]string{math.Inf(1): "positive"}, want: "+Inf: positive\n"},
+		{name: "float64-negative-infinity-key", value: map[float64]string{math.Inf(-1): "negative"}, want: "-Inf: negative\n"},
+		{name: "float64-nan-key", value: map[float64]string{math.NaN(): "nan"}, want: "NaN: null\n"},
 		{name: "string-keys-sorted", value: map[string]int64{"z": 2, "a": 1}, want: "a: 1\nz: 2\n"},
 		{name: "signed-byte-key", value: map[int8]string{-2: "negative"}, want: "\"-2\": negative\n"},
 		{name: "signed-short-key", value: map[int16]bool{3: true}, want: "\"3\": true\n"},

@@ -598,10 +598,11 @@ direct scalar overloads for strings, booleans, integer widths, and Float32/64.
 string, signed-integer, or unsigned-integer keys and scalar/string values; its
 checked dictionary overloads sort keys as text and retain Go's typed-map
 branches for `i64`/bool keys and string/`i64` values. `X::ToYaml` also accepts
-native dictionaries with string, signed-integer, or unsigned-integer keys and
-supported scalar/string values, including non-finite floats. It matches Go's
-YAML key quoting and text ordering. The existing `X::AnyArray` and `A::MSX`
-overloads return a validity flag for unsupported contents.
+native dictionaries with string, boolean, Float32/64, signed-integer, or
+unsigned-integer keys and supported scalar/string values, including non-finite
+floats. It matches Go's YAML key quoting and text ordering. The existing
+`X::AnyArray` and `A::MSX` overloads return a validity flag for unsupported
+contents.
 `X::ToMsgp` also accepts native dictionaries with string, boolean, Float32/64,
 or signed/unsigned integer keys and scalar values, preserving static-width
 MessagePack markers. Map entry order is not a stable byte-level contract

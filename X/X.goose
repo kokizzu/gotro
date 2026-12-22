@@ -2946,7 +2946,21 @@ fn x_any_yaml_key_text(source: const u8[:], offset: i64, key: S::MsgpValue) -> u
     if key.kind == AnyKindInt { text.append(I::ToS(key.signed)); return text, true; }
     if key.kind == AnyKindUInt { text.append(I::UToS(key.unsigned)); return text, true; }
     if key.kind == AnyKindFloat {
-        text.append(if source[offset] == 0xCA { str(key.floating as! f32) } else { str(key.floating) });
+        if key.floating != key.floating { text.append("NaN"); return text, true; }
+        if key.floating > 0.0 && key.floating / 2.0 == key.floating {
+            text.append("+Inf");
+            return text, true;
+        }
+        if key.floating < 0.0 && key.floating / 2.0 == key.floating {
+            text.append("-Inf");
+            return text, true;
+        }
+        let rendered = if source[offset] == 0xCA { str(key.floating as! f32) } else { str(key.floating) };
+        if rendered.len >= 2 && rendered[rendered.len - 2] == '.' && rendered[rendered.len - 1] == '0' {
+            text.append(rendered[0..rendered.len - 2]);
+        } else {
+            text.append(rendered);
+        }
         return text, true;
     }
     if key.kind == AnyKindString {
@@ -3131,42 +3145,50 @@ recursive fn x_any_yaml_render(
             if output_index == 0 { x_any_yaml_append_prefix(out, first_indent, first_dashes); }
             else { x_any_yaml_append_prefix(out, indentation, 0); }
             if !x_any_yaml_append_key(source, candidate_key_offset, out) { return offset, false; }
-            let value_offset = candidate_value_offset;
-            let child, child_valid = S::MsgpReadValue(source, value_offset);
-            if !child_valid { return offset, false; }
-            if child.kind == AnyKindArray || child.kind == AnyKindMap || child.kind == AnyKindBinary {
-                var empty = false;
-                if child.kind == AnyKindArray {
-                    let child_count, _, child_header_valid = S::MsgpArrayHeaderAt(source, value_offset);
-                    if !child_header_valid { return offset, false; }
-                    empty = child_count == 0;
-                } else if child.kind == AnyKindMap {
-                    let child_count, _, child_header_valid = S::MsgpMapHeaderAt(source, value_offset);
-                    if !child_header_valid { return offset, false; }
-                    empty = child_count == 0;
-                } else { empty = child.bytes_len == 0; }
-                if empty {
-                    out.append(": ");
-                    out.append(if child.kind == AnyKindMap { "{}\n" } else { "[]\n" });
-                } else {
-                    out.append(":\n");
-                    var child_end = value_offset;
-                    var rendered = false;
-                    if child.kind == AnyKindMap {
-                        child_end, rendered = x_any_yaml_render(
-                            source, value_offset, out, indentation + 2, 0, indentation + 2, depth + 1,
-                        );
-                    } else {
-                        child_end, rendered = x_any_yaml_render(
-                            source, value_offset, out, indentation, 0, indentation, depth + 1,
-                        );
-                    }
-                    if !rendered || child_end != child.next { return offset, false; }
-                }
+            let key, key_valid = S::MsgpReadValue(source, candidate_key_offset);
+            if !key_valid { return offset, false; }
+            if key.kind == AnyKindFloat && key.floating != key.floating {
+                // Go's YAML encoder looks up map values by key; NaN is not
+                // equal to itself, so those lookups produce the zero value.
+                out.append(": null\n");
             } else {
-                out.append(": ");
-                if !x_any_yaml_append_scalar(source, value_offset, child, out) { return offset, false; }
-                out.push('\n');
+                let value_offset = candidate_value_offset;
+                let child, child_valid = S::MsgpReadValue(source, value_offset);
+                if !child_valid { return offset, false; }
+                if child.kind == AnyKindArray || child.kind == AnyKindMap || child.kind == AnyKindBinary {
+                    var empty = false;
+                    if child.kind == AnyKindArray {
+                        let child_count, _, child_header_valid = S::MsgpArrayHeaderAt(source, value_offset);
+                        if !child_header_valid { return offset, false; }
+                        empty = child_count == 0;
+                    } else if child.kind == AnyKindMap {
+                        let child_count, _, child_header_valid = S::MsgpMapHeaderAt(source, value_offset);
+                        if !child_header_valid { return offset, false; }
+                        empty = child_count == 0;
+                    } else { empty = child.bytes_len == 0; }
+                    if empty {
+                        out.append(": ");
+                        out.append(if child.kind == AnyKindMap { "{}\n" } else { "[]\n" });
+                    } else {
+                        out.append(":\n");
+                        var child_end = value_offset;
+                        var rendered = false;
+                        if child.kind == AnyKindMap {
+                            child_end, rendered = x_any_yaml_render(
+                                source, value_offset, out, indentation + 2, 0, indentation + 2, depth + 1,
+                            );
+                        } else {
+                            child_end, rendered = x_any_yaml_render(
+                                source, value_offset, out, indentation, 0, indentation, depth + 1,
+                            );
+                        }
+                        if !rendered || child_end != child.next { return offset, false; }
+                    }
+                } else {
+                    out.append(": ");
+                    if !x_any_yaml_append_scalar(source, value_offset, child, out) { return offset, false; }
+                    out.push('\n');
+                }
             }
             previous_key_offset = candidate_key_offset;
             previous_entry_index = candidate_entry_index;
@@ -3255,6 +3277,9 @@ fn x_yaml_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..] {
 }
 
 fn ToYaml<V>(values: dictionary<const u8[:], V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<bool, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<f32, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<f64, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
 fn ToYaml<V>(values: dictionary<i8, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
 fn ToYaml<V>(values: dictionary<i16, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
 fn ToYaml<V>(values: dictionary<i32, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
