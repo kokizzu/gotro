@@ -1720,10 +1720,12 @@ one pool per worker, one owned socket per active ticket, a FIFO waiter queue,
 one-time-per-connection greeting and CHAP-SHA1 authentication, sync checks, and
 socket cleanup on timeout or protocol failure. It caps request bodies at
 65,522 bytes and MessagePack response frames at 65,536 bytes because each
-request ticket owns a fixed 65,664-byte buffer. Its host must be an IP literal
-or `localhost` because the event loop cannot resolve DNS names. The buffer is per live HTTP
-connection, so configure `http::Config.max_conns` to budget for that memory.
-Transport, timeout, or protocol failures close the affected socket, and the
+request ticket owns a fixed 65,664-byte buffer. Non-literal hostnames,
+including `localhost`, are resolved once when each worker opens its pool; each
+connection tries returned addresses with nonblocking connects. Restart the
+worker to refresh DNS results. The buffer is per live HTTP connection, so
+configure `http::Config.max_conns` to budget for that memory. Transport,
+timeout, or protocol failures close the affected socket, and the
 pool does not replay a request after an error. The pipeline connection
 remains caller-owned: one caller must own it during a
 pipeline, and Goose threads cannot share its socket or variable-length buffers.
@@ -1858,12 +1860,12 @@ state, and call `pg::query` again for `WAKE`, `TIMEOUT`, and `CLOSED` events.
 The pool queues requests when every connection is busy, reopens connections
 after failures, and closes its sockets when the worker exits. It accepts one
 query per route with up to eight parameters, text-format rows, a 64 KiB response
-buffer, and IP or Unix socket hosts (the event loop does not resolve
-hostnames). `pg::pool_tls` adds nonblocking TLS 1.3 with system roots or a PEM
-CA and host verification. Its `prefer` mode downgrades only after explicit
-SSLRequest refusal; `allow` tries plaintext first and retries TLS on a startup
-failure. Both PostgreSQL Goose transports retain their blocking and
-asynchronous APIs.
+buffer, IP or Unix socket hosts, and hostnames resolved once before the worker
+enters its event loop. `pg::pool_tls` adds nonblocking TLS 1.3 with system
+roots or a PEM CA and host verification. Its `prefer` mode downgrades only
+after explicit SSLRequest refusal; `allow` tries plaintext first and retries
+TLS on a startup failure. Both PostgreSQL Goose transports retain their
+blocking and asynchronous APIs.
 ClickHouse HTTP and native
 execution now have bounded `goose-http` lane pools: each lane owns and reuses
 its connection, route calls resume through `WAKE`/`TIMEOUT`/`CLOSED` events, and

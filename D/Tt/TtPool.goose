@@ -13,6 +13,7 @@ const TarantoolPoolMaxMessage:     i64 = 65536;
 const TarantoolPoolBufferSize:     i64 = 65664;
 const TarantoolPoolMaxConnections: i64 = 128;
 const TarantoolPoolMaxWaiters:     i64 = 65536;
+const TarantoolPoolResolvedMax:    i64 = 8;
 
 let TARANTOOL_POOL_CLOSED:           u8 = 0;
 let TARANTOOL_POOL_CONNECTING:       u8 = 1;
@@ -31,23 +32,27 @@ let TARANTOOL_TICKET_FINISHED: u8 = 3;
 let TARANTOOL_POOL_MAIL_TAG: i32 = 0x7474;
 
 struct TarantoolPoolSlot {
-    socket: http::Socket      = http::Socket { .. },
-    phase:  u8                = TARANTOOL_POOL_CLOSED,
-    sync:   u64               = 0,
-    owner:  http::MailAddress = http::MailAddress { .. },
+    socket:        http::Socket      = http::Socket { .. },
+    phase:         u8                = TARANTOOL_POOL_CLOSED,
+    address_index: i64               = 0,
+    sync:          u64               = 0,
+    owner:         http::MailAddress = http::MailAddress { .. },
 }
 
 // TarantoolPool belongs to one HTTP worker. Never share it between Goose
 // threads; each thread has its own sockets and request mailboxes.
 root struct TarantoolPool {
-    host:      u8[>..]                = [],
-    port:      i64                    = 0,
-    username:  u8[>..]                = [],
-    password:  u8[>..]                = [],
-    waiting:   i64                    = 0,
-    wait_head: i64                    = 0,
-    waiters:   http::MailAddress[>..] = [],
-    slots:     TarantoolPoolSlot[>..] = [],
+    host:           u8[>..] = [],
+    port:           i64     = 0,
+    username:       u8[>..] = [],
+    password:       u8[>..] = [],
+    resolved:       u8[16 * TarantoolPoolResolvedMax],
+    resolved_count: i64                    = 0,
+    resolve_error:  i32                    = 0,
+    waiting:        i64                    = 0,
+    wait_head:      i64                    = 0,
+    waiters:        http::MailAddress[>..] = [],
+    slots:          TarantoolPoolSlot[>..] = [],
 }
 
 // A ticket lives in the request's HTTP state until its response or failure.
@@ -100,6 +105,12 @@ fn TarantoolPoolOpen(
     pool.host.append(host);
     pool.username.append(username);
     pool.password.append(password);
+    let _, is_literal = http::literal(host);
+    if !is_literal {
+        let count = http::net_resolve(host, pool.resolved);
+        if count > 0 { pool.resolved_count = count; }
+        else { pool.resolve_error = -count; }
+    }
     for _ in pool_size { pool.slots.push(TarantoolPoolSlot { .. }); }
     for _ in max_waiters { pool.waiters.push(http::MailAddress { .. }); }
     return true;
@@ -119,6 +130,8 @@ fn TarantoolPoolClose(pool: TarantoolPool&) {
     pool.username.clear();
     pool.password.clear();
     pool.port = 0;
+    pool.resolved_count = 0;
+    pool.resolve_error = 0;
 }
 
 // TarantoolPoolRequest starts one request on REQUEST and resumes it on WAKE.
@@ -342,6 +355,28 @@ fn tarantool_pool_wait(
     return tarantool_pool_response(ticket);
 }
 
+// Starts the next address resolved before the worker entered its event loop.
+fn tarantool_pool_connect_resolved(
+    pool: TarantoolPool&, slot: TarantoolPoolSlot&, previous_error: i64,
+) -> http::Error {
+    var code = previous_error;
+    while slot.address_index < pool.resolved_count {
+        let start = slot.address_index * 16;
+        let fd = http::net_connect(
+            pool.resolved[start..start + 16], pool.port as i32, 0,
+        );
+        if fd < 0 {
+            code = -fd;
+            slot.address_index++;
+            continue;
+        }
+        slot.socket = http::Socket { fd: fd };
+        slot.phase = TARANTOOL_POOL_CONNECTING;
+        return http::Error { call: "connect", code: 0 };
+    }
+    return http::Error { call: "connect", code: code };
+}
+
 fn tarantool_pool_drive(
     pool: TarantoolPool&, ticket: TarantoolPoolTicket&, out: http::Reply,
 ) -> TarantoolPoolResponse {
@@ -349,6 +384,19 @@ fn tarantool_pool_drive(
         let connection = ticket.connection;
         let slot .= pool.slots[connection];
         if slot.phase == TARANTOOL_POOL_CLOSED {
+            if pool.resolve_error != 0 {
+                return tarantool_pool_fail(
+                    pool, ticket, http::Error { call: "resolve", code: pool.resolve_error },
+                );
+            }
+            if pool.resolved_count > 0 {
+                slot.address_index = 0;
+                let err = tarantool_pool_connect_resolved(pool, slot, http::ECONNREFUSED);
+                if err.code != 0 { return tarantool_pool_fail(pool, ticket, err); }
+                ticket.input_offset = ticket.request_body_len;
+                ticket.input_len = 0;
+                return tarantool_pool_wait(pool, ticket, out, http::WRITABLE);
+            }
             let socket, err = http::connect_start(pool.host, pool.port);
             if err.code != 0 { return tarantool_pool_fail(pool, ticket, err); }
             slot.socket = socket;
@@ -360,6 +408,14 @@ fn tarantool_pool_drive(
             let err = http::connected(slot.socket);
             if err.code == http::EINPROGRESS {
                 return tarantool_pool_wait(pool, ticket, out, http::WRITABLE);
+            }
+            if err.code != 0 && pool.resolved_count > 0 {
+                http::hangup(slot.socket);
+                slot.phase = TARANTOOL_POOL_CLOSED;
+                slot.address_index++;
+                let next = tarantool_pool_connect_resolved(pool, slot, err.code);
+                if next.code != 0 { return tarantool_pool_fail(pool, ticket, next); }
+                continue;
             }
             if err.code != 0 { return tarantool_pool_fail(pool, ticket, err); }
             slot.phase = TARANTOOL_POOL_GREETING;

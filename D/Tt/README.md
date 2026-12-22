@@ -45,10 +45,12 @@ response sync ID. Each ticket uses a fixed 65,664-byte work buffer. Request
 bodies are limited to 65,522 bytes and MessagePack response frames to 65,536
 bytes. The returned response body borrows the ticket buffer and remains valid
 until that ticket is reset on a later `REQUEST` event. Pool size is capped at
-128 and queued tickets at 65,536. The event-loop socket API accepts
-IP literals and `localhost`; it cannot resolve DNS names. Transport, timeout,
-and response-sync failures drop the affected socket, and requests are never
-replayed by the pool. Use `TarantoolPipeline` for one caller's batched requests
+128 and queued tickets at 65,536. Non-literal hostnames, including
+`localhost`, are resolved once when the worker opens its pool; each connection
+tries the returned addresses with nonblocking connects. Restart the worker to
+refresh DNS results. Transport, timeout, and response-sync failures drop the
+affected socket; the pool never replays a request. Use `TarantoolPipeline` for
+one caller's batched requests
 and the pool for overlapping service requests; do not share a worker's pool
 between Goose threads. The ticket buffer is per live HTTP connection, so set
 `http::Config.max_conns` to the number of concurrent clients the service needs.

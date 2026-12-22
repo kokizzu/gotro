@@ -53,11 +53,25 @@ fn tarantool_pool_http_route(
 }
 
 thread_fn tarantool_pool_http_worker(cfg: http::Config, worker_cfg: TarantoolPoolWorkerConfig) {
+    var database_host: u8[>..] = [];
+    assert(env("GOTRO_TARANTOOL_POOL_DB_HOST", database_host));
     var pool = Tt::TarantoolPool { .. };
     let pool_ok = Tt::TarantoolPoolOpen(
-        pool, "127.0.0.1", worker_cfg.database_port, "pool-user", "pool-password", 2, 2,
+        pool, database_host, worker_cfg.database_port, "pool-user", "pool-password", 2, 2,
     );
     assert(pool_ok);
+    assert(pool.resolved_count > 0 && pool.resolved_count < 8);
+    var unreachable_address: u8[16] = [0; 16];
+    assert(http::net_resolve("127.0.0.2", unreachable_address) == 1);
+    var address_index = pool.resolved_count;
+    while address_index > 0 {
+        let source = (address_index - 1) * 16;
+        let destination = address_index * 16;
+        for byte in 16 { pool.resolved[destination + byte] = pool.resolved[source + byte]; }
+        address_index--;
+    }
+    for byte in 16 { pool.resolved[byte] = unreachable_address[byte]; }
+    pool.resolved_count++;
     let err = http::serve(cfg, TarantoolPoolHTTPState { .. }) { ev, state, out =>
         tarantool_pool_http_route(ev, state, out, pool);
     };

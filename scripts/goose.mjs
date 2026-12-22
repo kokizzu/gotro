@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { lookup } from 'node:dns/promises';
 import { accessSync, constants, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import httpServer from 'node:http';
 import httpsServer from 'node:https';
@@ -383,6 +384,12 @@ async function runTarantoolPoolIntegration() {
     server.listen(0, '127.0.0.1', resolve);
   });
   const databasePort = server.address().port;
+  let databaseHost = 'localhost.localdomain';
+  try {
+    await lookup(databaseHost, { family: 4 });
+  } catch {
+    databaseHost = 'localhost';
+  }
   let freeHttpPort;
   const file = 'D/Tt/Tarantool_pool.integration.goose';
   console.log(`Goose integration run: ${file}`);
@@ -414,6 +421,7 @@ async function runTarantoolPoolIntegration() {
       cwd: root,
       env: {
         ...process.env,
+        GOTRO_TARANTOOL_POOL_DB_HOST: databaseHost,
         GOTRO_TARANTOOL_POOL_DB_PORT: String(databasePort),
         GOTRO_TARANTOOL_POOL_HTTP_PORT: String(freeHttpPort),
       },
