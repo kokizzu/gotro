@@ -502,19 +502,11 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 			if err != nil {
 				return nil, fmt.Errorf("Goose struct mapper %s field %s: %w", goName, name.Name, err)
 			}
-			if omitEmpty {
-				if mappedField.pointerDepth > 1 {
-					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitempty with pointer chains is not supported", goName, name.Name)
-				}
-			}
 			if omitZero {
-				if mapper.hasCustomIsZeroMethod(field.Type) {
+				if mappedField.pointerDepth <= 1 && mapper.hasCustomIsZeroMethod(field.Type) {
 					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero with a custom IsZero method is not supported", goName, name.Name)
 				}
-				if mappedField.pointerDepth > 1 {
-					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero with pointer chains is not supported", goName, name.Name)
-				}
-				supported := mappedField.kind == "bool" || mappedField.kind == "int" || mappedField.kind == "uint" ||
+				supported := mappedField.pointerDepth > 1 || mappedField.kind == "bool" || mappedField.kind == "int" || mappedField.kind == "uint" ||
 					mappedField.kind == "float" || mappedField.kind == "string" || mappedField.kind == "json_number" ||
 					mappedField.kind == "timestamp" || mappedField.kind == "map" || mappedField.kind == "fixed_array" ||
 					mappedField.kind == "fixed_string_array" ||
@@ -525,7 +517,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 				if !supported {
 					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero for %s is not supported", goName, name.Name, mappedField.kind)
 				}
-				if mapper.hasUninspectableDefinedType(field.Type) {
+				if mappedField.pointerDepth <= 1 && mapper.hasUninspectableDefinedType(field.Type) {
 					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero for a named type is not supported because its IsZero methods may be declared outside the supplied source", goName, name.Name)
 				}
 			}
@@ -543,7 +535,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 	generatedNames := make(map[string]bool, len(mapped.fields)*3)
 	for _, field := range mapped.fields {
 		generatedFieldNames := []string{field.name, gooseMapperPresentName(field.name)}
-		if gooseMapperTracksNilSlice(field) {
+		if gooseMapperTracksNilState(field) {
 			generatedFieldNames = append(generatedFieldNames, gooseMapperNilName(field.name))
 		}
 		for _, generatedName := range generatedFieldNames {
@@ -581,9 +573,9 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		if err != nil {
 			return gooseStructMapperField{}, err
 		}
-		// JSON preserves only null versus a value for pointer chains. The
-		// generated record uses one presence bit, so further pointer layers
-		// share the same representation as a single pointer.
+		// JSON exposes outer-pointer absence separately from a nil payload. The
+		// generated record keeps those states in the presence and nil flags;
+		// additional pointer layers have no distinct JSON representation.
 		mapped.pointer = true
 		mapped.pointerDepth++
 		return mapped, nil
@@ -778,14 +770,14 @@ func gooseMapperWriteStruct(output *strings.Builder, mapped *gooseStructMapperSt
 	fieldNames := make([]string, 0, len(mapped.fields)*3)
 	nilSliceFieldCount := 0
 	for _, field := range mapped.fields {
-		if gooseMapperTracksNilSlice(field) {
+		if gooseMapperTracksNilState(field) {
 			nilSliceFieldCount++
 		}
 		fieldNames = append(fieldNames, field.name)
 		if field.pointer {
 			fieldNames = append(fieldNames, gooseMapperPresentName(field.name))
 		}
-		if gooseMapperTracksNilSlice(field) {
+		if gooseMapperTracksNilState(field) {
 			fieldNames = append(fieldNames, gooseMapperNilName(field.name))
 		}
 	}
@@ -817,10 +809,10 @@ func gooseMapperWriteStruct(output *strings.Builder, mapped *gooseStructMapperSt
 	}
 	for _, field := range mapped.fields {
 		if field.pointer {
-			writeField(gooseMapperPresentName(field.name), "bool", "false", gooseMapperTracksNilSlice(field) && nilSliceFieldCount > 1)
+			writeField(gooseMapperPresentName(field.name), "bool", "false", field.resizable && gooseMapperTracksNilState(field) && nilSliceFieldCount > 1)
 		}
-		if gooseMapperTracksNilSlice(field) {
-			writeField(gooseMapperNilName(field.name), "bool", "true", nilSliceFieldCount > 1)
+		if gooseMapperTracksNilState(field) {
+			writeField(gooseMapperNilName(field.name), "bool", "true", field.resizable && nilSliceFieldCount > 1)
 		}
 		if !field.resizable {
 			writeField(field.name, field.gooseType, "", false)
@@ -1029,7 +1021,7 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 		if field.pointer {
 			fmt.Fprintf(output, "    var present_%d = out.%s;\n", index, gooseMapperPresentName(field.name))
 		}
-		if gooseMapperTracksNilSlice(field) {
+		if gooseMapperTracksNilState(field) {
 			fmt.Fprintf(output, "    var nil_slice_%d = out.%s;\n", index, gooseMapperNilName(field.name))
 		}
 		if tagName == "json" {
@@ -1051,7 +1043,7 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 			fmt.Fprintf(output, "    let item_%d, found_%d = X::AnyMapGetString(value, %s);\n", index, index, gooseMapperQuote(field.key))
 		}
 		if field.pointer {
-			if gooseMapperTracksNilSlice(field) {
+			if gooseMapperTracksNilState(field) {
 				fmt.Fprintf(output, "    if found_%d {\n", index)
 				fmt.Fprintf(output, "        if X::AnyIsNull(item_%d) {\n", index)
 				fmt.Fprintf(output, "            present_%d = false;\n", index)
@@ -1088,11 +1080,11 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 				}
 				output.WriteString("        }\n    }\n")
 			}
-		} else if gooseMapperTracksNilSlice(field) ||
+		} else if gooseMapperTracksNilState(field) ||
 			field.kind == "slice" || field.kind == "string_slice" ||
 			field.kind == "struct_slice" || field.kind == "map" || field.kind == "dynamic_array" || field.kind == "fixed_dynamic_array" {
 			fmt.Fprintf(output, "    if found_%d {\n", index)
-			if gooseMapperTracksNilSlice(field) {
+			if gooseMapperTracksNilState(field) {
 				if field.kind == "json_raw_message" {
 					fmt.Fprintf(output, "        nil_slice_%d = false;\n", index)
 				} else {
@@ -1120,7 +1112,7 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 		if field.pointer {
 			fmt.Fprintf(output, "    out.%s = present_%d;\n", gooseMapperPresentName(field.name), index)
 		}
-		if gooseMapperTracksNilSlice(field) {
+		if gooseMapperTracksNilState(field) {
 			fmt.Fprintf(output, "    out.%s = nil_slice_%d;\n", gooseMapperNilName(field.name), index)
 		}
 	}
@@ -1129,7 +1121,7 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 }
 
 func gooseMapperEmitEncode(output *strings.Builder, field gooseStructMapperField, value string, sequence *int, indent, failure string) (string, error) {
-	if field.name != "" && gooseMapperTracksNilSlice(field) {
+	if field.name != "" && gooseMapperTracksNilState(field) {
 		index := *sequence
 		*sequence = *sequence + 1
 		result := fmt.Sprintf("encoded_%d", index)
@@ -1956,7 +1948,10 @@ func gooseMapperNilName(name string) string {
 	return "isNil" + name
 }
 
-func gooseMapperTracksNilSlice(field gooseStructMapperField) bool {
+func gooseMapperTracksNilState(field gooseStructMapperField) bool {
+	if field.pointerDepth > 1 {
+		return true
+	}
 	switch field.kind {
 	case "binary", "slice", "string_slice":
 		return true

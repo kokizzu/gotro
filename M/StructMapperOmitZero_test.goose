@@ -24,48 +24,57 @@ struct OmitZeroRecord_OmitZeroChild {
 }
 
 root struct OmitZeroRecord {
-    Flag:              bool,
-    Count:             i64,
-    Unsigned:          u64,
-    Ratio:             f64,
-    SmallRatio:        f32,
-    hasOptional:       bool = false,
-    Optional:          i32,
-    Moment:            X::Timestamp,
-    NamedCount:        i64,
-    Flags:             bool[2],
-    Counts:            i64[3],
-    Unsigneds:         u64[2],
-    Ratios:            f32[2],
-    Instants:          X::Timestamp[2],
-    Named:             bool[2],
-    isNilPlainInts:    bool          = true,
-    isNilInts:         bool          = true,
-    isNilTexts:        bool          = true,
-    isNilNumbers:      bool          = true,
-    isNilBytes:        bool          = true,
-    isNilBothInts:     bool          = true,
-    hasOptionalInts:   bool          = false,
-    isNilOptionalInts: bool          = true,
-    Name:              u8[>..]       = [],
-    Number:            u8[>..]       = [],
-    Labels:            X::Any        = X::AnyNull(),
-    Both:              X::Any        = X::AnyNull(),
-    NamedLabels:       X::Any        = X::AnyNull(),
-    Names:             A::StringList = OmitZeroRecordFixedStringDefaults(2),
-    NumberPair:        A::StringList = OmitZeroRecordFixedStringDefaults(2),
-    Empty:             X::Any        = X::AnyNull(),
-    PlainInts:         i64[>..]      = [],
-    Ints:              i64[>..]      = [],
-    Texts:             A::StringList = A::NewStringList(),
-    Numbers:           A::StringList = A::NewStringList(),
-    Bytes:             u8[>..]       = [],
-    BothInts:          i64[>..]      = [],
-    OptionalInts:      i64[>..]      = [],
-    PlainChildren:     X::Any        = X::AnyNull(),
-    Children:          X::Any        = X::AnyNull(),
-    Rows:              X::Any        = X::AnyNull(),
-    RowsBoth:          X::Any        = X::AnyNull(),
+    Flag:               bool,
+    Count:              i64,
+    Unsigned:           u64,
+    Ratio:              f64,
+    SmallRatio:         f32,
+    hasOptional:        bool = false,
+    Optional:           i32,
+    hasOptionalChain:   bool = false,
+    isNilOptionalChain: bool = true,
+    OptionalChain:      i32,
+    hasZeroChain:       bool = false,
+    isNilZeroChain:     bool = true,
+    ZeroChain:          i32,
+    hasBothChain:       bool = false,
+    isNilBothChain:     bool = true,
+    BothChain:          i32,
+    Moment:             X::Timestamp,
+    NamedCount:         i64,
+    Flags:              bool[2],
+    Counts:             i64[3],
+    Unsigneds:          u64[2],
+    Ratios:             f32[2],
+    Instants:           X::Timestamp[2],
+    Named:              bool[2],
+    isNilPlainInts:     bool          = true,
+    isNilInts:          bool          = true,
+    isNilTexts:         bool          = true,
+    isNilNumbers:       bool          = true,
+    isNilBytes:         bool          = true,
+    isNilBothInts:      bool          = true,
+    hasOptionalInts:    bool          = false,
+    isNilOptionalInts:  bool          = true,
+    Name:               u8[>..]       = [],
+    Number:             u8[>..]       = [],
+    Labels:             X::Any        = X::AnyNull(),
+    Both:               X::Any        = X::AnyNull(),
+    NamedLabels:        X::Any        = X::AnyNull(),
+    Names:              A::StringList = OmitZeroRecordFixedStringDefaults(2),
+    NumberPair:         A::StringList = OmitZeroRecordFixedStringDefaults(2),
+    Empty:              X::Any        = X::AnyNull(),
+    PlainInts:          i64[>..]      = [],
+    Ints:               i64[>..]      = [],
+    Texts:              A::StringList = A::NewStringList(),
+    Numbers:            A::StringList = A::NewStringList(),
+    Bytes:              u8[>..]       = [],
+    BothInts:           i64[>..]      = [],
+    OptionalInts:       i64[>..]      = [],
+    PlainChildren:      X::Any        = X::AnyNull(),
+    Children:           X::Any        = X::AnyNull(),
+    Rows:               X::Any        = X::AnyNull(),
+    RowsBoth:           X::Any        = X::AnyNull(),
 }
 
 fn OmitZeroRecord_OmitZeroChildToAny(value: OmitZeroRecord_OmitZeroChild&) -> X::Any {
@@ -133,340 +142,367 @@ fn OmitZeroRecordToAny(value: OmitZeroRecord&) -> X::Any {
         let field_7 = copy(encoded_7);
         if !X::AnyMapAppendString(result, "Optional", field_7) { return X::Any { .. }; }
     }
+    if value.hasOptionalChain {
+        var encoded_8 = X::AnyNull();
+        if !value.isNilOptionalChain {
+            let encoded_9 = X::AnyInt(value.OptionalChain);
+            encoded_8 = copy(encoded_9);
+        }
+        let field_8 = copy(encoded_8);
+        if !X::AnyMapAppendString(result, "OptionalChain", field_8) { return X::Any { .. }; }
+    }
+    if value.hasZeroChain {
+        var encoded_10 = X::AnyNull();
+        if !value.isNilZeroChain {
+            let encoded_11 = X::AnyInt(value.ZeroChain);
+            encoded_10 = copy(encoded_11);
+        }
+        let field_9 = copy(encoded_10);
+        if !X::AnyMapAppendString(result, "ZeroChain", field_9) { return X::Any { .. }; }
+    }
+    if value.hasBothChain {
+        var encoded_12 = X::AnyNull();
+        if !value.isNilBothChain {
+            let encoded_13 = X::AnyInt(value.BothChain);
+            encoded_12 = copy(encoded_13);
+        }
+        let field_10 = copy(encoded_12);
+        if !X::AnyMapAppendString(result, "BothChain", field_10) { return X::Any { .. }; }
+    }
     if (value.Moment.UnixSeconds != -62135596800 || value.Moment.Nanoseconds != 0) {
-        let encoded_8 = X::AnyTimestamp(value.Moment);
-        let field_8 = encoded_8;
-        if !X::AnyMapAppendString(result, "Moment", field_8) { return X::Any { .. }; }
-    }
-    var include_9 = false;
-    if !X::AnyIsNull(value.Labels) {
-        let omit_count_9, omit_valid_9 = X::AnyMapLen(value.Labels);
-        if !omit_valid_9 { return X::Any { .. }; }
-        include_9 = true;
-    }
-    if include_9 {
-        let encoded_9 = copy(value.Labels);
-        let field_9 = encoded_9;
-        if !X::AnyMapAppendString(result, "Labels", field_9) { return X::Any { .. }; }
-    }
-    var include_10 = false;
-    if !X::AnyIsNull(value.Both) {
-        let omit_count_10, omit_valid_10 = X::AnyMapLen(value.Both);
-        if !omit_valid_10 { return X::Any { .. }; }
-        include_10 = omit_count_10 > 0;
-    }
-    if include_10 {
-        let encoded_10 = copy(value.Both);
-        let field_10 = encoded_10;
-        if !X::AnyMapAppendString(result, "Both", field_10) { return X::Any { .. }; }
-    }
-    if value.NamedCount != 0 {
-        let encoded_11 = X::AnyInt(value.NamedCount);
-        let field_11 = encoded_11;
-        if !X::AnyMapAppendString(result, "NamedCount", field_11) { return X::Any { .. }; }
+        let encoded_14 = X::AnyTimestamp(value.Moment);
+        let field_11 = encoded_14;
+        if !X::AnyMapAppendString(result, "Moment", field_11) { return X::Any { .. }; }
     }
     var include_12 = false;
-    if !X::AnyIsNull(value.NamedLabels) {
-        let omit_count_12, omit_valid_12 = X::AnyMapLen(value.NamedLabels);
+    if !X::AnyIsNull(value.Labels) {
+        let omit_count_12, omit_valid_12 = X::AnyMapLen(value.Labels);
         if !omit_valid_12 { return X::Any { .. }; }
         include_12 = true;
     }
     if include_12 {
-        let encoded_12 = copy(value.NamedLabels);
-        let field_12 = encoded_12;
-        if !X::AnyMapAppendString(result, "NamedLabels", field_12) { return X::Any { .. }; }
+        let encoded_15 = copy(value.Labels);
+        let field_12 = encoded_15;
+        if !X::AnyMapAppendString(result, "Labels", field_12) { return X::Any { .. }; }
     }
     var include_13 = false;
-    for omitzero_position_13 in 2 {
-        if value.Flags[omitzero_position_13] { include_13 = true; }
+    if !X::AnyIsNull(value.Both) {
+        let omit_count_13, omit_valid_13 = X::AnyMapLen(value.Both);
+        if !omit_valid_13 { return X::Any { .. }; }
+        include_13 = omit_count_13 > 0;
     }
     if include_13 {
-        var array_13 = X::AnyArrayBegin();
-        for position_13 in 2 {
-            let element_13 = value.Flags[position_13];
-            let encoded_14 = X::AnyBool(element_13);
-            if !X::AnyArrayAppend(array_13, encoded_14) { return X::Any { .. }; }
-        }
-        let encoded_13 = X::AnyArrayFinish(array_13);
-        let field_13 = encoded_13;
-        if !X::AnyMapAppendString(result, "Flags", field_13) { return X::Any { .. }; }
+        let encoded_16 = copy(value.Both);
+        let field_13 = encoded_16;
+        if !X::AnyMapAppendString(result, "Both", field_13) { return X::Any { .. }; }
     }
-    var include_14 = false;
-    for omitzero_position_14 in 3 {
-        if value.Counts[omitzero_position_14] != 0 { include_14 = true; }
-    }
-    if include_14 {
-        var array_15 = X::AnyArrayBegin();
-        for position_15 in 3 {
-            let element_15 = value.Counts[position_15];
-            let encoded_16 = X::AnyInt(element_15);
-            if !X::AnyArrayAppend(array_15, encoded_16) { return X::Any { .. }; }
-        }
-        let encoded_15 = X::AnyArrayFinish(array_15);
-        let field_14 = encoded_15;
-        if !X::AnyMapAppendString(result, "Counts", field_14) { return X::Any { .. }; }
+    if value.NamedCount != 0 {
+        let encoded_17 = X::AnyInt(value.NamedCount);
+        let field_14 = encoded_17;
+        if !X::AnyMapAppendString(result, "NamedCount", field_14) { return X::Any { .. }; }
     }
     var include_15 = false;
-    for omitzero_position_15 in 2 {
-        if value.Unsigneds[omitzero_position_15] != 0 { include_15 = true; }
+    if !X::AnyIsNull(value.NamedLabels) {
+        let omit_count_15, omit_valid_15 = X::AnyMapLen(value.NamedLabels);
+        if !omit_valid_15 { return X::Any { .. }; }
+        include_15 = true;
     }
     if include_15 {
-        var array_17 = X::AnyArrayBegin();
-        for position_17 in 2 {
-            let element_17 = value.Unsigneds[position_17];
-            let encoded_18 = X::AnyUInt(element_17);
-            if !X::AnyArrayAppend(array_17, encoded_18) { return X::Any { .. }; }
-        }
-        let encoded_17 = X::AnyArrayFinish(array_17);
-        let field_15 = encoded_17;
-        if !X::AnyMapAppendString(result, "Unsigneds", field_15) { return X::Any { .. }; }
+        let encoded_18 = copy(value.NamedLabels);
+        let field_15 = encoded_18;
+        if !X::AnyMapAppendString(result, "NamedLabels", field_15) { return X::Any { .. }; }
     }
     var include_16 = false;
     for omitzero_position_16 in 2 {
-        if value.Ratios[omitzero_position_16] != 0 { include_16 = true; }
+        if value.Flags[omitzero_position_16] { include_16 = true; }
     }
     if include_16 {
         var array_19 = X::AnyArrayBegin();
         for position_19 in 2 {
-            let element_19 = value.Ratios[position_19];
-            let encoded_20 = X::AnyFloat32(element_19);
+            let element_19 = value.Flags[position_19];
+            let encoded_20 = X::AnyBool(element_19);
             if !X::AnyArrayAppend(array_19, encoded_20) { return X::Any { .. }; }
         }
         let encoded_19 = X::AnyArrayFinish(array_19);
         let field_16 = encoded_19;
-        if !X::AnyMapAppendString(result, "Ratios", field_16) { return X::Any { .. }; }
+        if !X::AnyMapAppendString(result, "Flags", field_16) { return X::Any { .. }; }
     }
     var include_17 = false;
-    for omitzero_position_17 in 2 {
-        if (value.Instants[omitzero_position_17].UnixSeconds != -62135596800 || value.Instants[omitzero_position_17].Nanoseconds != 0) { include_17 = true; }
+    for omitzero_position_17 in 3 {
+        if value.Counts[omitzero_position_17] != 0 { include_17 = true; }
     }
     if include_17 {
         var array_21 = X::AnyArrayBegin();
-        for position_21 in 2 {
-            let element_21 = value.Instants[position_21];
-            let encoded_22 = X::AnyTimestamp(element_21);
+        for position_21 in 3 {
+            let element_21 = value.Counts[position_21];
+            let encoded_22 = X::AnyInt(element_21);
             if !X::AnyArrayAppend(array_21, encoded_22) { return X::Any { .. }; }
         }
         let encoded_21 = X::AnyArrayFinish(array_21);
         let field_17 = encoded_21;
-        if !X::AnyMapAppendString(result, "Instants", field_17) { return X::Any { .. }; }
+        if !X::AnyMapAppendString(result, "Counts", field_17) { return X::Any { .. }; }
     }
     var include_18 = false;
     for omitzero_position_18 in 2 {
-        if value.Named[omitzero_position_18] { include_18 = true; }
+        if value.Unsigneds[omitzero_position_18] != 0 { include_18 = true; }
     }
     if include_18 {
         var array_23 = X::AnyArrayBegin();
         for position_23 in 2 {
-            let element_23 = value.Named[position_23];
-            let encoded_24 = X::AnyBool(element_23);
+            let element_23 = value.Unsigneds[position_23];
+            let encoded_24 = X::AnyUInt(element_23);
             if !X::AnyArrayAppend(array_23, encoded_24) { return X::Any { .. }; }
         }
         let encoded_23 = X::AnyArrayFinish(array_23);
         let field_18 = encoded_23;
-        if !X::AnyMapAppendString(result, "Named", field_18) { return X::Any { .. }; }
+        if !X::AnyMapAppendString(result, "Unsigneds", field_18) { return X::Any { .. }; }
     }
-    if A::StringListLen(value.Names) != 2 { return X::Any { .. }; }
     var include_19 = false;
     for omitzero_position_19 in 2 {
-        let omitzero_string_19 = A::StringListAt(value.Names, omitzero_position_19);
-        if omitzero_string_19.len > 0 { include_19 = true; }
+        if value.Ratios[omitzero_position_19] != 0 { include_19 = true; }
     }
     if include_19 {
-        if A::StringListLen(value.Names) != 2 { return X::Any { .. }; }
         var array_25 = X::AnyArrayBegin();
         for position_25 in 2 {
-            let element_25 = A::StringListAt(value.Names, position_25);
-            let encoded_26 = X::AnyString(element_25);
+            let element_25 = value.Ratios[position_25];
+            let encoded_26 = X::AnyFloat32(element_25);
             if !X::AnyArrayAppend(array_25, encoded_26) { return X::Any { .. }; }
         }
         let encoded_25 = X::AnyArrayFinish(array_25);
         let field_19 = encoded_25;
-        if !X::AnyMapAppendString(result, "Names", field_19) { return X::Any { .. }; }
+        if !X::AnyMapAppendString(result, "Ratios", field_19) { return X::Any { .. }; }
     }
-    if A::StringListLen(value.NumberPair) != 2 { return X::Any { .. }; }
     var include_20 = false;
     for omitzero_position_20 in 2 {
-        let omitzero_string_20 = A::StringListAt(value.NumberPair, omitzero_position_20);
-        if omitzero_string_20.len > 0 { include_20 = true; }
+        if (value.Instants[omitzero_position_20].UnixSeconds != -62135596800 || value.Instants[omitzero_position_20].Nanoseconds != 0) { include_20 = true; }
     }
     if include_20 {
-        if A::StringListLen(value.NumberPair) != 2 { return X::Any { .. }; }
         var array_27 = X::AnyArrayBegin();
         for position_27 in 2 {
-            let element_27 = A::StringListAt(value.NumberPair, position_27);
-            let number_source_28 = if element_27.len == 0 { "0" } else { element_27 };
-            let encoded_28, valid_28 = X::AnyJsonNumber(number_source_28);
-            if !valid_28 { return X::Any { .. }; }
+            let element_27 = value.Instants[position_27];
+            let encoded_28 = X::AnyTimestamp(element_27);
             if !X::AnyArrayAppend(array_27, encoded_28) { return X::Any { .. }; }
         }
         let encoded_27 = X::AnyArrayFinish(array_27);
         let field_20 = encoded_27;
-        if !X::AnyMapAppendString(result, "NumberPair", field_20) { return X::Any { .. }; }
+        if !X::AnyMapAppendString(result, "Instants", field_20) { return X::Any { .. }; }
+    }
+    var include_21 = false;
+    for omitzero_position_21 in 2 {
+        if value.Named[omitzero_position_21] { include_21 = true; }
+    }
+    if include_21 {
+        var array_29 = X::AnyArrayBegin();
+        for position_29 in 2 {
+            let element_29 = value.Named[position_29];
+            let encoded_30 = X::AnyBool(element_29);
+            if !X::AnyArrayAppend(array_29, encoded_30) { return X::Any { .. }; }
+        }
+        let encoded_29 = X::AnyArrayFinish(array_29);
+        let field_21 = encoded_29;
+        if !X::AnyMapAppendString(result, "Named", field_21) { return X::Any { .. }; }
+    }
+    if A::StringListLen(value.Names) != 2 { return X::Any { .. }; }
+    var include_22 = false;
+    for omitzero_position_22 in 2 {
+        let omitzero_string_22 = A::StringListAt(value.Names, omitzero_position_22);
+        if omitzero_string_22.len > 0 { include_22 = true; }
+    }
+    if include_22 {
+        if A::StringListLen(value.Names) != 2 { return X::Any { .. }; }
+        var array_31 = X::AnyArrayBegin();
+        for position_31 in 2 {
+            let element_31 = A::StringListAt(value.Names, position_31);
+            let encoded_32 = X::AnyString(element_31);
+            if !X::AnyArrayAppend(array_31, encoded_32) { return X::Any { .. }; }
+        }
+        let encoded_31 = X::AnyArrayFinish(array_31);
+        let field_22 = encoded_31;
+        if !X::AnyMapAppendString(result, "Names", field_22) { return X::Any { .. }; }
+    }
+    if A::StringListLen(value.NumberPair) != 2 { return X::Any { .. }; }
+    var include_23 = false;
+    for omitzero_position_23 in 2 {
+        let omitzero_string_23 = A::StringListAt(value.NumberPair, omitzero_position_23);
+        if omitzero_string_23.len > 0 { include_23 = true; }
+    }
+    if include_23 {
+        if A::StringListLen(value.NumberPair) != 2 { return X::Any { .. }; }
+        var array_33 = X::AnyArrayBegin();
+        for position_33 in 2 {
+            let element_33 = A::StringListAt(value.NumberPair, position_33);
+            let number_source_34 = if element_33.len == 0 { "0" } else { element_33 };
+            let encoded_34, valid_34 = X::AnyJsonNumber(number_source_34);
+            if !valid_34 { return X::Any { .. }; }
+            if !X::AnyArrayAppend(array_33, encoded_34) { return X::Any { .. }; }
+        }
+        let encoded_33 = X::AnyArrayFinish(array_33);
+        let field_23 = encoded_33;
+        if !X::AnyMapAppendString(result, "NumberPair", field_23) { return X::Any { .. }; }
     }
     if false {
-        var encoded_29 = X::AnyNull();
+        var encoded_35 = X::AnyNull();
         if X::AnyIsNull(value.Empty) {
-            var fixed_array_29 = X::AnyArrayBegin();
-            for fixed_position_29 in 0 {
-                var fixed_element_29: u8[>..] = [];
-                let encoded_30 = X::AnyString(fixed_element_29);
-                if !X::AnyArrayAppend(fixed_array_29, encoded_30) { return X::Any { .. }; }
+            var fixed_array_35 = X::AnyArrayBegin();
+            for fixed_position_35 in 0 {
+                var fixed_element_35: u8[>..] = [];
+                let encoded_36 = X::AnyString(fixed_element_35);
+                if !X::AnyArrayAppend(fixed_array_35, encoded_36) { return X::Any { .. }; }
             }
-            encoded_29 = X::AnyArrayFinish(fixed_array_29);
+            encoded_35 = X::AnyArrayFinish(fixed_array_35);
         } else {
-            let fixed_count_29, fixed_count_valid_29 = X::AnyArrayLen(value.Empty);
-            if !fixed_count_valid_29 || fixed_count_29 != 0 { return X::Any { .. }; }
-            var fixed_array_29 = X::AnyArrayBegin();
-            for fixed_position_29 in fixed_count_29 {
-                let fixed_element_29, fixed_item_valid_29 = X::AnyArrayAt(value.Empty, fixed_position_29);
-                if !fixed_item_valid_29 { return X::Any { .. }; }
-                if X::AnyIsNull(fixed_element_29) && false {
-                    if !X::AnyArrayAppend(fixed_array_29, fixed_element_29) { return X::Any { .. }; }
+            let fixed_count_35, fixed_count_valid_35 = X::AnyArrayLen(value.Empty);
+            if !fixed_count_valid_35 || fixed_count_35 != 0 { return X::Any { .. }; }
+            var fixed_array_35 = X::AnyArrayBegin();
+            for fixed_position_35 in fixed_count_35 {
+                let fixed_element_35, fixed_item_valid_35 = X::AnyArrayAt(value.Empty, fixed_position_35);
+                if !fixed_item_valid_35 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_35) && false {
+                    if !X::AnyArrayAppend(fixed_array_35, fixed_element_35) { return X::Any { .. }; }
                 } else {
-                    var fixed_value_29: u8[>..] = [];
-                    let decoded_31, valid_31 = X::AnyAsString(fixed_element_29);
-                    if !valid_31 { return X::Any { .. }; }
-                    fixed_value_29 = str(decoded_31);
-                    let encoded_32 = X::AnyString(fixed_value_29);
-                    if !X::AnyArrayAppend(fixed_array_29, encoded_32) { return X::Any { .. }; }
+                    var fixed_value_35: u8[>..] = [];
+                    let decoded_37, valid_37 = X::AnyAsString(fixed_element_35);
+                    if !valid_37 { return X::Any { .. }; }
+                    fixed_value_35 = str(decoded_37);
+                    let encoded_38 = X::AnyString(fixed_value_35);
+                    if !X::AnyArrayAppend(fixed_array_35, encoded_38) { return X::Any { .. }; }
                 }
             }
-            encoded_29 = X::AnyArrayFinish(fixed_array_29);
+            encoded_35 = X::AnyArrayFinish(fixed_array_35);
         }
-        let field_21 = encoded_29;
-        if !X::AnyMapAppendString(result, "Empty", field_21) { return X::Any { .. }; }
+        let field_24 = encoded_35;
+        if !X::AnyMapAppendString(result, "Empty", field_24) { return X::Any { .. }; }
     }
-    var encoded_33 = X::AnyNull();
+    var encoded_39 = X::AnyNull();
     if !value.isNilPlainInts {
-        var array_34 = X::AnyArrayBegin();
-        for element_34 in value.PlainInts {
-            let encoded_35 = X::AnyInt(element_34);
-            if !X::AnyArrayAppend(array_34, encoded_35) { return X::Any { .. }; }
+        var array_40 = X::AnyArrayBegin();
+        for element_40 in value.PlainInts {
+            let encoded_41 = X::AnyInt(element_40);
+            if !X::AnyArrayAppend(array_40, encoded_41) { return X::Any { .. }; }
         }
-        let encoded_34 = X::AnyArrayFinish(array_34);
-        encoded_33 = copy(encoded_34);
+        let encoded_40 = X::AnyArrayFinish(array_40);
+        encoded_39 = copy(encoded_40);
     }
-    let field_22 = encoded_33;
-    if !X::AnyMapAppendString(result, "PlainInts", field_22) { return X::Any { .. }; }
+    let field_25 = encoded_39;
+    if !X::AnyMapAppendString(result, "PlainInts", field_25) { return X::Any { .. }; }
     if (!value.isNilInts || value.Ints.len > 0) {
-        var encoded_36 = X::AnyNull();
-        if !value.isNilInts {
-            var array_37 = X::AnyArrayBegin();
-            for element_37 in value.Ints {
-                let encoded_38 = X::AnyInt(element_37);
-                if !X::AnyArrayAppend(array_37, encoded_38) { return X::Any { .. }; }
-            }
-            let encoded_37 = X::AnyArrayFinish(array_37);
-            encoded_36 = copy(encoded_37);
-        }
-        let field_23 = encoded_36;
-        if !X::AnyMapAppendString(result, "Ints", field_23) { return X::Any { .. }; }
-    }
-    if (!value.isNilTexts || A::StringListLen(value.Texts) > 0) {
-        var encoded_39 = X::AnyNull();
-        if !value.isNilTexts {
-            var array_40 = X::AnyArrayBegin();
-            for position_40 in A::StringListLen(value.Texts) {
-                let element_40 = A::StringListAt(value.Texts, position_40);
-                let encoded_41 = X::AnyString(element_40);
-                if !X::AnyArrayAppend(array_40, encoded_41) { return X::Any { .. }; }
-            }
-            let encoded_40 = X::AnyArrayFinish(array_40);
-            encoded_39 = copy(encoded_40);
-        }
-        let field_24 = encoded_39;
-        if !X::AnyMapAppendString(result, "Texts", field_24) { return X::Any { .. }; }
-    }
-    if (!value.isNilNumbers || A::StringListLen(value.Numbers) > 0) {
         var encoded_42 = X::AnyNull();
-        if !value.isNilNumbers {
+        if !value.isNilInts {
             var array_43 = X::AnyArrayBegin();
-            for position_43 in A::StringListLen(value.Numbers) {
-                let element_43 = A::StringListAt(value.Numbers, position_43);
-                let number_source_44 = if element_43.len == 0 { "0" } else { element_43 };
-                let encoded_44, valid_44 = X::AnyJsonNumber(number_source_44);
-                if !valid_44 { return X::Any { .. }; }
+            for element_43 in value.Ints {
+                let encoded_44 = X::AnyInt(element_43);
                 if !X::AnyArrayAppend(array_43, encoded_44) { return X::Any { .. }; }
             }
             let encoded_43 = X::AnyArrayFinish(array_43);
             encoded_42 = copy(encoded_43);
         }
-        let field_25 = encoded_42;
-        if !X::AnyMapAppendString(result, "Numbers", field_25) { return X::Any { .. }; }
+        let field_26 = encoded_42;
+        if !X::AnyMapAppendString(result, "Ints", field_26) { return X::Any { .. }; }
     }
-    if (!value.isNilBytes || value.Bytes.len > 0) {
+    if (!value.isNilTexts || A::StringListLen(value.Texts) > 0) {
         var encoded_45 = X::AnyNull();
-        if !value.isNilBytes {
-            let encoded_46 = X::AnyBinary(value.Bytes);
+        if !value.isNilTexts {
+            var array_46 = X::AnyArrayBegin();
+            for position_46 in A::StringListLen(value.Texts) {
+                let element_46 = A::StringListAt(value.Texts, position_46);
+                let encoded_47 = X::AnyString(element_46);
+                if !X::AnyArrayAppend(array_46, encoded_47) { return X::Any { .. }; }
+            }
+            let encoded_46 = X::AnyArrayFinish(array_46);
             encoded_45 = copy(encoded_46);
         }
-        let field_26 = encoded_45;
-        if !X::AnyMapAppendString(result, "Bytes", field_26) { return X::Any { .. }; }
+        let field_27 = encoded_45;
+        if !X::AnyMapAppendString(result, "Texts", field_27) { return X::Any { .. }; }
+    }
+    if (!value.isNilNumbers || A::StringListLen(value.Numbers) > 0) {
+        var encoded_48 = X::AnyNull();
+        if !value.isNilNumbers {
+            var array_49 = X::AnyArrayBegin();
+            for position_49 in A::StringListLen(value.Numbers) {
+                let element_49 = A::StringListAt(value.Numbers, position_49);
+                let number_source_50 = if element_49.len == 0 { "0" } else { element_49 };
+                let encoded_50, valid_50 = X::AnyJsonNumber(number_source_50);
+                if !valid_50 { return X::Any { .. }; }
+                if !X::AnyArrayAppend(array_49, encoded_50) { return X::Any { .. }; }
+            }
+            let encoded_49 = X::AnyArrayFinish(array_49);
+            encoded_48 = copy(encoded_49);
+        }
+        let field_28 = encoded_48;
+        if !X::AnyMapAppendString(result, "Numbers", field_28) { return X::Any { .. }; }
+    }
+    if (!value.isNilBytes || value.Bytes.len > 0) {
+        var encoded_51 = X::AnyNull();
+        if !value.isNilBytes {
+            let encoded_52 = X::AnyBinary(value.Bytes);
+            encoded_51 = copy(encoded_52);
+        }
+        let field_29 = encoded_51;
+        if !X::AnyMapAppendString(result, "Bytes", field_29) { return X::Any { .. }; }
     }
     if value.BothInts.len > 0 {
-        var encoded_47 = X::AnyNull();
+        var encoded_53 = X::AnyNull();
         if !value.isNilBothInts {
-            var array_48 = X::AnyArrayBegin();
-            for element_48 in value.BothInts {
-                let encoded_49 = X::AnyInt(element_48);
-                if !X::AnyArrayAppend(array_48, encoded_49) { return X::Any { .. }; }
+            var array_54 = X::AnyArrayBegin();
+            for element_54 in value.BothInts {
+                let encoded_55 = X::AnyInt(element_54);
+                if !X::AnyArrayAppend(array_54, encoded_55) { return X::Any { .. }; }
             }
-            let encoded_48 = X::AnyArrayFinish(array_48);
-            encoded_47 = copy(encoded_48);
+            let encoded_54 = X::AnyArrayFinish(array_54);
+            encoded_53 = copy(encoded_54);
         }
-        let field_27 = encoded_47;
-        if !X::AnyMapAppendString(result, "BothInts", field_27) { return X::Any { .. }; }
+        let field_30 = encoded_53;
+        if !X::AnyMapAppendString(result, "BothInts", field_30) { return X::Any { .. }; }
     }
     if value.hasOptionalInts {
-        var encoded_50 = X::AnyNull();
+        var encoded_56 = X::AnyNull();
         if !value.isNilOptionalInts {
-            var array_51 = X::AnyArrayBegin();
-            for element_51 in value.OptionalInts {
-                let encoded_52 = X::AnyInt(element_51);
-                if !X::AnyArrayAppend(array_51, encoded_52) { return X::Any { .. }; }
+            var array_57 = X::AnyArrayBegin();
+            for element_57 in value.OptionalInts {
+                let encoded_58 = X::AnyInt(element_57);
+                if !X::AnyArrayAppend(array_57, encoded_58) { return X::Any { .. }; }
             }
-            let encoded_51 = X::AnyArrayFinish(array_51);
-            encoded_50 = copy(encoded_51);
+            let encoded_57 = X::AnyArrayFinish(array_57);
+            encoded_56 = copy(encoded_57);
         }
-        let field_28 = copy(encoded_50);
-        if !X::AnyMapAppendString(result, "OptionalInts", field_28) { return X::Any { .. }; }
+        let field_31 = copy(encoded_56);
+        if !X::AnyMapAppendString(result, "OptionalInts", field_31) { return X::Any { .. }; }
     }
-    let encoded_53 = copy(value.PlainChildren);
-    let field_29 = encoded_53;
-    if !X::AnyMapAppendString(result, "PlainChildren", field_29) { return X::Any { .. }; }
-    var include_30 = false;
+    let encoded_59 = copy(value.PlainChildren);
+    let field_32 = encoded_59;
+    if !X::AnyMapAppendString(result, "PlainChildren", field_32) { return X::Any { .. }; }
+    var include_33 = false;
     if !X::AnyIsNull(value.Children) {
-        let omit_count_30, omit_valid_30 = X::AnyArrayLen(value.Children);
-        if !omit_valid_30 { return X::Any { .. }; }
-        include_30 = true;
+        let omit_count_33, omit_valid_33 = X::AnyArrayLen(value.Children);
+        if !omit_valid_33 { return X::Any { .. }; }
+        include_33 = true;
     }
-    if include_30 {
-        let encoded_54 = copy(value.Children);
-        let field_30 = encoded_54;
-        if !X::AnyMapAppendString(result, "Children", field_30) { return X::Any { .. }; }
+    if include_33 {
+        let encoded_60 = copy(value.Children);
+        let field_33 = encoded_60;
+        if !X::AnyMapAppendString(result, "Children", field_33) { return X::Any { .. }; }
     }
-    var include_31 = false;
+    var include_34 = false;
     if !X::AnyIsNull(value.Rows) {
-        let omit_count_31, omit_valid_31 = X::AnyArrayLen(value.Rows);
-        if !omit_valid_31 { return X::Any { .. }; }
-        include_31 = true;
+        let omit_count_34, omit_valid_34 = X::AnyArrayLen(value.Rows);
+        if !omit_valid_34 { return X::Any { .. }; }
+        include_34 = true;
     }
-    if include_31 {
-        let encoded_55 = copy(value.Rows);
-        let field_31 = encoded_55;
-        if !X::AnyMapAppendString(result, "Rows", field_31) { return X::Any { .. }; }
+    if include_34 {
+        let encoded_61 = copy(value.Rows);
+        let field_34 = encoded_61;
+        if !X::AnyMapAppendString(result, "Rows", field_34) { return X::Any { .. }; }
     }
-    var include_32 = false;
+    var include_35 = false;
     if !X::AnyIsNull(value.RowsBoth) {
-        let omit_count_32, omit_valid_32 = X::AnyArrayLen(value.RowsBoth);
-        if !omit_valid_32 { return X::Any { .. }; }
-        include_32 = omit_count_32 > 0;
+        let omit_count_35, omit_valid_35 = X::AnyArrayLen(value.RowsBoth);
+        if !omit_valid_35 { return X::Any { .. }; }
+        include_35 = omit_count_35 > 0;
     }
-    if include_32 {
-        let encoded_56 = copy(value.RowsBoth);
-        let field_32 = encoded_56;
-        if !X::AnyMapAppendString(result, "RowsBoth", field_32) { return X::Any { .. }; }
+    if include_35 {
+        let encoded_62 = copy(value.RowsBoth);
+        let field_35 = encoded_62;
+        if !X::AnyMapAppendString(result, "RowsBoth", field_35) { return X::Any { .. }; }
     }
     return X::AnyMapFinish(result);
 }
@@ -537,72 +573,98 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
             present_7 = true;
         }
     }
-    var mapped_8 = out.Moment;
-    let item_8, found_8 = X::x_any_map_get_string_case_insensitive_except(value, "Moment", []);
-    if found_8 && !X::AnyIsNull(item_8) {
-        let decoded_8, valid_8 = X::ToTime(item_8);
-        if !valid_8 { return false; }
-        mapped_8 = decoded_8;
+    var mapped_8 = out.OptionalChain;
+    var present_8 = out.hasOptionalChain;
+    var nil_slice_8 = out.isNilOptionalChain;
+    let item_8, found_8 = X::x_any_map_get_string_case_insensitive_except(value, "OptionalChain", []);
+    if found_8 {
+        if X::AnyIsNull(item_8) {
+            present_8 = false;
+            nil_slice_8 = true;
+            mapped_8 = 0;
+        } else {
+            nil_slice_8 = false;
+            let decoded_8, valid_8 = X::AnyAsInt(item_8);
+            if !valid_8 { return false; }
+            if decoded_8 < -2147483648 || decoded_8 > 2147483647 { return false; }
+            mapped_8 = decoded_8 as! i32;
+            present_8 = true;
+        }
     }
-    var mapped_9 = copy(out.Labels);
-    let item_9, found_9 = X::x_any_map_get_string_case_insensitive_except(value, "Labels", []);
+    var mapped_9 = out.ZeroChain;
+    var present_9 = out.hasZeroChain;
+    var nil_slice_9 = out.isNilZeroChain;
+    let item_9, found_9 = X::x_any_map_get_string_case_insensitive_except(value, "ZeroChain", []);
     if found_9 {
-        if X::AnyIsNull(item_9) { mapped_9 = X::AnyNull(); }
-        else {
-            if X::AnyKind(item_9) != X::AnyKindMap { return false; }
-            let count_9, count_valid_9 = X::AnyMapLen(item_9);
-            if !count_valid_9 { return false; }
-            for position_9 in count_9 {
-                let key_any_9, value_any_9, entry_valid_9 = X::AnyMapEntry(item_9, position_9);
-                if !entry_valid_9 { return false; }
-                let map_key_9, key_valid_9 = X::AnyAsString(key_any_9);
-                if !key_valid_9 { return false; }
-                var map_value_9: i64 = 0;
-                let decoded_10, valid_10 = X::AnyAsInt(value_any_9);
-                if !valid_10 { return false; }
-                map_value_9 = decoded_10;
-            }
-            mapped_9 = copy(item_9);
+        if X::AnyIsNull(item_9) {
+            present_9 = false;
+            nil_slice_9 = true;
+            mapped_9 = 0;
+        } else {
+            nil_slice_9 = false;
+            let decoded_9, valid_9 = X::AnyAsInt(item_9);
+            if !valid_9 { return false; }
+            if decoded_9 < -2147483648 || decoded_9 > 2147483647 { return false; }
+            mapped_9 = decoded_9 as! i32;
+            present_9 = true;
         }
     }
-    var mapped_10 = copy(out.Both);
-    let item_10, found_10 = X::x_any_map_get_string_case_insensitive_except(value, "Both", []);
+    var mapped_10 = out.BothChain;
+    var present_10 = out.hasBothChain;
+    var nil_slice_10 = out.isNilBothChain;
+    let item_10, found_10 = X::x_any_map_get_string_case_insensitive_except(value, "BothChain", []);
     if found_10 {
-        if X::AnyIsNull(item_10) { mapped_10 = X::AnyNull(); }
-        else {
-            if X::AnyKind(item_10) != X::AnyKindMap { return false; }
-            let count_11, count_valid_11 = X::AnyMapLen(item_10);
-            if !count_valid_11 { return false; }
-            for position_11 in count_11 {
-                let key_any_11, value_any_11, entry_valid_11 = X::AnyMapEntry(item_10, position_11);
-                if !entry_valid_11 { return false; }
-                let map_key_11, key_valid_11 = X::AnyAsString(key_any_11);
-                if !key_valid_11 { return false; }
-                var map_value_11: i64 = 0;
-                let decoded_12, valid_12 = X::AnyAsInt(value_any_11);
-                if !valid_12 { return false; }
-                map_value_11 = decoded_12;
-            }
-            mapped_10 = copy(item_10);
+        if X::AnyIsNull(item_10) {
+            present_10 = false;
+            nil_slice_10 = true;
+            mapped_10 = 0;
+        } else {
+            nil_slice_10 = false;
+            let decoded_10, valid_10 = X::AnyAsInt(item_10);
+            if !valid_10 { return false; }
+            if decoded_10 < -2147483648 || decoded_10 > 2147483647 { return false; }
+            mapped_10 = decoded_10 as! i32;
+            present_10 = true;
         }
     }
-    var mapped_11 = out.NamedCount;
-    let item_11, found_11 = X::x_any_map_get_string_case_insensitive_except(value, "NamedCount", []);
+    var mapped_11 = out.Moment;
+    let item_11, found_11 = X::x_any_map_get_string_case_insensitive_except(value, "Moment", []);
     if found_11 && !X::AnyIsNull(item_11) {
-        let decoded_13, valid_13 = X::AnyAsInt(item_11);
-        if !valid_13 { return false; }
-        mapped_11 = decoded_13;
+        let decoded_11, valid_11 = X::ToTime(item_11);
+        if !valid_11 { return false; }
+        mapped_11 = decoded_11;
     }
-    var mapped_12 = copy(out.NamedLabels);
-    let item_12, found_12 = X::x_any_map_get_string_case_insensitive_except(value, "NamedLabels", []);
+    var mapped_12 = copy(out.Labels);
+    let item_12, found_12 = X::x_any_map_get_string_case_insensitive_except(value, "Labels", []);
     if found_12 {
         if X::AnyIsNull(item_12) { mapped_12 = X::AnyNull(); }
         else {
             if X::AnyKind(item_12) != X::AnyKindMap { return false; }
-            let count_14, count_valid_14 = X::AnyMapLen(item_12);
+            let count_12, count_valid_12 = X::AnyMapLen(item_12);
+            if !count_valid_12 { return false; }
+            for position_12 in count_12 {
+                let key_any_12, value_any_12, entry_valid_12 = X::AnyMapEntry(item_12, position_12);
+                if !entry_valid_12 { return false; }
+                let map_key_12, key_valid_12 = X::AnyAsString(key_any_12);
+                if !key_valid_12 { return false; }
+                var map_value_12: i64 = 0;
+                let decoded_13, valid_13 = X::AnyAsInt(value_any_12);
+                if !valid_13 { return false; }
+                map_value_12 = decoded_13;
+            }
+            mapped_12 = copy(item_12);
+        }
+    }
+    var mapped_13 = copy(out.Both);
+    let item_13, found_13 = X::x_any_map_get_string_case_insensitive_except(value, "Both", []);
+    if found_13 {
+        if X::AnyIsNull(item_13) { mapped_13 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_13) != X::AnyKindMap { return false; }
+            let count_14, count_valid_14 = X::AnyMapLen(item_13);
             if !count_valid_14 { return false; }
             for position_14 in count_14 {
-                let key_any_14, value_any_14, entry_valid_14 = X::AnyMapEntry(item_12, position_14);
+                let key_any_14, value_any_14, entry_valid_14 = X::AnyMapEntry(item_13, position_14);
                 if !entry_valid_14 { return false; }
                 let map_key_14, key_valid_14 = X::AnyAsString(key_any_14);
                 if !key_valid_14 { return false; }
@@ -611,401 +673,397 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
                 if !valid_15 { return false; }
                 map_value_14 = decoded_15;
             }
-            mapped_12 = copy(item_12);
+            mapped_13 = copy(item_13);
         }
     }
-    var mapped_13 = out.Flags;
-    let item_13, found_13 = X::x_any_map_get_string_case_insensitive_except(value, "Flags", []);
-    if found_13 && !X::AnyIsNull(item_13) {
-        if !X::AnyIsNull(item_13) {
-            let count_16, count_valid_16 = X::AnyArrayLen(item_13);
-            if !count_valid_16 || count_16 != 2 { return false; }
-            for position_16 in count_16 {
-                let array_item_16, item_valid_16 = X::AnyArrayAt(item_13, position_16);
-                if !item_valid_16 { return false; }
-                var array_value_16: bool = false;
-                let decoded_17, valid_17 = X::AnyAsBool(array_item_16);
-                if !valid_17 { return false; }
-                array_value_16 = decoded_17;
-                mapped_13[position_16] = array_value_16;
-            }
-        }
-    }
-    var mapped_14 = out.Counts;
-    let item_14, found_14 = X::x_any_map_get_string_case_insensitive_except(value, "Counts", []);
+    var mapped_14 = out.NamedCount;
+    let item_14, found_14 = X::x_any_map_get_string_case_insensitive_except(value, "NamedCount", []);
     if found_14 && !X::AnyIsNull(item_14) {
-        if !X::AnyIsNull(item_14) {
-            let count_18, count_valid_18 = X::AnyArrayLen(item_14);
-            if !count_valid_18 || count_18 != 3 { return false; }
-            for position_18 in count_18 {
-                let array_item_18, item_valid_18 = X::AnyArrayAt(item_14, position_18);
-                if !item_valid_18 { return false; }
-                var array_value_18: i64 = 0;
-                let decoded_19, valid_19 = X::AnyAsInt(array_item_18);
-                if !valid_19 { return false; }
-                array_value_18 = decoded_19;
-                mapped_14[position_18] = array_value_18;
+        let decoded_16, valid_16 = X::AnyAsInt(item_14);
+        if !valid_16 { return false; }
+        mapped_14 = decoded_16;
+    }
+    var mapped_15 = copy(out.NamedLabels);
+    let item_15, found_15 = X::x_any_map_get_string_case_insensitive_except(value, "NamedLabels", []);
+    if found_15 {
+        if X::AnyIsNull(item_15) { mapped_15 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_15) != X::AnyKindMap { return false; }
+            let count_17, count_valid_17 = X::AnyMapLen(item_15);
+            if !count_valid_17 { return false; }
+            for position_17 in count_17 {
+                let key_any_17, value_any_17, entry_valid_17 = X::AnyMapEntry(item_15, position_17);
+                if !entry_valid_17 { return false; }
+                let map_key_17, key_valid_17 = X::AnyAsString(key_any_17);
+                if !key_valid_17 { return false; }
+                var map_value_17: i64 = 0;
+                let decoded_18, valid_18 = X::AnyAsInt(value_any_17);
+                if !valid_18 { return false; }
+                map_value_17 = decoded_18;
             }
+            mapped_15 = copy(item_15);
         }
     }
-    var mapped_15 = out.Unsigneds;
-    let item_15, found_15 = X::x_any_map_get_string_case_insensitive_except(value, "Unsigneds", []);
-    if found_15 && !X::AnyIsNull(item_15) {
-        if !X::AnyIsNull(item_15) {
-            let count_20, count_valid_20 = X::AnyArrayLen(item_15);
-            if !count_valid_20 || count_20 != 2 { return false; }
-            for position_20 in count_20 {
-                let array_item_20, item_valid_20 = X::AnyArrayAt(item_15, position_20);
-                if !item_valid_20 { return false; }
-                var array_value_20: u64 = 0;
-                let decoded_21, valid_21 = X::AnyAsUInt(array_item_20);
-                if !valid_21 { return false; }
-                array_value_20 = decoded_21;
-                mapped_15[position_20] = array_value_20;
-            }
-        }
-    }
-    var mapped_16 = out.Ratios;
-    let item_16, found_16 = X::x_any_map_get_string_case_insensitive_except(value, "Ratios", []);
+    var mapped_16 = out.Flags;
+    let item_16, found_16 = X::x_any_map_get_string_case_insensitive_except(value, "Flags", []);
     if found_16 && !X::AnyIsNull(item_16) {
         if !X::AnyIsNull(item_16) {
-            let count_22, count_valid_22 = X::AnyArrayLen(item_16);
-            if !count_valid_22 || count_22 != 2 { return false; }
-            for position_22 in count_22 {
-                let array_item_22, item_valid_22 = X::AnyArrayAt(item_16, position_22);
-                if !item_valid_22 { return false; }
-                var array_value_22: f32 = 0.0;
-                let decoded_23, valid_23 = X::AnyAsFloat(array_item_22);
-                if !valid_23 { return false; }
-                if decoded_23 != decoded_23 || decoded_23 < -3.4028234663852886e38 || decoded_23 > 3.4028234663852886e38 { return false; }
-                array_value_22 = decoded_23 as! f32;
-                mapped_16[position_22] = array_value_22;
+            let count_19, count_valid_19 = X::AnyArrayLen(item_16);
+            if !count_valid_19 || count_19 != 2 { return false; }
+            for position_19 in count_19 {
+                let array_item_19, item_valid_19 = X::AnyArrayAt(item_16, position_19);
+                if !item_valid_19 { return false; }
+                var array_value_19: bool = false;
+                let decoded_20, valid_20 = X::AnyAsBool(array_item_19);
+                if !valid_20 { return false; }
+                array_value_19 = decoded_20;
+                mapped_16[position_19] = array_value_19;
             }
         }
     }
-    var mapped_17 = out.Instants;
-    let item_17, found_17 = X::x_any_map_get_string_case_insensitive_except(value, "Instants", []);
+    var mapped_17 = out.Counts;
+    let item_17, found_17 = X::x_any_map_get_string_case_insensitive_except(value, "Counts", []);
     if found_17 && !X::AnyIsNull(item_17) {
         if !X::AnyIsNull(item_17) {
-            let count_24, count_valid_24 = X::AnyArrayLen(item_17);
-            if !count_valid_24 || count_24 != 2 { return false; }
-            for position_24 in count_24 {
-                let array_item_24, item_valid_24 = X::AnyArrayAt(item_17, position_24);
-                if !item_valid_24 { return false; }
-                var array_value_24: X::Timestamp = X::Timestamp { .. };
-                let decoded_25, valid_25 = X::ToTime(array_item_24);
-                if !valid_25 { return false; }
-                array_value_24 = decoded_25;
-                mapped_17[position_24] = array_value_24;
+            let count_21, count_valid_21 = X::AnyArrayLen(item_17);
+            if !count_valid_21 || count_21 != 3 { return false; }
+            for position_21 in count_21 {
+                let array_item_21, item_valid_21 = X::AnyArrayAt(item_17, position_21);
+                if !item_valid_21 { return false; }
+                var array_value_21: i64 = 0;
+                let decoded_22, valid_22 = X::AnyAsInt(array_item_21);
+                if !valid_22 { return false; }
+                array_value_21 = decoded_22;
+                mapped_17[position_21] = array_value_21;
             }
         }
     }
-    var mapped_18 = out.Named;
-    let item_18, found_18 = X::x_any_map_get_string_case_insensitive_except(value, "Named", []);
+    var mapped_18 = out.Unsigneds;
+    let item_18, found_18 = X::x_any_map_get_string_case_insensitive_except(value, "Unsigneds", []);
     if found_18 && !X::AnyIsNull(item_18) {
         if !X::AnyIsNull(item_18) {
-            let count_26, count_valid_26 = X::AnyArrayLen(item_18);
-            if !count_valid_26 || count_26 != 2 { return false; }
-            for position_26 in count_26 {
-                let array_item_26, item_valid_26 = X::AnyArrayAt(item_18, position_26);
-                if !item_valid_26 { return false; }
-                var array_value_26: bool = false;
-                let decoded_27, valid_27 = X::AnyAsBool(array_item_26);
-                if !valid_27 { return false; }
-                array_value_26 = decoded_27;
-                mapped_18[position_26] = array_value_26;
+            let count_23, count_valid_23 = X::AnyArrayLen(item_18);
+            if !count_valid_23 || count_23 != 2 { return false; }
+            for position_23 in count_23 {
+                let array_item_23, item_valid_23 = X::AnyArrayAt(item_18, position_23);
+                if !item_valid_23 { return false; }
+                var array_value_23: u64 = 0;
+                let decoded_24, valid_24 = X::AnyAsUInt(array_item_23);
+                if !valid_24 { return false; }
+                array_value_23 = decoded_24;
+                mapped_18[position_23] = array_value_23;
             }
         }
     }
-    var mapped_19 = copy(out.Names);
-    let item_19, found_19 = X::x_any_map_get_string_case_insensitive_except(value, "Names", []);
+    var mapped_19 = out.Ratios;
+    let item_19, found_19 = X::x_any_map_get_string_case_insensitive_except(value, "Ratios", []);
     if found_19 && !X::AnyIsNull(item_19) {
         if !X::AnyIsNull(item_19) {
-            let count_28, count_valid_28 = X::AnyArrayLen(item_19);
-            if !count_valid_28 || count_28 != 2 { return false; }
-            var decoded_strings_28 = A::NewStringList();
-            for position_28 in count_28 {
-                let array_item_28, item_valid_28 = X::AnyArrayAt(item_19, position_28);
-                if !item_valid_28 { return false; }
-                var array_value_28: u8[>..] = [];
-                let decoded_29, valid_29 = X::AnyAsString(array_item_28);
-                if !valid_29 { return false; }
-                array_value_28 = str(decoded_29);
-                A::StringListPush(decoded_strings_28, array_value_28);
+            let count_25, count_valid_25 = X::AnyArrayLen(item_19);
+            if !count_valid_25 || count_25 != 2 { return false; }
+            for position_25 in count_25 {
+                let array_item_25, item_valid_25 = X::AnyArrayAt(item_19, position_25);
+                if !item_valid_25 { return false; }
+                var array_value_25: f32 = 0.0;
+                let decoded_26, valid_26 = X::AnyAsFloat(array_item_25);
+                if !valid_26 { return false; }
+                if decoded_26 != decoded_26 || decoded_26 < -3.4028234663852886e38 || decoded_26 > 3.4028234663852886e38 { return false; }
+                array_value_25 = decoded_26 as! f32;
+                mapped_19[position_25] = array_value_25;
             }
-            mapped_19 = copy(decoded_strings_28);
         }
     }
-    var mapped_20 = copy(out.NumberPair);
-    let item_20, found_20 = X::x_any_map_get_string_case_insensitive_except(value, "NumberPair", []);
+    var mapped_20 = out.Instants;
+    let item_20, found_20 = X::x_any_map_get_string_case_insensitive_except(value, "Instants", []);
     if found_20 && !X::AnyIsNull(item_20) {
         if !X::AnyIsNull(item_20) {
-            let count_30, count_valid_30 = X::AnyArrayLen(item_20);
-            if !count_valid_30 || count_30 != 2 { return false; }
-            var decoded_strings_30 = A::NewStringList();
-            for position_30 in count_30 {
-                let array_item_30, item_valid_30 = X::AnyArrayAt(item_20, position_30);
-                if !item_valid_30 { return false; }
-                var array_value_30: u8[>..] = [];
-                let decoded_31, valid_31 = X::AnyAsJsonNumber(array_item_30);
-                if !valid_31 { return false; }
-                array_value_30 = str(decoded_31);
-                A::StringListPush(decoded_strings_30, array_value_30);
+            let count_27, count_valid_27 = X::AnyArrayLen(item_20);
+            if !count_valid_27 || count_27 != 2 { return false; }
+            for position_27 in count_27 {
+                let array_item_27, item_valid_27 = X::AnyArrayAt(item_20, position_27);
+                if !item_valid_27 { return false; }
+                var array_value_27: X::Timestamp = X::Timestamp { .. };
+                let decoded_28, valid_28 = X::ToTime(array_item_27);
+                if !valid_28 { return false; }
+                array_value_27 = decoded_28;
+                mapped_20[position_27] = array_value_27;
             }
-            mapped_20 = copy(decoded_strings_30);
         }
     }
-    var mapped_21 = copy(out.Empty);
-    let item_21, found_21 = X::x_any_map_get_string_case_insensitive_except(value, "Empty", []);
-    if found_21 {
+    var mapped_21 = out.Named;
+    let item_21, found_21 = X::x_any_map_get_string_case_insensitive_except(value, "Named", []);
+    if found_21 && !X::AnyIsNull(item_21) {
         if !X::AnyIsNull(item_21) {
-            let count_32, count_valid_32 = X::AnyArrayLen(item_21);
-            if !count_valid_32 || count_32 != 0 { return false; }
-            var normalized_array_32 = X::AnyArrayBegin();
-            for position_32 in count_32 {
-                let array_item_32, item_valid_32 = X::AnyArrayAt(item_21, position_32);
-                if !item_valid_32 { return false; }
-                if X::AnyIsNull(array_item_32) && false {
-                    if !X::AnyArrayAppend(normalized_array_32, array_item_32) { return false; }
+            let count_29, count_valid_29 = X::AnyArrayLen(item_21);
+            if !count_valid_29 || count_29 != 2 { return false; }
+            for position_29 in count_29 {
+                let array_item_29, item_valid_29 = X::AnyArrayAt(item_21, position_29);
+                if !item_valid_29 { return false; }
+                var array_value_29: bool = false;
+                let decoded_30, valid_30 = X::AnyAsBool(array_item_29);
+                if !valid_30 { return false; }
+                array_value_29 = decoded_30;
+                mapped_21[position_29] = array_value_29;
+            }
+        }
+    }
+    var mapped_22 = copy(out.Names);
+    let item_22, found_22 = X::x_any_map_get_string_case_insensitive_except(value, "Names", []);
+    if found_22 && !X::AnyIsNull(item_22) {
+        if !X::AnyIsNull(item_22) {
+            let count_31, count_valid_31 = X::AnyArrayLen(item_22);
+            if !count_valid_31 || count_31 != 2 { return false; }
+            var decoded_strings_31 = A::NewStringList();
+            for position_31 in count_31 {
+                let array_item_31, item_valid_31 = X::AnyArrayAt(item_22, position_31);
+                if !item_valid_31 { return false; }
+                var array_value_31: u8[>..] = [];
+                let decoded_32, valid_32 = X::AnyAsString(array_item_31);
+                if !valid_32 { return false; }
+                array_value_31 = str(decoded_32);
+                A::StringListPush(decoded_strings_31, array_value_31);
+            }
+            mapped_22 = copy(decoded_strings_31);
+        }
+    }
+    var mapped_23 = copy(out.NumberPair);
+    let item_23, found_23 = X::x_any_map_get_string_case_insensitive_except(value, "NumberPair", []);
+    if found_23 && !X::AnyIsNull(item_23) {
+        if !X::AnyIsNull(item_23) {
+            let count_33, count_valid_33 = X::AnyArrayLen(item_23);
+            if !count_valid_33 || count_33 != 2 { return false; }
+            var decoded_strings_33 = A::NewStringList();
+            for position_33 in count_33 {
+                let array_item_33, item_valid_33 = X::AnyArrayAt(item_23, position_33);
+                if !item_valid_33 { return false; }
+                var array_value_33: u8[>..] = [];
+                let decoded_34, valid_34 = X::AnyAsJsonNumber(array_item_33);
+                if !valid_34 { return false; }
+                array_value_33 = str(decoded_34);
+                A::StringListPush(decoded_strings_33, array_value_33);
+            }
+            mapped_23 = copy(decoded_strings_33);
+        }
+    }
+    var mapped_24 = copy(out.Empty);
+    let item_24, found_24 = X::x_any_map_get_string_case_insensitive_except(value, "Empty", []);
+    if found_24 {
+        if !X::AnyIsNull(item_24) {
+            let count_35, count_valid_35 = X::AnyArrayLen(item_24);
+            if !count_valid_35 || count_35 != 0 { return false; }
+            var normalized_array_35 = X::AnyArrayBegin();
+            for position_35 in count_35 {
+                let array_item_35, item_valid_35 = X::AnyArrayAt(item_24, position_35);
+                if !item_valid_35 { return false; }
+                if X::AnyIsNull(array_item_35) && false {
+                    if !X::AnyArrayAppend(normalized_array_35, array_item_35) { return false; }
                 } else {
-                    var array_value_32: u8[>..] = [];
-                    let decoded_33, valid_33 = X::AnyAsString(array_item_32);
-                    if !valid_33 { return false; }
-                    array_value_32 = str(decoded_33);
-                    let encoded_34 = X::AnyString(array_value_32);
-                    if !X::AnyArrayAppend(normalized_array_32, encoded_34) { return false; }
+                    var array_value_35: u8[>..] = [];
+                    let decoded_36, valid_36 = X::AnyAsString(array_item_35);
+                    if !valid_36 { return false; }
+                    array_value_35 = str(decoded_36);
+                    let encoded_37 = X::AnyString(array_value_35);
+                    if !X::AnyArrayAppend(normalized_array_35, encoded_37) { return false; }
                 }
             }
-            mapped_21 = X::AnyArrayFinish(normalized_array_32);
+            mapped_24 = X::AnyArrayFinish(normalized_array_35);
         }
     }
-    var mapped_22 = copy(out.PlainInts);
-    var nil_slice_22 = out.isNilPlainInts;
-    let item_22, found_22 = X::x_any_map_get_string_case_insensitive_except(value, "PlainInts", []);
-    if found_22 {
-        nil_slice_22 = X::AnyIsNull(item_22);
-        if X::AnyIsNull(item_22) { mapped_22.clear(); }
-        else {
-            let count_35, count_valid_35 = X::AnyArrayLen(item_22);
-            if !count_valid_35 { return false; }
-            mapped_22.clear();
-            for position_35 in count_35 {
-                let array_item_35, item_valid_35 = X::AnyArrayAt(item_22, position_35);
-                if !item_valid_35 { return false; }
-                var array_value_35: i64 = 0;
-                let decoded_36, valid_36 = X::AnyAsInt(array_item_35);
-                if !valid_36 { return false; }
-                array_value_35 = decoded_36;
-                mapped_22.push(array_value_35);
-            }
-        }
-    }
-    var mapped_23 = copy(out.Ints);
-    var nil_slice_23 = out.isNilInts;
-    let item_23, found_23 = X::x_any_map_get_string_case_insensitive_except(value, "Ints", []);
-    if found_23 {
-        nil_slice_23 = X::AnyIsNull(item_23);
-        if X::AnyIsNull(item_23) { mapped_23.clear(); }
-        else {
-            let count_37, count_valid_37 = X::AnyArrayLen(item_23);
-            if !count_valid_37 { return false; }
-            mapped_23.clear();
-            for position_37 in count_37 {
-                let array_item_37, item_valid_37 = X::AnyArrayAt(item_23, position_37);
-                if !item_valid_37 { return false; }
-                var array_value_37: i64 = 0;
-                let decoded_38, valid_38 = X::AnyAsInt(array_item_37);
-                if !valid_38 { return false; }
-                array_value_37 = decoded_38;
-                mapped_23.push(array_value_37);
-            }
-        }
-    }
-    var mapped_24 = copy(out.Texts);
-    var nil_slice_24 = out.isNilTexts;
-    let item_24, found_24 = X::x_any_map_get_string_case_insensitive_except(value, "Texts", []);
-    if found_24 {
-        nil_slice_24 = X::AnyIsNull(item_24);
-        if X::AnyIsNull(item_24) { mapped_24 = A::NewStringList(); }
-        else {
-            let count_39, count_valid_39 = X::AnyArrayLen(item_24);
-            if !count_valid_39 { return false; }
-            var decoded_strings_39 = A::NewStringList();
-            for position_39 in count_39 {
-                let array_item_39, item_valid_39 = X::AnyArrayAt(item_24, position_39);
-                if !item_valid_39 { return false; }
-                var array_value_39: u8[>..] = [];
-                let decoded_40, valid_40 = X::AnyAsString(array_item_39);
-                if !valid_40 { return false; }
-                array_value_39 = str(decoded_40);
-                A::StringListPush(decoded_strings_39, array_value_39);
-            }
-            mapped_24 = copy(decoded_strings_39);
-        }
-    }
-    var mapped_25 = copy(out.Numbers);
-    var nil_slice_25 = out.isNilNumbers;
-    let item_25, found_25 = X::x_any_map_get_string_case_insensitive_except(value, "Numbers", []);
+    var mapped_25 = copy(out.PlainInts);
+    var nil_slice_25 = out.isNilPlainInts;
+    let item_25, found_25 = X::x_any_map_get_string_case_insensitive_except(value, "PlainInts", []);
     if found_25 {
         nil_slice_25 = X::AnyIsNull(item_25);
-        if X::AnyIsNull(item_25) { mapped_25 = A::NewStringList(); }
+        if X::AnyIsNull(item_25) { mapped_25.clear(); }
         else {
-            let count_41, count_valid_41 = X::AnyArrayLen(item_25);
-            if !count_valid_41 { return false; }
-            var decoded_strings_41 = A::NewStringList();
-            for position_41 in count_41 {
-                let array_item_41, item_valid_41 = X::AnyArrayAt(item_25, position_41);
-                if !item_valid_41 { return false; }
-                var array_value_41: u8[>..] = [];
-                let decoded_42, valid_42 = X::AnyAsJsonNumber(array_item_41);
-                if !valid_42 { return false; }
-                array_value_41 = str(decoded_42);
-                A::StringListPush(decoded_strings_41, array_value_41);
+            let count_38, count_valid_38 = X::AnyArrayLen(item_25);
+            if !count_valid_38 { return false; }
+            mapped_25.clear();
+            for position_38 in count_38 {
+                let array_item_38, item_valid_38 = X::AnyArrayAt(item_25, position_38);
+                if !item_valid_38 { return false; }
+                var array_value_38: i64 = 0;
+                let decoded_39, valid_39 = X::AnyAsInt(array_item_38);
+                if !valid_39 { return false; }
+                array_value_38 = decoded_39;
+                mapped_25.push(array_value_38);
             }
-            mapped_25 = copy(decoded_strings_41);
         }
     }
-    var mapped_26 = copy(out.Bytes);
-    var nil_slice_26 = out.isNilBytes;
-    let item_26, found_26 = X::x_any_map_get_string_case_insensitive_except(value, "Bytes", []);
+    var mapped_26 = copy(out.Ints);
+    var nil_slice_26 = out.isNilInts;
+    let item_26, found_26 = X::x_any_map_get_string_case_insensitive_except(value, "Ints", []);
     if found_26 {
         nil_slice_26 = X::AnyIsNull(item_26);
-        if X::AnyIsNull(item_26) { mapped_26 = []; }
-        else if X::AnyKind(item_26) == X::AnyKindString {
-            let encoded_binary_43, encoded_binary_valid_43 = X::AnyAsString(item_26);
-            if !encoded_binary_valid_43 { return false; }
-            var decoded_binary_43: u8[>..] = [];
-            if !base64::decode(decoded_binary_43, encoded_binary_43) { return false; }
-            mapped_26 = copy(decoded_binary_43);
-        } else {
-            let decoded_43, valid_43 = X::AnyAsBinary(item_26);
-            if !valid_43 { return false; }
-            mapped_26 = str(decoded_43);
+        if X::AnyIsNull(item_26) { mapped_26.clear(); }
+        else {
+            let count_40, count_valid_40 = X::AnyArrayLen(item_26);
+            if !count_valid_40 { return false; }
+            mapped_26.clear();
+            for position_40 in count_40 {
+                let array_item_40, item_valid_40 = X::AnyArrayAt(item_26, position_40);
+                if !item_valid_40 { return false; }
+                var array_value_40: i64 = 0;
+                let decoded_41, valid_41 = X::AnyAsInt(array_item_40);
+                if !valid_41 { return false; }
+                array_value_40 = decoded_41;
+                mapped_26.push(array_value_40);
+            }
         }
     }
-    var mapped_27 = copy(out.BothInts);
-    var nil_slice_27 = out.isNilBothInts;
-    let item_27, found_27 = X::x_any_map_get_string_case_insensitive_except(value, "BothInts", []);
+    var mapped_27 = copy(out.Texts);
+    var nil_slice_27 = out.isNilTexts;
+    let item_27, found_27 = X::x_any_map_get_string_case_insensitive_except(value, "Texts", []);
     if found_27 {
         nil_slice_27 = X::AnyIsNull(item_27);
-        if X::AnyIsNull(item_27) { mapped_27.clear(); }
+        if X::AnyIsNull(item_27) { mapped_27 = A::NewStringList(); }
         else {
-            let count_44, count_valid_44 = X::AnyArrayLen(item_27);
-            if !count_valid_44 { return false; }
-            mapped_27.clear();
-            for position_44 in count_44 {
-                let array_item_44, item_valid_44 = X::AnyArrayAt(item_27, position_44);
-                if !item_valid_44 { return false; }
-                var array_value_44: i64 = 0;
-                let decoded_45, valid_45 = X::AnyAsInt(array_item_44);
-                if !valid_45 { return false; }
-                array_value_44 = decoded_45;
-                mapped_27.push(array_value_44);
+            let count_42, count_valid_42 = X::AnyArrayLen(item_27);
+            if !count_valid_42 { return false; }
+            var decoded_strings_42 = A::NewStringList();
+            for position_42 in count_42 {
+                let array_item_42, item_valid_42 = X::AnyArrayAt(item_27, position_42);
+                if !item_valid_42 { return false; }
+                var array_value_42: u8[>..] = [];
+                let decoded_43, valid_43 = X::AnyAsString(array_item_42);
+                if !valid_43 { return false; }
+                array_value_42 = str(decoded_43);
+                A::StringListPush(decoded_strings_42, array_value_42);
             }
+            mapped_27 = copy(decoded_strings_42);
         }
     }
-    var mapped_28 = copy(out.OptionalInts);
-    var present_28 = out.hasOptionalInts;
-    var nil_slice_28 = out.isNilOptionalInts;
-    let item_28, found_28 = X::x_any_map_get_string_case_insensitive_except(value, "OptionalInts", []);
+    var mapped_28 = copy(out.Numbers);
+    var nil_slice_28 = out.isNilNumbers;
+    let item_28, found_28 = X::x_any_map_get_string_case_insensitive_except(value, "Numbers", []);
     if found_28 {
-        if X::AnyIsNull(item_28) {
-            present_28 = false;
-            nil_slice_28 = true;
-            mapped_28 = [];
-        } else {
-            nil_slice_28 = false;
-            if X::AnyIsNull(item_28) { mapped_28.clear(); }
-            else {
-                let count_46, count_valid_46 = X::AnyArrayLen(item_28);
-                if !count_valid_46 { return false; }
-                mapped_28.clear();
-                for position_46 in count_46 {
-                    let array_item_46, item_valid_46 = X::AnyArrayAt(item_28, position_46);
-                    if !item_valid_46 { return false; }
-                    var array_value_46: i64 = 0;
-                    let decoded_47, valid_47 = X::AnyAsInt(array_item_46);
-                    if !valid_47 { return false; }
-                    array_value_46 = decoded_47;
-                    mapped_28.push(array_value_46);
-                }
+        nil_slice_28 = X::AnyIsNull(item_28);
+        if X::AnyIsNull(item_28) { mapped_28 = A::NewStringList(); }
+        else {
+            let count_44, count_valid_44 = X::AnyArrayLen(item_28);
+            if !count_valid_44 { return false; }
+            var decoded_strings_44 = A::NewStringList();
+            for position_44 in count_44 {
+                let array_item_44, item_valid_44 = X::AnyArrayAt(item_28, position_44);
+                if !item_valid_44 { return false; }
+                var array_value_44: u8[>..] = [];
+                let decoded_45, valid_45 = X::AnyAsJsonNumber(array_item_44);
+                if !valid_45 { return false; }
+                array_value_44 = str(decoded_45);
+                A::StringListPush(decoded_strings_44, array_value_44);
             }
-            present_28 = true;
+            mapped_28 = copy(decoded_strings_44);
         }
     }
-    var mapped_29 = copy(out.PlainChildren);
-    let item_29, found_29 = X::x_any_map_get_string_case_insensitive_except(value, "PlainChildren", []);
+    var mapped_29 = copy(out.Bytes);
+    var nil_slice_29 = out.isNilBytes;
+    let item_29, found_29 = X::x_any_map_get_string_case_insensitive_except(value, "Bytes", []);
     if found_29 {
-        if X::AnyIsNull(item_29) { mapped_29 = X::AnyNull(); }
-        else {
-            let count_48, count_valid_48 = X::AnyArrayLen(item_29);
-            if !count_valid_48 { return false; }
-            for position_48 in count_48 {
-                let array_item_48, item_valid_48 = X::AnyArrayAt(item_29, position_48);
-                if !item_valid_48 { return false; }
-                var nested_48 = OmitZeroRecord_OmitZeroChild { .. };
-                if !OmitZeroRecord_OmitZeroChildFromAny(array_item_48, nested_48) { return false; }
-            }
-            mapped_29 = copy(item_29);
+        nil_slice_29 = X::AnyIsNull(item_29);
+        if X::AnyIsNull(item_29) { mapped_29 = []; }
+        else if X::AnyKind(item_29) == X::AnyKindString {
+            let encoded_binary_46, encoded_binary_valid_46 = X::AnyAsString(item_29);
+            if !encoded_binary_valid_46 { return false; }
+            var decoded_binary_46: u8[>..] = [];
+            if !base64::decode(decoded_binary_46, encoded_binary_46) { return false; }
+            mapped_29 = copy(decoded_binary_46);
+        } else {
+            let decoded_46, valid_46 = X::AnyAsBinary(item_29);
+            if !valid_46 { return false; }
+            mapped_29 = str(decoded_46);
         }
     }
-    var mapped_30 = copy(out.Children);
-    let item_30, found_30 = X::x_any_map_get_string_case_insensitive_except(value, "Children", []);
+    var mapped_30 = copy(out.BothInts);
+    var nil_slice_30 = out.isNilBothInts;
+    let item_30, found_30 = X::x_any_map_get_string_case_insensitive_except(value, "BothInts", []);
     if found_30 {
-        if X::AnyIsNull(item_30) { mapped_30 = X::AnyNull(); }
+        nil_slice_30 = X::AnyIsNull(item_30);
+        if X::AnyIsNull(item_30) { mapped_30.clear(); }
         else {
-            let count_49, count_valid_49 = X::AnyArrayLen(item_30);
-            if !count_valid_49 { return false; }
-            for position_49 in count_49 {
-                let array_item_49, item_valid_49 = X::AnyArrayAt(item_30, position_49);
-                if !item_valid_49 { return false; }
-                var nested_49 = OmitZeroRecord_OmitZeroChild { .. };
-                if !OmitZeroRecord_OmitZeroChildFromAny(array_item_49, nested_49) { return false; }
+            let count_47, count_valid_47 = X::AnyArrayLen(item_30);
+            if !count_valid_47 { return false; }
+            mapped_30.clear();
+            for position_47 in count_47 {
+                let array_item_47, item_valid_47 = X::AnyArrayAt(item_30, position_47);
+                if !item_valid_47 { return false; }
+                var array_value_47: i64 = 0;
+                let decoded_48, valid_48 = X::AnyAsInt(array_item_47);
+                if !valid_48 { return false; }
+                array_value_47 = decoded_48;
+                mapped_30.push(array_value_47);
             }
-            mapped_30 = copy(item_30);
         }
     }
-    var mapped_31 = copy(out.Rows);
-    let item_31, found_31 = X::x_any_map_get_string_case_insensitive_except(value, "Rows", []);
+    var mapped_31 = copy(out.OptionalInts);
+    var present_31 = out.hasOptionalInts;
+    var nil_slice_31 = out.isNilOptionalInts;
+    let item_31, found_31 = X::x_any_map_get_string_case_insensitive_except(value, "OptionalInts", []);
     if found_31 {
-        if X::AnyIsNull(item_31) { mapped_31 = X::AnyNull(); }
-        else {
-            let count_50, count_valid_50 = X::AnyArrayLen(item_31);
-            if !count_valid_50 { return false; }
-            for position_50 in count_50 {
-                let array_item_50, item_valid_50 = X::AnyArrayAt(item_31, position_50);
-                if !item_valid_50 { return false; }
-                var array_value_50: X::Any = X::AnyNull();
-                if X::AnyIsNull(array_item_50) { array_value_50 = X::AnyNull(); }
-                else {
-                    if X::AnyKind(array_item_50) != X::AnyKindMap { return false; }
-                    let count_51, count_valid_51 = X::AnyMapLen(array_item_50);
-                    if !count_valid_51 { return false; }
-                    for position_51 in count_51 {
-                        let key_any_51, value_any_51, entry_valid_51 = X::AnyMapEntry(array_item_50, position_51);
-                        if !entry_valid_51 { return false; }
-                        let map_key_51, key_valid_51 = X::AnyAsString(key_any_51);
-                        if !key_valid_51 { return false; }
-                        var map_value_51: i64 = 0;
-                        let decoded_52, valid_52 = X::AnyAsInt(value_any_51);
-                        if !valid_52 { return false; }
-                        map_value_51 = decoded_52;
-                    }
-                    array_value_50 = copy(array_item_50);
+        if X::AnyIsNull(item_31) {
+            present_31 = false;
+            nil_slice_31 = true;
+            mapped_31 = [];
+        } else {
+            nil_slice_31 = false;
+            if X::AnyIsNull(item_31) { mapped_31.clear(); }
+            else {
+                let count_49, count_valid_49 = X::AnyArrayLen(item_31);
+                if !count_valid_49 { return false; }
+                mapped_31.clear();
+                for position_49 in count_49 {
+                    let array_item_49, item_valid_49 = X::AnyArrayAt(item_31, position_49);
+                    if !item_valid_49 { return false; }
+                    var array_value_49: i64 = 0;
+                    let decoded_50, valid_50 = X::AnyAsInt(array_item_49);
+                    if !valid_50 { return false; }
+                    array_value_49 = decoded_50;
+                    mapped_31.push(array_value_49);
                 }
             }
-            mapped_31 = copy(item_31);
+            present_31 = true;
         }
     }
-    var mapped_32 = copy(out.RowsBoth);
-    let item_32, found_32 = X::x_any_map_get_string_case_insensitive_except(value, "RowsBoth", []);
+    var mapped_32 = copy(out.PlainChildren);
+    let item_32, found_32 = X::x_any_map_get_string_case_insensitive_except(value, "PlainChildren", []);
     if found_32 {
         if X::AnyIsNull(item_32) { mapped_32 = X::AnyNull(); }
         else {
-            let count_53, count_valid_53 = X::AnyArrayLen(item_32);
+            let count_51, count_valid_51 = X::AnyArrayLen(item_32);
+            if !count_valid_51 { return false; }
+            for position_51 in count_51 {
+                let array_item_51, item_valid_51 = X::AnyArrayAt(item_32, position_51);
+                if !item_valid_51 { return false; }
+                var nested_51 = OmitZeroRecord_OmitZeroChild { .. };
+                if !OmitZeroRecord_OmitZeroChildFromAny(array_item_51, nested_51) { return false; }
+            }
+            mapped_32 = copy(item_32);
+        }
+    }
+    var mapped_33 = copy(out.Children);
+    let item_33, found_33 = X::x_any_map_get_string_case_insensitive_except(value, "Children", []);
+    if found_33 {
+        if X::AnyIsNull(item_33) { mapped_33 = X::AnyNull(); }
+        else {
+            let count_52, count_valid_52 = X::AnyArrayLen(item_33);
+            if !count_valid_52 { return false; }
+            for position_52 in count_52 {
+                let array_item_52, item_valid_52 = X::AnyArrayAt(item_33, position_52);
+                if !item_valid_52 { return false; }
+                var nested_52 = OmitZeroRecord_OmitZeroChild { .. };
+                if !OmitZeroRecord_OmitZeroChildFromAny(array_item_52, nested_52) { return false; }
+            }
+            mapped_33 = copy(item_33);
+        }
+    }
+    var mapped_34 = copy(out.Rows);
+    let item_34, found_34 = X::x_any_map_get_string_case_insensitive_except(value, "Rows", []);
+    if found_34 {
+        if X::AnyIsNull(item_34) { mapped_34 = X::AnyNull(); }
+        else {
+            let count_53, count_valid_53 = X::AnyArrayLen(item_34);
             if !count_valid_53 { return false; }
             for position_53 in count_53 {
-                let array_item_53, item_valid_53 = X::AnyArrayAt(item_32, position_53);
+                let array_item_53, item_valid_53 = X::AnyArrayAt(item_34, position_53);
                 if !item_valid_53 { return false; }
                 var array_value_53: X::Any = X::AnyNull();
                 if X::AnyIsNull(array_item_53) { array_value_53 = X::AnyNull(); }
@@ -1026,7 +1084,39 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
                     array_value_53 = copy(array_item_53);
                 }
             }
-            mapped_32 = copy(item_32);
+            mapped_34 = copy(item_34);
+        }
+    }
+    var mapped_35 = copy(out.RowsBoth);
+    let item_35, found_35 = X::x_any_map_get_string_case_insensitive_except(value, "RowsBoth", []);
+    if found_35 {
+        if X::AnyIsNull(item_35) { mapped_35 = X::AnyNull(); }
+        else {
+            let count_56, count_valid_56 = X::AnyArrayLen(item_35);
+            if !count_valid_56 { return false; }
+            for position_56 in count_56 {
+                let array_item_56, item_valid_56 = X::AnyArrayAt(item_35, position_56);
+                if !item_valid_56 { return false; }
+                var array_value_56: X::Any = X::AnyNull();
+                if X::AnyIsNull(array_item_56) { array_value_56 = X::AnyNull(); }
+                else {
+                    if X::AnyKind(array_item_56) != X::AnyKindMap { return false; }
+                    let count_57, count_valid_57 = X::AnyMapLen(array_item_56);
+                    if !count_valid_57 { return false; }
+                    for position_57 in count_57 {
+                        let key_any_57, value_any_57, entry_valid_57 = X::AnyMapEntry(array_item_56, position_57);
+                        if !entry_valid_57 { return false; }
+                        let map_key_57, key_valid_57 = X::AnyAsString(key_any_57);
+                        if !key_valid_57 { return false; }
+                        var map_value_57: i64 = 0;
+                        let decoded_58, valid_58 = X::AnyAsInt(value_any_57);
+                        if !valid_58 { return false; }
+                        map_value_57 = decoded_58;
+                    }
+                    array_value_56 = copy(array_item_56);
+                }
+            }
+            mapped_35 = copy(item_35);
         }
     }
     out.Flag = mapped_0;
@@ -1038,39 +1128,48 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
     out.Number = copy(mapped_6);
     out.Optional = mapped_7;
     out.hasOptional = present_7;
-    out.Moment = mapped_8;
-    out.Labels = copy(mapped_9);
-    out.Both = copy(mapped_10);
-    out.NamedCount = mapped_11;
-    out.NamedLabels = copy(mapped_12);
-    out.Flags = mapped_13;
-    out.Counts = mapped_14;
-    out.Unsigneds = mapped_15;
-    out.Ratios = mapped_16;
-    out.Instants = mapped_17;
-    out.Named = mapped_18;
-    out.Names = copy(mapped_19);
-    out.NumberPair = copy(mapped_20);
-    out.Empty = copy(mapped_21);
-    out.PlainInts = copy(mapped_22);
-    out.isNilPlainInts = nil_slice_22;
-    out.Ints = copy(mapped_23);
-    out.isNilInts = nil_slice_23;
-    out.Texts = copy(mapped_24);
-    out.isNilTexts = nil_slice_24;
-    out.Numbers = copy(mapped_25);
-    out.isNilNumbers = nil_slice_25;
-    out.Bytes = copy(mapped_26);
-    out.isNilBytes = nil_slice_26;
-    out.BothInts = copy(mapped_27);
-    out.isNilBothInts = nil_slice_27;
-    out.OptionalInts = copy(mapped_28);
-    out.hasOptionalInts = present_28;
-    out.isNilOptionalInts = nil_slice_28;
-    out.PlainChildren = copy(mapped_29);
-    out.Children = copy(mapped_30);
-    out.Rows = copy(mapped_31);
-    out.RowsBoth = copy(mapped_32);
+    out.OptionalChain = mapped_8;
+    out.hasOptionalChain = present_8;
+    out.isNilOptionalChain = nil_slice_8;
+    out.ZeroChain = mapped_9;
+    out.hasZeroChain = present_9;
+    out.isNilZeroChain = nil_slice_9;
+    out.BothChain = mapped_10;
+    out.hasBothChain = present_10;
+    out.isNilBothChain = nil_slice_10;
+    out.Moment = mapped_11;
+    out.Labels = copy(mapped_12);
+    out.Both = copy(mapped_13);
+    out.NamedCount = mapped_14;
+    out.NamedLabels = copy(mapped_15);
+    out.Flags = mapped_16;
+    out.Counts = mapped_17;
+    out.Unsigneds = mapped_18;
+    out.Ratios = mapped_19;
+    out.Instants = mapped_20;
+    out.Named = mapped_21;
+    out.Names = copy(mapped_22);
+    out.NumberPair = copy(mapped_23);
+    out.Empty = copy(mapped_24);
+    out.PlainInts = copy(mapped_25);
+    out.isNilPlainInts = nil_slice_25;
+    out.Ints = copy(mapped_26);
+    out.isNilInts = nil_slice_26;
+    out.Texts = copy(mapped_27);
+    out.isNilTexts = nil_slice_27;
+    out.Numbers = copy(mapped_28);
+    out.isNilNumbers = nil_slice_28;
+    out.Bytes = copy(mapped_29);
+    out.isNilBytes = nil_slice_29;
+    out.BothInts = copy(mapped_30);
+    out.isNilBothInts = nil_slice_30;
+    out.OptionalInts = copy(mapped_31);
+    out.hasOptionalInts = present_31;
+    out.isNilOptionalInts = nil_slice_31;
+    out.PlainChildren = copy(mapped_32);
+    out.Children = copy(mapped_33);
+    out.Rows = copy(mapped_34);
+    out.RowsBoth = copy(mapped_35);
     return true;
 }
 
@@ -1193,6 +1292,49 @@ fn main() {
     var nil_pointer_decoded = OmitZeroRecord { .. };
     assert(OmitZeroRecordFromAny(nil_pointer_any, nil_pointer_decoded));
     assert(!nil_pointer_decoded.hasOptionalInts && nil_pointer_decoded.isNilOptionalInts);
+
+    var pointer_chain_null_source = OmitZeroRecord { .. };
+    pointer_chain_null_source.hasOptionalChain = true;
+    pointer_chain_null_source.isNilOptionalChain = true;
+    pointer_chain_null_source.hasZeroChain = true;
+    pointer_chain_null_source.isNilZeroChain = true;
+    pointer_chain_null_source.hasBothChain = true;
+    pointer_chain_null_source.isNilBothChain = true;
+    let pointer_chain_null_any = OmitZeroRecordToAny(pointer_chain_null_source);
+    let pointer_chain_null_json, pointer_chain_null_valid = X::AnyToJson(pointer_chain_null_any);
+    assert(pointer_chain_null_valid && pointer_chain_null_json == "{\"BothChain\":null,\"OptionalChain\":null,\"PlainChildren\":null,\"PlainInts\":null,\"ZeroChain\":null}");
+    var pointer_chain_null_decoded = OmitZeroRecord { .. };
+    assert(OmitZeroRecordFromAny(pointer_chain_null_any, pointer_chain_null_decoded));
+    assert(!pointer_chain_null_decoded.hasOptionalChain && pointer_chain_null_decoded.isNilOptionalChain);
+    assert(!pointer_chain_null_decoded.hasZeroChain && pointer_chain_null_decoded.isNilZeroChain);
+    assert(!pointer_chain_null_decoded.hasBothChain && pointer_chain_null_decoded.isNilBothChain);
+
+    var pointer_chain_values = OmitZeroRecord { .. };
+    pointer_chain_values.hasOptionalChain = true;
+    pointer_chain_values.isNilOptionalChain = false;
+    pointer_chain_values.OptionalChain = 7;
+    pointer_chain_values.hasZeroChain = true;
+    pointer_chain_values.isNilZeroChain = false;
+    pointer_chain_values.ZeroChain = 0;
+    pointer_chain_values.hasBothChain = true;
+    pointer_chain_values.isNilBothChain = false;
+    pointer_chain_values.BothChain = 5;
+    let pointer_chain_values_any = OmitZeroRecordToAny(pointer_chain_values);
+    let pointer_chain_values_json, pointer_chain_values_valid = X::AnyToJson(pointer_chain_values_any);
+    assert(pointer_chain_values_valid && pointer_chain_values_json == "{\"BothChain\":5,\"OptionalChain\":7,\"PlainChildren\":null,\"PlainInts\":null,\"ZeroChain\":0}");
+    var pointer_chain_values_decoded = OmitZeroRecord { .. };
+    assert(OmitZeroRecordFromAny(pointer_chain_values_any, pointer_chain_values_decoded));
+    assert(pointer_chain_values_decoded.hasOptionalChain && !pointer_chain_values_decoded.isNilOptionalChain && pointer_chain_values_decoded.OptionalChain == 7);
+    assert(pointer_chain_values_decoded.hasZeroChain && !pointer_chain_values_decoded.isNilZeroChain && pointer_chain_values_decoded.ZeroChain == 0);
+    assert(pointer_chain_values_decoded.hasBothChain && !pointer_chain_values_decoded.isNilBothChain && pointer_chain_values_decoded.BothChain == 5);
+
+    let invalid_pointer_chain, invalid_pointer_chain_valid = X::AnyFromJson("{\"OptionalChain\":\"not an integer\"}");
+    var preserved_pointer_chain = OmitZeroRecord { .. };
+    preserved_pointer_chain.hasOptionalChain = true;
+    preserved_pointer_chain.isNilOptionalChain = false;
+    preserved_pointer_chain.OptionalChain = 91;
+    assert(invalid_pointer_chain_valid && !OmitZeroRecordFromAny(invalid_pointer_chain, preserved_pointer_chain));
+    assert(preserved_pointer_chain.hasOptionalChain && !preserved_pointer_chain.isNilOptionalChain && preserved_pointer_chain.OptionalChain == 91);
 
     let bytes_input, bytes_input_valid = X::AnyFromJson("{\"Bytes\":\"AAE=\"}");
     var bytes_decoded = OmitZeroRecord { .. };

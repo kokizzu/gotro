@@ -92,7 +92,9 @@ func gooseMapperOmitZeroFixtureSource() []byte {
 		"type NamedFlags [2]bool\n" +
 		"type OmitZeroChild struct { Value int }\n" +
 		"type OmitZeroOptions struct {\n" +
-		"Flag bool `json:\",omitzero\"`; Count int64 `json:\",omitzero\"`; Unsigned uint64 `json:\",omitzero\"`; Ratio float64 `json:\",omitzero\"`; SmallRatio float32 `json:\",omitzero\"`; Name string `json:\",omitzero\"`; Number json.Number `json:\",omitzero\"`; Optional *int32 `json:\",omitzero\"`; Moment time.Time `json:\",omitzero\"`; Labels map[string]int `json:\",omitzero\"`; Both map[string]int `json:\",omitempty,omitzero\"`; NamedCount NamedCount `json:\",omitzero\"`; NamedLabels NamedLabels `json:\",omitzero\"`; Flags [2]bool `json:\",omitzero\"`; Counts [3]int64 `json:\",omitzero\"`; Unsigneds [2]uint64 `json:\",omitzero\"`; Ratios [2]float32 `json:\",omitzero\"`; Instants [2]time.Time `json:\",omitzero\"`; Named NamedFlags `json:\",omitzero\"`; Names [2]string `json:\",omitzero\"`; NumberPair [2]json.Number `json:\",omitzero\"`; Empty [0]string `json:\",omitzero\"`; PlainInts []int; Ints []int `json:\",omitzero\"`; Texts []string `json:\",omitzero\"`; Numbers []json.Number `json:\",omitzero\"`; Bytes []byte `json:\",omitzero\"`; BothInts []int `json:\",omitempty,omitzero\"`; OptionalInts *[]int `json:\",omitzero\"`; PlainChildren []OmitZeroChild; Children []OmitZeroChild `json:\",omitzero\"`; Rows []map[string]int `json:\",omitzero\"`; RowsBoth []map[string]int `json:\",omitempty,omitzero\"`\n" +
+		"Flag bool `json:\",omitzero\"`; Count int64 `json:\",omitzero\"`; Unsigned uint64 `json:\",omitzero\"`; Ratio float64 `json:\",omitzero\"`; SmallRatio float32 `json:\",omitzero\"`; Name string `json:\",omitzero\"`; Number json.Number `json:\",omitzero\"`; Optional *int32 `json:\",omitzero\"`; OptionalChain **int32 `json:\",omitempty\"`; ZeroChain ***int32 `json:\",omitzero\"`; BothChain **int32 `json:\",omitempty,omitzero\"`;\n" +
+		"Moment time.Time `json:\",omitzero\"`; Labels map[string]int `json:\",omitzero\"`; Both map[string]int `json:\",omitempty,omitzero\"`; NamedCount NamedCount `json:\",omitzero\"`; NamedLabels NamedLabels `json:\",omitzero\"`; Flags [2]bool `json:\",omitzero\"`; Counts [3]int64 `json:\",omitzero\"`; Unsigneds [2]uint64 `json:\",omitzero\"`; Ratios [2]float32 `json:\",omitzero\"`; Instants [2]time.Time `json:\",omitzero\"`; Named NamedFlags `json:\",omitzero\"`; Names [2]string `json:\",omitzero\"`; NumberPair [2]json.Number `json:\",omitzero\"`; Empty [0]string `json:\",omitzero\"`;\n" +
+		"PlainInts []int; Ints []int `json:\",omitzero\"`; Texts []string `json:\",omitzero\"`; Numbers []json.Number `json:\",omitzero\"`; Bytes []byte `json:\",omitzero\"`; BothInts []int `json:\",omitempty,omitzero\"`; OptionalInts *[]int `json:\",omitzero\"`; PlainChildren []OmitZeroChild; Children []OmitZeroChild `json:\",omitzero\"`; Rows []map[string]int `json:\",omitzero\"`; RowsBoth []map[string]int `json:\",omitempty,omitzero\"`\n" +
 		"}\n")
 }
 
@@ -111,13 +113,13 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 		"import std;\nimport binary;\nimport dictionary;\nimport os;\nimport base64;\nimport hash from \"github.com/kaitk/goose-hash@v0.0.4\";\nimport json;\nimport A from \"../A\";\nimport B from \"../B\";\nimport F from \"../F\";\nimport I from \"../I\";\nimport S from \"../S\";\nimport X from \"../X\";",
 		"struct AccountRecord_Details {\n    Code: u8[>..] = [],\n}",
 		"root struct AccountRecord {",
-		"hasPreferences:   bool = false,",
-		"hasOptionalCount: bool = false,",
-		"ID:               u64,",
-		"OptionalCount:    i32,",
-		"Details:          AccountRecord_Details,",
-		"Preferences:      AccountRecord_Preferences,",
-		"Name:             u8[>..] = [],",
+		"hasPreferences:",
+		"hasOptionalCount:",
+		"ID:",
+		"OptionalCount:",
+		"Details:",
+		"Preferences:",
+		"Name:",
 		`X::AnyMapAppendString(result, "details", field_0)`,
 		"AccountRecord_DetailsToAny(value.Details)",
 		"AccountRecord_DetailsFromAny(item_0, nested_0)",
@@ -174,13 +176,60 @@ func TestGenerateGooseStructMapperSourcePointerChains(t *testing.T) {
 		t.Fatalf("GenerateGooseStructMapperSource rejected pointer chains: %v", err)
 	}
 	for _, want := range []string{
-		"hasScalar: bool = false,",
-		"Scalar:    i16,",
-		"Values:    X::Any = X::AnyNull()",
-		"ByName:    X::Any = X::AnyNull()",
+		"hasScalar:",
+		"Scalar:",
+		"Values:",
+		"ByName:",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
+func TestGenerateGooseStructMapperSourcePointerChainOmitOptions(t *testing.T) {
+	source := []byte("package example\n" +
+		"type Wanted struct {\n" +
+		"Optional **int64 `json:\"optional,omitempty\"`;\n" +
+		"Zero ***int64 `json:\"zero,omitzero\"`;\n" +
+		"Both **int64 `json:\"both,omitempty,omitzero\"`;\n" +
+		"}\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with pointer-chain omit options: %v", err)
+	}
+	for _, want := range []string{
+		"hasOptional:",
+		"isNilOptional: bool = true,",
+		"hasZero:",
+		"isNilZero:",
+		"hasBoth:",
+		"isNilBoth:",
+		"if value.hasOptional {",
+		"if value.hasZero {",
+		"if value.hasBoth {",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated pointer-chain mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
+func TestGenerateGooseStructMapperSourcePointerChainOmitZeroIgnoresInnerMethods(t *testing.T) {
+	source := []byte("package example\n" +
+		"type Count int64\n" +
+		"func (Count) IsZero() bool { return true }\n" +
+		"type Wanted struct { Value **Count `json:\",omitzero\"` }\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{
+		TypeName:       "Wanted",
+		PackageSources: [][]byte{},
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with pointer-chain omitzero and inner IsZero: %v", err)
+	}
+	for _, want := range []string{"hasValue:", "isNilValue:", "if value.hasValue {"} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated pointer-chain mapper missing %q:\n%s", want, generated)
 		}
 	}
 }
@@ -321,7 +370,6 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero(t *testing.T)
 	}{
 		{name: "struct zero", source: "package p\ntype Child struct { Value int }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
 		{name: "fixed composite array", source: "package p\ntype Child struct { Value int }; type Wanted struct { Values [2]Child `json:\",omitzero\"` }"},
-		{name: "pointer chain", source: "package p\ntype Wanted struct { Value **int `json:\",omitzero\"` }"},
 		{name: "named scalar method set", source: "package p\ntype Count int64; type Wanted struct { Value Count `json:\",omitzero\"` }"},
 		{name: "named map method set", source: "package p\ntype Labels map[string]int; type Wanted struct { Values Labels `json:\",omitzero\"` }"},
 		{name: "custom IsZero method", source: "package p\ntype Count int; func (Count) IsZero() bool { return true }; type Wanted struct { Value Count `json:\",omitzero\"` }"},
@@ -584,6 +632,46 @@ func TestGooseStructMapperJSONOmitZeroOracle(t *testing.T) {
 	const want = `{"Flag":true,"Count":9,"Unsigned":10,"Ratio":1.5,"Small":0.25,"Name":"active","Number":0,"Optional":0,"Moment":"1970-01-01T00:00:01Z","Labels":{},"NamedCount":11,"NamedLabels":{},"Flags":[true,false],"Counts":[1,0,-2],"Unsigneds":[0,9],"Ratios":[0.25,0],"Instants":["0001-01-01T00:00:00Z","1970-01-01T00:00:01Z"],"Named":[false,true],"Names":["","active"],"NumberPair":[0,1]}`
 	if string(encoded) != want {
 		t.Fatalf("json.Marshal omitzero = %s, want %s", encoded, want)
+	}
+}
+
+func TestGooseStructMapperJSONPointerChainOmitOracle(t *testing.T) {
+	type values struct {
+		OptionalChain **int32  `json:",omitempty"`
+		ZeroChain     ***int32 `json:",omitzero"`
+		BothChain     **int32  `json:",omitempty,omitzero"`
+	}
+	zeroJSON, err := json.Marshal(values{})
+	if err != nil || string(zeroJSON) != `{}` {
+		t.Fatalf("nil pointer chains = %s, %v", zeroJSON, err)
+	}
+	var nilInner *int32
+	nilMiddle := &nilInner
+	nullJSON, err := json.Marshal(values{
+		OptionalChain: &nilInner,
+		ZeroChain:     &nilMiddle,
+		BothChain:     &nilInner,
+	})
+	if err != nil || string(nullJSON) != `{"OptionalChain":null,"ZeroChain":null,"BothChain":null}` {
+		t.Fatalf("non-nil outer pointers with nil payloads = %s, %v", nullJSON, err)
+	}
+	zero, seven := int32(0), int32(7)
+	zeroPointer, sevenPointer := &zero, &seven
+	zeroDouble := &zeroPointer
+	valueJSON, err := json.Marshal(values{
+		OptionalChain: &sevenPointer,
+		ZeroChain:     &zeroDouble,
+		BothChain:     zeroDouble,
+	})
+	if err != nil || string(valueJSON) != `{"OptionalChain":7,"ZeroChain":0,"BothChain":0}` {
+		t.Fatalf("pointer chains with scalar payloads = %s, %v", valueJSON, err)
+	}
+	var decoded values
+	if err := json.Unmarshal([]byte(`{"OptionalChain":null,"ZeroChain":null,"BothChain":5}`), &decoded); err != nil {
+		t.Fatalf("json.Unmarshal pointer chains: %v", err)
+	}
+	if decoded.OptionalChain != nil || decoded.ZeroChain != nil || decoded.BothChain == nil || *decoded.BothChain == nil || **decoded.BothChain != 5 {
+		t.Fatalf("decoded pointer chains = %#v", decoded)
 	}
 }
 
@@ -2746,7 +2834,6 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "missing type", source: "package p\ntype Other struct { A int }", typeName: "Wanted", wantError: "was not found"},
 		{name: "non-struct", source: "package p\ntype Wanted int", typeName: "Wanted", wantError: "not a struct"},
 		{name: "generic", source: "package p\ntype Wanted[T any] struct { A T }", typeName: "Wanted", wantError: "generic types"},
-		{name: "omitempty pointer chain", source: "package p\ntype Wanted struct { A **int `json:\"a,omitempty\"` }", typeName: "Wanted", wantError: "omitempty with pointer chains"},
 		{name: "fixed array with non-literal length", source: "package p\nconst count = 2\ntype Wanted struct { A [count]int }", typeName: "Wanted", wantError: "fixed-size arrays require a non-negative integer literal length"},
 		{name: "fixed array of unsupported elements", source: "package p\ntype Wanted struct { A [2]Unknown }", typeName: "Wanted", wantError: "unsupported Go field type Unknown"},
 		{name: "unsupported map key", source: "package p\ntype Wanted struct { A map[float64]string }", typeName: "Wanted", wantError: "map keys must be string, signed integer, or unsigned integer"},

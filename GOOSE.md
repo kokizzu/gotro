@@ -1128,11 +1128,13 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   string keys. The generator honors the selected tag's field names, skips
   unexported fields and fields tagged `-`, and applies Go-compatible `omitempty`
   checks to supported scalar, pointer, slice, map, and array fields. Multi-level
-  pointer fields with `omitempty` are rejected because the Goose representation
-  cannot preserve the required distinctions.
+  pointer fields keep outer-pointer presence separate from a nil payload:
+  a nil outer pointer is omitted, while a non-nil outer pointer with a nil inner
+  pointer is encoded as JSON `null`.
   For JSON tags, `omitzero` supports built-in scalar values, `json.Number`,
-  `json.RawMessage`, `time.Time`, maps, typed slices, and one-level pointers to
-  those values. Fixed arrays with
+  `json.RawMessage`, `time.Time`, maps, typed slices, and pointer chains to
+  those values. Pointer-chain omission follows outer-pointer presence, and
+  JSON `null` clears that presence during decoding. Fixed arrays with
   supported scalar elements, including strings, `json.Number`, and `time.Time`,
   and zero-length fixed arrays also follow Go's zero-value rule. Plain aliases to
   supported types are accepted. Struct slices and nested collection slices
@@ -1158,8 +1160,8 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   source file from the same package, proving that no custom `IsZero` method is
   present; without that complete method-set input, generation rejects named
   types. Nil maps and `X::Any`-backed slices are omitted while non-nil empty
-  values are retained unless `omitempty` is also present. Pointer
-  chains, composite fixed arrays, direct structs, custom `IsZero` methods, and
+  values are retained unless `omitempty` is also present. Composite fixed arrays,
+  direct structs, custom `IsZero` methods, and
   named types with an unavailable method set remain unsupported.
   Unsupported field types fail generation instead of being silently dropped.
   The decoder ignores unknown keys, preserves existing values for missing

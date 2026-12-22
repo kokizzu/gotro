@@ -22,25 +22,26 @@ struct AccountRecord_Preferences {
 }
 
 root struct AccountRecord {
-    hasPreferences:   bool = false,
-    ID:               u64,
-    Small:            i8,
-    Active:           bool,
-    Score:            f32,
-    isNilData:        bool = true,
-    hasOptionalCount: bool = false,
-    OptionalCount:    i32,
-    Details:          AccountRecord_Details,
-    Preferences:      AccountRecord_Preferences,
-    Name:             u8[>..] = [],
-    Greek:            u8[>..] = [],
-    Data:             u8[>..] = [],
-    Labels:           X::Any  = X::AnyNull(),
-    Flags:            X::Any  = X::AnyNull(),
-    WideSigned:       X::Any  = X::AnyNull(),
-    WideUnsigned:     X::Any  = X::AnyNull(),
-    Nested:           X::Any  = X::AnyNull(),
-    StringNested:     X::Any  = X::AnyNull(),
+    hasPreferences:     bool = false,
+    ID:                 u64,
+    Small:              i8,
+    Active:             bool,
+    Score:              f32,
+    isNilData:          bool = true,
+    hasOptionalCount:   bool = false,
+    isNilOptionalCount: bool = true,
+    OptionalCount:      i32,
+    Details:            AccountRecord_Details,
+    Preferences:        AccountRecord_Preferences,
+    Name:               u8[>..] = [],
+    Greek:              u8[>..] = [],
+    Data:               u8[>..] = [],
+    Labels:             X::Any  = X::AnyNull(),
+    Flags:              X::Any  = X::AnyNull(),
+    WideSigned:         X::Any  = X::AnyNull(),
+    WideUnsigned:       X::Any  = X::AnyNull(),
+    Nested:             X::Any  = X::AnyNull(),
+    StringNested:       X::Any  = X::AnyNull(),
 }
 
 fn AccountRecord_DetailsToAny(value: AccountRecord_Details&) -> X::Any {
@@ -533,7 +534,11 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     if !X::AnyMapAppendString(result, "stringNested", field_14) { return X::Any { .. }; }
     var field_15 = X::AnyNull();
     if value.hasOptionalCount {
-        let encoded_44 = X::AnyInt(value.OptionalCount);
+        var encoded_44 = X::AnyNull();
+        if !value.isNilOptionalCount {
+            let encoded_45 = X::AnyInt(value.OptionalCount);
+            encoded_44 = copy(encoded_45);
+        }
         field_15 = copy(encoded_44);
     }
     if !X::AnyMapAppendString(result, "optionalCount", field_15) { return X::Any { .. }; }
@@ -1022,10 +1027,15 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     }
     var mapped_15 = out.OptionalCount;
     var present_15 = out.hasOptionalCount;
+    var nil_slice_15 = out.isNilOptionalCount;
     let item_15, found_15 = X::x_any_map_get_string_case_insensitive_except(value, "optionalCount", []);
     if found_15 {
-        if X::AnyIsNull(item_15) { present_15 = false; }
-        else {
+        if X::AnyIsNull(item_15) {
+            present_15 = false;
+            nil_slice_15 = true;
+            mapped_15 = 0;
+        } else {
+            nil_slice_15 = false;
             let decoded_37, valid_37 = X::AnyAsInt(item_15);
             if !valid_37 { return false; }
             if decoded_37 < -2147483648 || decoded_37 > 2147483647 { return false; }
@@ -1052,6 +1062,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.StringNested = copy(mapped_14);
     out.OptionalCount = mapped_15;
     out.hasOptionalCount = present_15;
+    out.isNilOptionalCount = nil_slice_15;
     return true;
 }
 
@@ -1075,6 +1086,7 @@ fn main() {
     source.Data.push(255);
     source.isNilData = false;
     source.hasOptionalCount = true;
+    source.isNilOptionalCount = false;
 
     var labels_builder = X::AnyMapBegin();
     let negative_label = X::AnyString("negative");
@@ -1220,7 +1232,7 @@ fn main() {
     let null_pointer_patch, null_pointer_valid = X::AnyMapFromJson("{\"optionalCount\":null}");
     var null_pointer_target = AccountRecord { OptionalCount: 99, hasOptionalCount: true, .. };
     assert(null_pointer_valid && AccountRecordFromAny(null_pointer_patch, null_pointer_target));
-    assert(!null_pointer_target.hasOptionalCount);
+    assert(!null_pointer_target.hasOptionalCount && null_pointer_target.isNilOptionalCount);
 
     let patch, patch_valid = X::AnyMapFromJson(
         "{\"id\":18446744073709551615,\"displayName\":null,\"small\":-5,\"active\":false,\"unknown\":true}",
