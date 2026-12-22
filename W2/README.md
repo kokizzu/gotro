@@ -370,7 +370,9 @@ modify those maps need an equivalent caller-owned mapping in Goose. The
 MIME values in deterministic order; Go's `YOUTUBE_MIME_LIST` is built from a
 map and its order varies.
 The `test-w2-legacy-globals-parity` target checks all default entries and unknown
-keys against the shared `W/legacy_globals_parity.tsv` fixture.
+keys against the shared `W/legacy_globals_parity.tsv` fixture. The same fixture
+checks `LegacyPublicSubdir`, `LegacyViewsSubdir`, `LegacyLogSubdir`, and
+`LegacyDefaultFileDirPerm` against W's path constants and initial `0755` mode.
 `PostsGetBool` preserves `W.Posts.GetBool`'s exact, case-sensitive false
 markers when applied to a decoded form value; use `W2Http::RequestPostFormValue`
 to retrieve that value from URL-encoded or multipart form data. Its `found`

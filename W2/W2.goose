@@ -7993,6 +7993,18 @@ fn LegacyYouTubeMimeTypes(output: A::StringList&) {
     A::StringListPush(output, "video/x-ms-wmv");
 }
 
+// LegacyPublicSubdir returns W.PUBLIC_SUBDIR's default directory suffix.
+fn LegacyPublicSubdir() -> const u8[:] { return "public/"; }
+
+// LegacyViewsSubdir returns W.VIEWS_SUBDIR's default directory suffix.
+fn LegacyViewsSubdir() -> const u8[:] { return "views/"; }
+
+// LegacyLogSubdir returns W.LOG_SUBDIR's default directory suffix.
+fn LegacyLogSubdir() -> const u8[:] { return "logs/"; }
+
+// LegacyDefaultFileDirPerm returns W.DEFAULT_FILEDIR_PERM's initial 0755 mode.
+fn LegacyDefaultFileDirPerm() -> i64 { return 493; }
+
 fn AddTrace(response: ResponseCommon&, action: const u8[:]) {
     begin_trace_entry(response);
     json::format_string(response.TraceEntries, action);

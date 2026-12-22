@@ -47,6 +47,22 @@ func TestLegacyGlobalsSharedParityFixture(t *testing.T) {
 			if count != wantCount {
 				t.Errorf("fixture line %d YouTube MIME list contains %q %d times, want %d", lineNumber+1, fields[1], count, wantCount)
 			}
+		case "constant":
+			switch fields[1] {
+			case "PUBLIC_SUBDIR":
+				got = PUBLIC_SUBDIR
+			case "VIEWS_SUBDIR":
+				got = VIEWS_SUBDIR
+			case "LOG_SUBDIR":
+				got = LOG_SUBDIR
+			default:
+				t.Fatalf("fixture line %d has unknown W constant %q", lineNumber+1, fields[1])
+			}
+		case "permission":
+			if fields[1] != "DEFAULT_FILEDIR_PERM" {
+				t.Fatalf("fixture line %d has unknown W permission %q", lineNumber+1, fields[1])
+			}
+			got = strconv.FormatUint(uint64(DEFAULT_FILEDIR_PERM), 10)
 		default:
 			t.Fatalf("fixture line %d has unknown kind %q", lineNumber+1, fields[0])
 		}

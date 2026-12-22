@@ -31,3 +31,7 @@ youtube|video/mp2p|mpegps
 youtube|video/mp1s|mpegps
 youtube|application/pdf|
 youtube|Video/mp4|
+constant|PUBLIC_SUBDIR|public/
+constant|VIEWS_SUBDIR|views/
+constant|LOG_SUBDIR|logs/
+permission|DEFAULT_FILEDIR_PERM|493

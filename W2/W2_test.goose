@@ -1675,10 +1675,18 @@ fn verify_legacy_globals_parity_fixture() {
                 if A::StringListAt(youtube_types, index) == fields[1] { found = true; }
             }
             assert(found == (fields[2].len > 0));
+        } else if fields[0] == "constant" {
+            if fields[1] == "PUBLIC_SUBDIR" { assert(W2::LegacyPublicSubdir() == fields[2]); }
+            else if fields[1] == "VIEWS_SUBDIR" { assert(W2::LegacyViewsSubdir() == fields[2]); }
+            else if fields[1] == "LOG_SUBDIR" { assert(W2::LegacyLogSubdir() == fields[2]); }
+            else { assert(false); }
+        } else if fields[0] == "permission" {
+            assert(fields[1] == "DEFAULT_FILEDIR_PERM");
+            assert(W2::LegacyDefaultFileDirPerm() == 493);
         } else { assert(false); }
         cases++;
     }
-    assert(cases == 32);
+    assert(cases == 36);
     for index in A::StringListLen(youtube_types) {
         let content_type = A::StringListAt(youtube_types, index);
         assert(W2::LegacyYouTubeMimeExtension(content_type).len > 0);

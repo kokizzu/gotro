@@ -1156,7 +1156,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   Go-side changes to these process-wide maps need an equivalent caller-owned
   mapping in Goose. `W2::LegacyYouTubeMimeTypes` returns the same nine MIME
   values in deterministic order, while Go's `W.YOUTUBE_MIME_LIST` order varies
-  because it is built from map iteration.
+  because it is built from map iteration. `W2::LegacyPublicSubdir`,
+  `LegacyViewsSubdir`, `LegacyLogSubdir`, and `LegacyDefaultFileDirPerm` expose
+  the Go directory defaults and initial `0755` permission; callers who mutate
+  Go's permission variable need caller-owned state in Goose.
 - Go's `D.DEBUG` and `D.Pg.DEBUG` are mutable process-wide switches. Goose does
   not support mutable module globals. `Pg::SetDebug(adapter, enabled)` provides
   caller-owned query timing for successful `Pg::Query` calls that take at least
