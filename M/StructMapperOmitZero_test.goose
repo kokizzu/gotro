@@ -19,30 +19,59 @@ fn OmitZeroRecordFixedStringDefaults(count: i64) -> A::StringList {
     return values;
 }
 
+struct OmitZeroRecord_OmitZeroChild {
+    Value: i64,
+}
+
 root struct OmitZeroRecord {
-    Flag:        bool,
-    Count:       i64,
-    Unsigned:    u64,
-    Ratio:       f64,
-    SmallRatio:  f32,
-    hasOptional: bool = false,
-    Optional:    i32,
-    Moment:      X::Timestamp,
-    NamedCount:  i64,
-    Flags:       bool[2],
-    Counts:      i64[3],
-    Unsigneds:   u64[2],
-    Ratios:      f32[2],
-    Instants:    X::Timestamp[2],
-    Named:       bool[2],
-    Name:        u8[>..]       = [],
-    Number:      u8[>..]       = [],
-    Labels:      X::Any        = X::AnyNull(),
-    Both:        X::Any        = X::AnyNull(),
-    NamedLabels: X::Any        = X::AnyNull(),
-    Names:       A::StringList = OmitZeroRecordFixedStringDefaults(2),
-    NumberPair:  A::StringList = OmitZeroRecordFixedStringDefaults(2),
-    Empty:       X::Any        = X::AnyNull(),
+    Flag:          bool,
+    Count:         i64,
+    Unsigned:      u64,
+    Ratio:         f64,
+    SmallRatio:    f32,
+    hasOptional:   bool = false,
+    Optional:      i32,
+    Moment:        X::Timestamp,
+    NamedCount:    i64,
+    Flags:         bool[2],
+    Counts:        i64[3],
+    Unsigneds:     u64[2],
+    Ratios:        f32[2],
+    Instants:      X::Timestamp[2],
+    Named:         bool[2],
+    Name:          u8[>..]       = [],
+    Number:        u8[>..]       = [],
+    Labels:        X::Any        = X::AnyNull(),
+    Both:          X::Any        = X::AnyNull(),
+    NamedLabels:   X::Any        = X::AnyNull(),
+    Names:         A::StringList = OmitZeroRecordFixedStringDefaults(2),
+    NumberPair:    A::StringList = OmitZeroRecordFixedStringDefaults(2),
+    Empty:         X::Any        = X::AnyNull(),
+    PlainChildren: X::Any        = X::AnyNull(),
+    Children:      X::Any        = X::AnyNull(),
+    Rows:          X::Any        = X::AnyNull(),
+    RowsBoth:      X::Any        = X::AnyNull(),
+}
+
+fn OmitZeroRecord_OmitZeroChildToAny(value: OmitZeroRecord_OmitZeroChild&) -> X::Any {
+    var result = X::AnyMapBegin();
+    let encoded_0 = X::AnyInt(value.Value);
+    let field_0 = encoded_0;
+    if !X::AnyMapAppendString(result, "Value", field_0) { return X::Any { .. }; }
+    return X::AnyMapFinish(result);
+}
+
+fn OmitZeroRecord_OmitZeroChildFromAny(value: X::Any&, out: OmitZeroRecord_OmitZeroChild&) -> bool {
+    if X::AnyKind(value) != X::AnyKindMap { return false; }
+    var mapped_0 = out.Value;
+    let item_0, found_0 = X::x_any_map_get_string_case_insensitive_except(value, "Value", []);
+    if found_0 && !X::AnyIsNull(item_0) {
+        let decoded_0, valid_0 = X::AnyAsInt(item_0);
+        if !valid_0 { return false; }
+        mapped_0 = decoded_0;
+    }
+    out.Value = mapped_0;
+    return true;
 }
 
 fn OmitZeroRecordToAny(value: OmitZeroRecord&) -> X::Any {
@@ -292,6 +321,42 @@ fn OmitZeroRecordToAny(value: OmitZeroRecord&) -> X::Any {
         }
         let field_21 = encoded_29;
         if !X::AnyMapAppendString(result, "Empty", field_21) { return X::Any { .. }; }
+    }
+    let encoded_33 = copy(value.PlainChildren);
+    let field_22 = encoded_33;
+    if !X::AnyMapAppendString(result, "PlainChildren", field_22) { return X::Any { .. }; }
+    var include_23 = false;
+    if !X::AnyIsNull(value.Children) {
+        let omit_count_23, omit_valid_23 = X::AnyArrayLen(value.Children);
+        if !omit_valid_23 { return X::Any { .. }; }
+        include_23 = true;
+    }
+    if include_23 {
+        let encoded_34 = copy(value.Children);
+        let field_23 = encoded_34;
+        if !X::AnyMapAppendString(result, "Children", field_23) { return X::Any { .. }; }
+    }
+    var include_24 = false;
+    if !X::AnyIsNull(value.Rows) {
+        let omit_count_24, omit_valid_24 = X::AnyArrayLen(value.Rows);
+        if !omit_valid_24 { return X::Any { .. }; }
+        include_24 = true;
+    }
+    if include_24 {
+        let encoded_35 = copy(value.Rows);
+        let field_24 = encoded_35;
+        if !X::AnyMapAppendString(result, "Rows", field_24) { return X::Any { .. }; }
+    }
+    var include_25 = false;
+    if !X::AnyIsNull(value.RowsBoth) {
+        let omit_count_25, omit_valid_25 = X::AnyArrayLen(value.RowsBoth);
+        if !omit_valid_25 { return X::Any { .. }; }
+        include_25 = omit_count_25 > 0;
+    }
+    if include_25 {
+        let encoded_36 = copy(value.RowsBoth);
+        let field_25 = encoded_36;
+        if !X::AnyMapAppendString(result, "RowsBoth", field_25) { return X::Any { .. }; }
     }
     return X::AnyMapFinish(result);
 }
@@ -604,6 +669,102 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
             mapped_21 = X::AnyArrayFinish(normalized_array_32);
         }
     }
+    var mapped_22 = copy(out.PlainChildren);
+    let item_22, found_22 = X::x_any_map_get_string_case_insensitive_except(value, "PlainChildren", []);
+    if found_22 {
+        if X::AnyIsNull(item_22) { mapped_22 = X::AnyNull(); }
+        else {
+            let count_35, count_valid_35 = X::AnyArrayLen(item_22);
+            if !count_valid_35 { return false; }
+            for position_35 in count_35 {
+                let array_item_35, item_valid_35 = X::AnyArrayAt(item_22, position_35);
+                if !item_valid_35 { return false; }
+                var nested_35 = OmitZeroRecord_OmitZeroChild { .. };
+                if !OmitZeroRecord_OmitZeroChildFromAny(array_item_35, nested_35) { return false; }
+            }
+            mapped_22 = copy(item_22);
+        }
+    }
+    var mapped_23 = copy(out.Children);
+    let item_23, found_23 = X::x_any_map_get_string_case_insensitive_except(value, "Children", []);
+    if found_23 {
+        if X::AnyIsNull(item_23) { mapped_23 = X::AnyNull(); }
+        else {
+            let count_36, count_valid_36 = X::AnyArrayLen(item_23);
+            if !count_valid_36 { return false; }
+            for position_36 in count_36 {
+                let array_item_36, item_valid_36 = X::AnyArrayAt(item_23, position_36);
+                if !item_valid_36 { return false; }
+                var nested_36 = OmitZeroRecord_OmitZeroChild { .. };
+                if !OmitZeroRecord_OmitZeroChildFromAny(array_item_36, nested_36) { return false; }
+            }
+            mapped_23 = copy(item_23);
+        }
+    }
+    var mapped_24 = copy(out.Rows);
+    let item_24, found_24 = X::x_any_map_get_string_case_insensitive_except(value, "Rows", []);
+    if found_24 {
+        if X::AnyIsNull(item_24) { mapped_24 = X::AnyNull(); }
+        else {
+            let count_37, count_valid_37 = X::AnyArrayLen(item_24);
+            if !count_valid_37 { return false; }
+            for position_37 in count_37 {
+                let array_item_37, item_valid_37 = X::AnyArrayAt(item_24, position_37);
+                if !item_valid_37 { return false; }
+                var array_value_37: X::Any = X::AnyNull();
+                if X::AnyIsNull(array_item_37) { array_value_37 = X::AnyNull(); }
+                else {
+                    if X::AnyKind(array_item_37) != X::AnyKindMap { return false; }
+                    let count_38, count_valid_38 = X::AnyMapLen(array_item_37);
+                    if !count_valid_38 { return false; }
+                    for position_38 in count_38 {
+                        let key_any_38, value_any_38, entry_valid_38 = X::AnyMapEntry(array_item_37, position_38);
+                        if !entry_valid_38 { return false; }
+                        let map_key_38, key_valid_38 = X::AnyAsString(key_any_38);
+                        if !key_valid_38 { return false; }
+                        var map_value_38: i64 = 0;
+                        let decoded_39, valid_39 = X::AnyAsInt(value_any_38);
+                        if !valid_39 { return false; }
+                        map_value_38 = decoded_39;
+                    }
+                    array_value_37 = copy(array_item_37);
+                }
+            }
+            mapped_24 = copy(item_24);
+        }
+    }
+    var mapped_25 = copy(out.RowsBoth);
+    let item_25, found_25 = X::x_any_map_get_string_case_insensitive_except(value, "RowsBoth", []);
+    if found_25 {
+        if X::AnyIsNull(item_25) { mapped_25 = X::AnyNull(); }
+        else {
+            let count_40, count_valid_40 = X::AnyArrayLen(item_25);
+            if !count_valid_40 { return false; }
+            for position_40 in count_40 {
+                let array_item_40, item_valid_40 = X::AnyArrayAt(item_25, position_40);
+                if !item_valid_40 { return false; }
+                var array_value_40: X::Any = X::AnyNull();
+                if X::AnyIsNull(array_item_40) { array_value_40 = X::AnyNull(); }
+                else {
+                    if X::AnyKind(array_item_40) != X::AnyKindMap { return false; }
+                    let count_41, count_valid_41 = X::AnyMapLen(array_item_40);
+                    if !count_valid_41 { return false; }
+                    for position_41 in count_41 {
+                        let key_any_41, value_any_41, entry_valid_41 = X::AnyMapEntry(array_item_40, position_41);
+                        if !entry_valid_41 { return false; }
+                        let map_key_41, key_valid_41 = X::AnyAsString(key_any_41);
+                        if !key_valid_41 { return false; }
+                        var map_value_41: i64 = 0;
+                        let decoded_42, valid_42 = X::AnyAsInt(value_any_41);
+                        if !valid_42 { return false; }
+                        map_value_41 = decoded_42;
+                    }
+                    array_value_40 = copy(array_item_40);
+                }
+            }
+            mapped_25 = copy(item_25);
+        }
+    }
     out.Flag = mapped_0;
     out.Count = mapped_1;
     out.Unsigned = mapped_2;
@@ -627,6 +788,10 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
     out.Names = copy(mapped_19);
     out.NumberPair = copy(mapped_20);
     out.Empty = copy(mapped_21);
+    out.PlainChildren = copy(mapped_22);
+    out.Children = copy(mapped_23);
+    out.Rows = copy(mapped_24);
+    out.RowsBoth = copy(mapped_25);
     return true;
 }
 
@@ -634,7 +799,21 @@ fn main() {
     var zero_source = OmitZeroRecord { .. };
     let zero_any = OmitZeroRecordToAny(zero_source);
     let zero_json, zero_valid = X::AnyToJson(zero_any);
-    assert(zero_valid && zero_json == "{}");
+    assert(zero_valid && zero_json == "{\"PlainChildren\":null}");
+
+    var empty_source = OmitZeroRecord { .. };
+    let empty_array = X::AnyEmptyArray();
+    empty_source.Children = copy(empty_array);
+    empty_source.Rows = copy(empty_array);
+    empty_source.RowsBoth = copy(empty_array);
+    let empty_any = OmitZeroRecordToAny(empty_source);
+    let empty_json, empty_valid = X::AnyToJson(empty_any);
+    assert(empty_valid && empty_json == "{\"Children\":[],\"PlainChildren\":null,\"Rows\":[]}");
+    var empty_decoded = OmitZeroRecord { .. };
+    assert(OmitZeroRecordFromAny(empty_any, empty_decoded));
+    let empty_round_trip = OmitZeroRecordToAny(empty_decoded);
+    let empty_round_trip_json, empty_round_trip_valid = X::AnyToJson(empty_round_trip);
+    assert(empty_round_trip_valid && empty_round_trip_json == empty_json);
 
     var source = OmitZeroRecord { .. };
     source.Flag = true;
@@ -655,6 +834,18 @@ fn main() {
     source.Ratios[0] = 0.25;
     source.Instants[1] = X::Timestamp { UnixSeconds: 1, Nanoseconds: 0 };
     source.Named[1] = true;
+    let plain_children, plain_children_valid = X::AnyFromJson("[{\"Value\":1}]");
+    assert(plain_children_valid);
+    source.PlainChildren = copy(plain_children);
+    let children, children_valid = X::AnyFromJson("[{\"Value\":3}]");
+    assert(children_valid);
+    source.Children = copy(children);
+    let rows, rows_valid = X::AnyFromJson("[{\"count\":4}]");
+    assert(rows_valid);
+    source.Rows = copy(rows);
+    let rows_both, rows_both_valid = X::AnyFromJson("[{\"both\":5}]");
+    assert(rows_both_valid);
+    source.RowsBoth = copy(rows_both);
     source.Names = A::NewStringList();
     A::StringListPush(source.Names, "");
     A::StringListPush(source.Names, "active");
@@ -669,7 +860,7 @@ fn main() {
     let encoded = OmitZeroRecordToAny(source);
     let encoded_json, encoded_valid = X::AnyToJson(encoded);
     assert(encoded_valid);
-    assert(encoded_json == "{\"Count\":9,\"Counts\":[1,0,-2],\"Flag\":true,\"Flags\":[true,false],\"Instants\":[\"0001-01-01T00:00:00Z\",\"1970-01-01T00:00:01Z\"],\"Labels\":{},\"Moment\":\"1970-01-01T00:00:01Z\",\"Name\":\"active\",\"Named\":[false,true],\"NamedCount\":11,\"NamedLabels\":{},\"Names\":[\"\",\"active\"],\"Number\":0,\"NumberPair\":[0,1],\"Optional\":0,\"Ratio\":1.5,\"Ratios\":[0.25,0],\"SmallRatio\":0.25,\"Unsigned\":10,\"Unsigneds\":[0,9]}");
+    assert(encoded_json == "{\"Children\":[{\"Value\":3}],\"Count\":9,\"Counts\":[1,0,-2],\"Flag\":true,\"Flags\":[true,false],\"Instants\":[\"0001-01-01T00:00:00Z\",\"1970-01-01T00:00:01Z\"],\"Labels\":{},\"Moment\":\"1970-01-01T00:00:01Z\",\"Name\":\"active\",\"Named\":[false,true],\"NamedCount\":11,\"NamedLabels\":{},\"Names\":[\"\",\"active\"],\"Number\":0,\"NumberPair\":[0,1],\"Optional\":0,\"PlainChildren\":[{\"Value\":1}],\"Ratio\":1.5,\"Ratios\":[0.25,0],\"Rows\":[{\"count\":4}],\"RowsBoth\":[{\"both\":5}],\"SmallRatio\":0.25,\"Unsigned\":10,\"Unsigneds\":[0,9]}");
 
     var decoded = OmitZeroRecord { .. };
     assert(OmitZeroRecordFromAny(encoded, decoded));

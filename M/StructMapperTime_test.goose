@@ -21,7 +21,7 @@ root struct AuditRecord {
     History:          X::Timestamp[>..] = [],
     ByName:           X::Any            = X::AnyNull(),
     RawPayload:       u8[>..]           = "null",
-    RawPayloads:      X::Any            = X::AnyEmptyArray(),
+    RawPayloads:      X::Any            = X::AnyNull(),
     FixedRawPayloads: X::Any            = X::AnyNull(),
     RawPayloadByName: X::Any            = X::AnyNull(),
 }

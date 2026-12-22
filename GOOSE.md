@@ -1134,20 +1134,26 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   `time.Time`, maps, and one-level pointers to those values. Fixed arrays with
   supported scalar elements, including strings, `json.Number`, and `time.Time`,
   and zero-length fixed arrays also follow Go's zero-value rule. Plain aliases to
-  supported types are accepted.
-  Named scalar, map, and fixed-array types are supported when
+  supported types are accepted. Struct slices and nested collection slices
+  stored as `X::Any` also preserve nil versus non-nil empty values: `omitzero`
+  omits nil and retains an empty non-nil slice, while `omitempty` omits both.
+  Generated fields start as `X::AnyNull()` for Go's nil zero value; assign
+  `X::AnyEmptyArray()` to represent a non-nil empty slice.
+  Named scalar, map, fixed-array, and `X::Any`-backed slice types are supported when
   `GooseStructMapperOptions.PackageSources` contains every other non-test
   source file from the same package, proving that no custom `IsZero` method is
   present; without that complete method-set input, generation rejects named
-  types. Nil maps are omitted while non-nil empty maps are retained unless
-  `omitempty` is also present. Pointer chains, slices, byte slices,
-  composite fixed arrays, structs, custom `IsZero` methods,
-  and named types with an unavailable method set remain unsupported. The
-  current Goose record cannot preserve their exact zero-value behavior.
+  types. Nil maps and `X::Any`-backed slices are omitted while non-nil empty
+  values are retained unless `omitempty` is also present. Typed primitive,
+  string, and byte slices remain unsupported for `omitzero` because their
+  generated storage cannot distinguish nil from non-nil empty slices. Pointer
+  chains, composite fixed arrays, direct structs, custom `IsZero` methods, and
+  named types with an unavailable method set remain unsupported.
   Unsupported field types fail generation instead of being silently dropped.
   The decoder ignores unknown keys, preserves existing values for missing
-  fields, treats null map values as dynamic null, marks pointer
-  fields absent on null, and leaves the record unchanged if a value is invalid.
+  fields, treats null map and `X::Any`-backed slice values as dynamic null,
+  marks pointer fields absent on null, and leaves the record unchanged if a
+  value is invalid.
   Set `GenerateCryptoAdapters: true` in `GooseStructMapperOptions` to emit
   typed AES and AES-GCM decrypt functions for the root record. They decrypt through
   `SCrypto::DecryptAES`/`DecryptAESGCM`, then apply the generated checked

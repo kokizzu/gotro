@@ -56,8 +56,9 @@ func gooseMapperOmitZeroFixtureSource() []byte {
 		"type NamedCount int64\n" +
 		"type NamedLabels map[string]int\n" +
 		"type NamedFlags [2]bool\n" +
+		"type OmitZeroChild struct { Value int }\n" +
 		"type OmitZeroOptions struct {\n" +
-		"Flag bool `json:\",omitzero\"`; Count int64 `json:\",omitzero\"`; Unsigned uint64 `json:\",omitzero\"`; Ratio float64 `json:\",omitzero\"`; SmallRatio float32 `json:\",omitzero\"`; Name string `json:\",omitzero\"`; Number json.Number `json:\",omitzero\"`; Optional *int32 `json:\",omitzero\"`; Moment time.Time `json:\",omitzero\"`; Labels map[string]int `json:\",omitzero\"`; Both map[string]int `json:\",omitempty,omitzero\"`; NamedCount NamedCount `json:\",omitzero\"`; NamedLabels NamedLabels `json:\",omitzero\"`; Flags [2]bool `json:\",omitzero\"`; Counts [3]int64 `json:\",omitzero\"`; Unsigneds [2]uint64 `json:\",omitzero\"`; Ratios [2]float32 `json:\",omitzero\"`; Instants [2]time.Time `json:\",omitzero\"`; Named NamedFlags `json:\",omitzero\"`; Names [2]string `json:\",omitzero\"`; NumberPair [2]json.Number `json:\",omitzero\"`; Empty [0]string `json:\",omitzero\"`\n" +
+		"Flag bool `json:\",omitzero\"`; Count int64 `json:\",omitzero\"`; Unsigned uint64 `json:\",omitzero\"`; Ratio float64 `json:\",omitzero\"`; SmallRatio float32 `json:\",omitzero\"`; Name string `json:\",omitzero\"`; Number json.Number `json:\",omitzero\"`; Optional *int32 `json:\",omitzero\"`; Moment time.Time `json:\",omitzero\"`; Labels map[string]int `json:\",omitzero\"`; Both map[string]int `json:\",omitempty,omitzero\"`; NamedCount NamedCount `json:\",omitzero\"`; NamedLabels NamedLabels `json:\",omitzero\"`; Flags [2]bool `json:\",omitzero\"`; Counts [3]int64 `json:\",omitzero\"`; Unsigneds [2]uint64 `json:\",omitzero\"`; Ratios [2]float32 `json:\",omitzero\"`; Instants [2]time.Time `json:\",omitzero\"`; Named NamedFlags `json:\",omitzero\"`; Names [2]string `json:\",omitzero\"`; NumberPair [2]json.Number `json:\",omitzero\"`; Empty [0]string `json:\",omitzero\"`; PlainChildren []OmitZeroChild; Children []OmitZeroChild `json:\",omitzero\"`; Rows []map[string]int `json:\",omitzero\"`; RowsBoth []map[string]int `json:\",omitempty,omitzero\"`\n" +
 		"}\n")
 }
 
@@ -141,7 +142,7 @@ func TestGenerateGooseStructMapperSourcePointerChains(t *testing.T) {
 	for _, want := range []string{
 		"hasScalar: bool = false,",
 		"Scalar:    i16,",
-		"Values:    X::Any = X::AnyEmptyArray()",
+		"Values:    X::Any = X::AnyNull()",
 		"ByName:    X::Any = X::AnyNull()",
 	} {
 		if !strings.Contains(generated, want) {
@@ -373,6 +374,73 @@ func TestGenerateGooseStructMapperSourceOmitZeroArrays(t *testing.T) {
 		PackageSources: withMethod,
 	}); err == nil || !strings.Contains(err.Error(), "custom IsZero") {
 		t.Fatalf("named array custom IsZero error = %v, want explicit unsupported-method error", err)
+	}
+}
+
+func TestGenerateGooseStructMapperSourceOmitZeroSliceCollections(t *testing.T) {
+	source := []byte("package p\n" +
+		"type Child struct { Value int }\n" +
+		"type NamedChildren []Child\n" +
+		"type Wanted struct { Children []Child `json:\",omitzero\"`; Rows []map[string]int `json:\",omitzero\"`; Named NamedChildren `json:\",omitzero\"`; Both []Child `json:\",omitempty,omitzero\"` }\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{
+		TypeName:       "Wanted",
+		PackageSources: [][]byte{},
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with X::Any-backed slice omitzero: %v", err)
+	}
+	for _, want := range []string{
+		"Children: X::Any = X::AnyNull()",
+		"Rows:     X::Any = X::AnyNull()",
+		"Named:    X::Any = X::AnyNull()",
+		"Both:     X::Any = X::AnyNull()",
+		"if !X::AnyIsNull(value.Children)",
+		"if !X::AnyIsNull(value.Rows)",
+		"if !X::AnyIsNull(value.Named)",
+		"if !X::AnyIsNull(value.Both)",
+		"include_3 = omit_count_3 > 0",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+	withMethod := [][]byte{[]byte("package p\nfunc (NamedChildren) IsZero() bool { return true }\n")}
+	if _, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{
+		TypeName:       "Wanted",
+		PackageSources: withMethod,
+	}); err == nil || !strings.Contains(err.Error(), "custom IsZero") {
+		t.Fatalf("named slice custom IsZero error = %v, want explicit unsupported-method error", err)
+	}
+}
+
+func TestGooseStructMapperJSONOmitZeroSliceCollectionsOracle(t *testing.T) {
+	type child struct {
+		Value int
+	}
+	type values struct {
+		PlainChildren []child          `json:"PlainChildren"`
+		PlainRows     []map[string]int `json:"PlainRows"`
+		Children      []child          `json:",omitzero"`
+		Rows          []map[string]int `json:",omitzero"`
+		RowsBoth      []map[string]int `json:",omitempty,omitzero"`
+	}
+	zeroJSON, err := json.Marshal(values{})
+	if err != nil || string(zeroJSON) != `{"PlainChildren":null,"PlainRows":null}` {
+		t.Fatalf("nil slice omitzero record = %s, %v", zeroJSON, err)
+	}
+	emptyJSON, err := json.Marshal(values{Children: []child{}, Rows: []map[string]int{}, RowsBoth: []map[string]int{}})
+	if err != nil || string(emptyJSON) != `{"PlainChildren":null,"PlainRows":null,"Children":[],"Rows":[]}` {
+		t.Fatalf("empty slice omitzero record = %s, %v", emptyJSON, err)
+	}
+	populatedJSON, err := json.Marshal(values{
+		PlainChildren: []child{{Value: 1}},
+		PlainRows:     []map[string]int{{"plain": 2}},
+		Children:      []child{{Value: 3}},
+		Rows:          []map[string]int{{"count": 4}},
+		RowsBoth:      []map[string]int{{"both": 5}},
+	})
+	if err != nil || string(populatedJSON) != `{"PlainChildren":[{"Value":1}],"PlainRows":[{"plain":2}],"Children":[{"Value":3}],"Rows":[{"count":4}],"RowsBoth":[{"both":5}]}` {
+		t.Fatalf("populated slice omitzero record = %s, %v", populatedJSON, err)
 	}
 }
 
@@ -988,7 +1056,7 @@ func TestGenerateGooseStructMapperSourceNestedMapSlices(t *testing.T) {
 		"Values: X::Any = X::AnyNull()",
 		"X::AnyArrayLen(value_any_",
 		"X::AnyAsInt(array_item_",
-		"Pairs:  X::Any = X::AnyEmptyArray()",
+		"Pairs:  X::Any = X::AnyNull()",
 		"if !count_valid_",
 		"Fixed:  X::Any = X::AnyNull()",
 		"!= 2 { return false; }",
@@ -1072,8 +1140,8 @@ func TestGenerateGooseStructMapperSourceNullablePointerCollections(t *testing.T)
 		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
 	}
 	for _, want := range []string{
-		"Scores:   X::Any = X::AnyEmptyArray()",
-		"Children: X::Any = X::AnyEmptyArray()",
+		"Scores:   X::Any = X::AnyNull()",
+		"Children: X::Any = X::AnyNull()",
 		"Labels:   X::Any = X::AnyNull()",
 		"Groups:   X::Any = X::AnyNull()",
 		"X::AnyIsNull(array_item_",
@@ -1402,8 +1470,7 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(X::AnyMapAppendString(timeout_map_builder, "short", short_timeout));
     assert(X::AnyMapAppendString(timeout_map_builder, "long", long_timeout));
     source.Timeouts = X::AnyMapFinish(timeout_map_builder);
-    let empty_contact_count, empty_contacts_valid = X::AnyArrayLen(source.Contacts);
-    assert(empty_contacts_valid && empty_contact_count == 0);
+    assert(X::AnyIsNull(source.Contacts));
     var contacts_builder = X::AnyArrayBegin();
     var bandung_address = AccountRecord_Address { .. };
     bandung_address.City = "Bandung";
@@ -2308,7 +2375,21 @@ const gooseMapperOmitZeroFixtureMain = `fn main() {
     var zero_source = OmitZeroRecord { .. };
     let zero_any = OmitZeroRecordToAny(zero_source);
     let zero_json, zero_valid = X::AnyToJson(zero_any);
-    assert(zero_valid && zero_json == "{}");
+    assert(zero_valid && zero_json == "{\"PlainChildren\":null}");
+
+    var empty_source = OmitZeroRecord { .. };
+    let empty_array = X::AnyEmptyArray();
+    empty_source.Children = copy(empty_array);
+    empty_source.Rows = copy(empty_array);
+    empty_source.RowsBoth = copy(empty_array);
+    let empty_any = OmitZeroRecordToAny(empty_source);
+    let empty_json, empty_valid = X::AnyToJson(empty_any);
+    assert(empty_valid && empty_json == "{\"Children\":[],\"PlainChildren\":null,\"Rows\":[]}");
+    var empty_decoded = OmitZeroRecord { .. };
+    assert(OmitZeroRecordFromAny(empty_any, empty_decoded));
+    let empty_round_trip = OmitZeroRecordToAny(empty_decoded);
+    let empty_round_trip_json, empty_round_trip_valid = X::AnyToJson(empty_round_trip);
+    assert(empty_round_trip_valid && empty_round_trip_json == empty_json);
 
     var source = OmitZeroRecord { .. };
     source.Flag = true;
@@ -2329,6 +2410,18 @@ const gooseMapperOmitZeroFixtureMain = `fn main() {
     source.Ratios[0] = 0.25;
     source.Instants[1] = X::Timestamp { UnixSeconds: 1, Nanoseconds: 0 };
     source.Named[1] = true;
+    let plain_children, plain_children_valid = X::AnyFromJson("[{\"Value\":1}]");
+    assert(plain_children_valid);
+    source.PlainChildren = copy(plain_children);
+    let children, children_valid = X::AnyFromJson("[{\"Value\":3}]");
+    assert(children_valid);
+    source.Children = copy(children);
+    let rows, rows_valid = X::AnyFromJson("[{\"count\":4}]");
+    assert(rows_valid);
+    source.Rows = copy(rows);
+    let rows_both, rows_both_valid = X::AnyFromJson("[{\"both\":5}]");
+    assert(rows_both_valid);
+    source.RowsBoth = copy(rows_both);
     source.Names = A::NewStringList();
     A::StringListPush(source.Names, "");
     A::StringListPush(source.Names, "active");
@@ -2343,7 +2436,7 @@ const gooseMapperOmitZeroFixtureMain = `fn main() {
     let encoded = OmitZeroRecordToAny(source);
     let encoded_json, encoded_valid = X::AnyToJson(encoded);
     assert(encoded_valid);
-    assert(encoded_json == "{\"Count\":9,\"Counts\":[1,0,-2],\"Flag\":true,\"Flags\":[true,false],\"Instants\":[\"0001-01-01T00:00:00Z\",\"1970-01-01T00:00:01Z\"],\"Labels\":{},\"Moment\":\"1970-01-01T00:00:01Z\",\"Name\":\"active\",\"Named\":[false,true],\"NamedCount\":11,\"NamedLabels\":{},\"Names\":[\"\",\"active\"],\"Number\":0,\"NumberPair\":[0,1],\"Optional\":0,\"Ratio\":1.5,\"Ratios\":[0.25,0],\"SmallRatio\":0.25,\"Unsigned\":10,\"Unsigneds\":[0,9]}");
+    assert(encoded_json == "{\"Children\":[{\"Value\":3}],\"Count\":9,\"Counts\":[1,0,-2],\"Flag\":true,\"Flags\":[true,false],\"Instants\":[\"0001-01-01T00:00:00Z\",\"1970-01-01T00:00:01Z\"],\"Labels\":{},\"Moment\":\"1970-01-01T00:00:01Z\",\"Name\":\"active\",\"Named\":[false,true],\"NamedCount\":11,\"NamedLabels\":{},\"Names\":[\"\",\"active\"],\"Number\":0,\"NumberPair\":[0,1],\"Optional\":0,\"PlainChildren\":[{\"Value\":1}],\"Ratio\":1.5,\"Ratios\":[0.25,0],\"Rows\":[{\"count\":4}],\"RowsBoth\":[{\"both\":5}],\"SmallRatio\":0.25,\"Unsigned\":10,\"Unsigneds\":[0,9]}");
 
     var decoded = OmitZeroRecord { .. };
     assert(OmitZeroRecordFromAny(encoded, decoded));

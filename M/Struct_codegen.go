@@ -23,9 +23,9 @@ type GooseStructMapperOptions struct {
 	GenerateCryptoAdapters bool   // Emit typed AES and AES-GCM decrypt helpers for the root record.
 	// PackageSources contains every other non-test source file from the same Go
 	// package. A non-nil slice declares the method-set source complete and lets
-	// the generator accept named omitzero scalar/map/fixed-array types when no
-	// IsZero method is found. The selected type declarations and imports remain
-	// in source.
+	// the generator accept named omitzero scalar/map/fixed-array/X::Any-backed
+	// slice types when no IsZero method is found. The selected type declarations
+	// and imports remain in source.
 	PackageSources [][]byte
 }
 
@@ -99,15 +99,16 @@ type gooseStructMapperContext struct {
 // values, encoding/json.Number, time.Time, maps, and one-level pointers to
 // those values. Fixed arrays with supported scalar elements, including strings,
 // encoding/json.Number, and time.Time, plus zero-length fixed arrays, are also
-// supported. Plain aliases to supported types are allowed. Named scalar, map,
-// and fixed-array
-// types are allowed with `omitzero` only when PackageSources contains every
-// other non-test source file
+// supported. X::Any-backed struct slices and nested collection slices preserve
+// nil versus non-nil empty values. Plain aliases to supported types are allowed.
+// Named scalar, map, fixed-array, and X::Any-backed slice types are allowed with
+// `omitzero` only when PackageSources contains every other non-test source file
 // in the same package, so the generator can prove that no custom IsZero method
-// exists. Shapes that cannot preserve Go's exact zero value, including pointer
-// chains, slices, composite fixed arrays, structs, custom IsZero methods, and
-// named types whose full method set is unavailable, fail
-// generation. Multi-level pointer fields with
+// exists. Typed primitive, string, and byte slices remain unsupported because
+// their generated storage cannot distinguish nil from non-nil empty slices.
+// Pointer chains, composite fixed arrays, structs, custom IsZero methods, and
+// named types whose full method set is unavailable also fail generation.
+// Multi-level pointer fields with
 // `omitempty` and direct json.RawMessage fields with `omitempty` are rejected
 // because the generated representation cannot preserve the distinction those
 // cases need.
@@ -520,6 +521,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 					mappedField.kind == "float" || mappedField.kind == "string" || mappedField.kind == "json_number" ||
 					mappedField.kind == "timestamp" || mappedField.kind == "map" || mappedField.kind == "fixed_array" ||
 					mappedField.kind == "fixed_string_array" ||
+					mappedField.kind == "struct_slice" || mappedField.kind == "dynamic_array" ||
 					(mappedField.kind == "fixed_dynamic_array" && mappedField.length == 0)
 				if !supported {
 					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero for %s is not supported", goName, name.Name, mappedField.kind)
@@ -825,9 +827,9 @@ func gooseMapperWriteStruct(output *strings.Builder, mapped *gooseStructMapperSt
 			} else if field.kind == "map" {
 				defaultValue = "X::AnyNull()"
 			} else if field.kind == "struct_slice" {
-				defaultValue = "X::AnyEmptyArray()"
+				defaultValue = "X::AnyNull()"
 			} else if field.kind == "dynamic_array" {
-				defaultValue = "X::AnyEmptyArray()"
+				defaultValue = "X::AnyNull()"
 			} else if field.kind == "fixed_dynamic_array" {
 				defaultValue = "X::AnyNull()"
 			}
@@ -932,7 +934,11 @@ func gooseMapperEmitOmit(output *strings.Builder, field gooseStructMapperField, 
 			fmt.Fprintf(output, "%sif !X::AnyIsNull(%s) {\n", indent, value)
 			fmt.Fprintf(output, "%s    let omit_count_%d, omit_valid_%d = X::AnyArrayLen(%s);\n", indent, index, index, value)
 			fmt.Fprintf(output, "%s    if !omit_valid_%d { return X::Any { .. }; }\n", indent, index)
-			fmt.Fprintf(output, "%s    include_%d = omit_count_%d > 0;\n", indent, index, index)
+			if field.omitEmpty {
+				fmt.Fprintf(output, "%s    include_%d = omit_count_%d > 0;\n", indent, index, index)
+			} else {
+				fmt.Fprintf(output, "%s    include_%d = true;\n", indent, index)
+			}
 			fmt.Fprintf(output, "%s}\n", indent)
 		}
 		return fmt.Sprintf("include_%d", index), nil
@@ -1836,9 +1842,9 @@ func gooseMapperZeroValue(field gooseStructMapperField) string {
 	case "fixed_string_array":
 		return "A::NewStringList()"
 	case "struct_slice":
-		return "X::AnyEmptyArray()"
+		return "X::AnyNull()"
 	case "dynamic_array":
-		return "X::AnyEmptyArray()"
+		return "X::AnyNull()"
 	case "fixed_dynamic_array":
 		return "X::AnyNull()"
 	case "map":

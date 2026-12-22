@@ -39,7 +39,7 @@ root struct AccountRecord {
     Profile:             AccountRecord_Address,
     Intervals:           i64[>..]      = [],
     Timeouts:            X::Any        = X::AnyNull(),
-    Contacts:            X::Any        = X::AnyEmptyArray(),
+    Contacts:            X::Any        = X::AnyNull(),
     Tags:                A::StringList = A::NewStringList(),
     Scores:              i16[>..]      = [],
     FixedNames:          A::StringList = AccountRecordFixedStringDefaults(2),
@@ -54,13 +54,13 @@ root struct AccountRecord {
     Aliases:             X::Any        = X::AnyNull(),
     ScoreGroups:         X::Any        = X::AnyNull(),
     NestedScores:        X::Any        = X::AnyNull(),
-    FixedScorePairs:     X::Any        = X::AnyEmptyArray(),
+    FixedScorePairs:     X::Any        = X::AnyNull(),
     FixedScoresByName:   X::Any        = X::AnyNull(),
     FixedNamesByLabel:   X::Any        = X::AnyNull(),
     Labels:              X::Any        = X::AnyNull(),
     Nickname:            u8[>..]       = [],
-    NullableScores:      X::Any        = X::AnyEmptyArray(),
-    NullableContacts:    X::Any        = X::AnyEmptyArray(),
+    NullableScores:      X::Any        = X::AnyNull(),
+    NullableContacts:    X::Any        = X::AnyNull(),
     NullableNames:       X::Any        = X::AnyNull(),
     NullableScoreGroups: X::Any        = X::AnyNull(),
     FixedNullableScores: X::Any        = X::AnyNull(),
@@ -668,7 +668,7 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
             if !entry_valid_82 { return X::Any { .. }; }
             let map_key_82, key_valid_82 = X::AnyAsString(key_any_82);
             if !key_valid_82 { return X::Any { .. }; }
-            var map_value_82: X::Any = X::AnyEmptyArray();
+            var map_value_82: X::Any = X::AnyNull();
             if X::AnyIsNull(value_any_82) { map_value_82 = X::AnyNull(); }
             else {
                 let count_83, count_valid_83 = X::AnyArrayLen(value_any_82);
@@ -1469,7 +1469,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
                 if !entry_valid_65 { return false; }
                 let map_key_65, key_valid_65 = X::AnyAsString(key_any_65);
                 if !key_valid_65 { return false; }
-                var map_value_65: X::Any = X::AnyEmptyArray();
+                var map_value_65: X::Any = X::AnyNull();
                 if X::AnyIsNull(value_any_65) { map_value_65 = X::AnyNull(); }
                 else {
                     let count_66, count_valid_66 = X::AnyArrayLen(value_any_65);
@@ -1707,7 +1707,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
                 if !entry_valid_87 { return false; }
                 let map_key_87, key_valid_87 = X::AnyAsString(key_any_87);
                 if !key_valid_87 { return false; }
-                var map_value_87: X::Any = X::AnyEmptyArray();
+                var map_value_87: X::Any = X::AnyNull();
                 if X::AnyIsNull(value_any_87) { map_value_87 = X::AnyNull(); }
                 else {
                     let count_88, count_valid_88 = X::AnyArrayLen(value_any_87);
@@ -2031,8 +2031,7 @@ fn main() {
     assert(X::AnyMapAppendString(timeout_map_builder, "short", short_timeout));
     assert(X::AnyMapAppendString(timeout_map_builder, "long", long_timeout));
     source.Timeouts = X::AnyMapFinish(timeout_map_builder);
-    let empty_contact_count, empty_contacts_valid = X::AnyArrayLen(source.Contacts);
-    assert(empty_contacts_valid && empty_contact_count == 0);
+    assert(X::AnyIsNull(source.Contacts));
     var contacts_builder = X::AnyArrayBegin();
     var bandung_address = AccountRecord_Address { .. };
     bandung_address.City = "Bandung";
