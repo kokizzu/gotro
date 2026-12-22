@@ -49,6 +49,19 @@ fn main() {
     assert(nil_key_found && nil_key_number_valid && nil_key_number == 2);
     assert(duplicate_found && duplicate_number_valid && duplicate_number == 2);
 
+    let folded_map, folded_map_valid = X::AnyMapFromJson("{\"id\":3,\"ID\":4}");
+    let folded_value, folded_found = X::x_any_map_get_string_case_insensitive_except(folded_map, "id", []);
+    let folded_number, folded_number_valid = X::AnyAsInt(folded_value);
+    assert(folded_map_valid && folded_found && folded_number_valid && folded_number == 4);
+    let excluded_map, excluded_map_valid = X::AnyMapFromJson("{\"ID\":5,\"id\":6}");
+    let excluded_value, excluded_found = X::x_any_map_get_string_case_insensitive_except(excluded_map, "ID", ["id"]);
+    let excluded_number, excluded_number_valid = X::AnyAsInt(excluded_value);
+    assert(excluded_map_valid && excluded_found && excluded_number_valid && excluded_number == 5);
+    let unicode_folded_map, unicode_folded_map_valid = X::AnyMapFromJson("{\"Σ\":7}");
+    let unicode_folded_value, unicode_folded_found = X::x_any_map_get_string_case_insensitive_except(unicode_folded_map, "ς", []);
+    let unicode_folded_number, unicode_folded_number_valid = X::AnyAsInt(unicode_folded_value);
+    assert(unicode_folded_map_valid && unicode_folded_found && unicode_folded_number_valid && unicode_folded_number == 7);
+
     let nil_map, nil_map_valid = X::AnyStringMapFromMsgp("\xC0");
     assert(nil_map_valid && X::AnyIsNull(nil_map));
     let empty_msgp_map, empty_msgp_valid = X::AnyStringMapFromMsgp("\x80");

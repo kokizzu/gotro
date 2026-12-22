@@ -340,6 +340,9 @@ func EqualsIgnoreCase(strFirst, strSecond string) bool
 ```
 EqualsIgnoreCase compare two input string (first arg) equal with ignoring case
 another input string (second arg).
+Goose follows Go's Unicode simple case-folding (`strings.EqualFold`), so the
+final and ordinary Greek sigma, Kelvin sign and ASCII `k` compare equal;
+multi-rune expansions such as `ß` and `ss` do not.
 
     S.EqualsIgnoreCase(`komputer`,`komputer`)) // bool(true)
     S.EqualsIgnoreCase(`komputer`,`Komputer`)) // bool(true)

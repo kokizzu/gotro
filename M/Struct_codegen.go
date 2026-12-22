@@ -99,7 +99,9 @@ type gooseStructMapperContext struct {
 // cases need.
 // For the json tag, `string` is honored for bool, numeric, string, and
 // encoding/json.Number fields, including pointer fields; unsupported field
-// shapes ignore it as encoding/json does.
+// shapes ignore it as encoding/json does. Generated JSON mappers also accept
+// case-insensitive field-name matches, while exact MessagePack tag lookups
+// stay case-sensitive.
 // Unexported fields and fields tagged `-` in the selected namespace are skipped.
 // Unsupported types return an error so fields never silently disappear.
 func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOptions) (string, error) {
@@ -248,7 +250,7 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 		gooseMapperWriteStruct(&output, mapped, mapped == root, fixedStringDefaults)
 	}
 	for _, mapped := range mapper.order {
-		if err := gooseMapperWriteConverters(&output, mapped); err != nil {
+		if err := gooseMapperWriteConverters(&output, mapped, mapper.tagName); err != nil {
 			return "", err
 		}
 	}
@@ -314,6 +316,41 @@ func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool,
 		key = name
 	}
 	return key, false, omitEmpty, omitZero, quoted, nil
+}
+
+// gooseMapperCaseInsensitiveLookup reports whether a JSON key may use the
+// encoding/json case-insensitive fallback. When multiple fields have keys
+// equal under Unicode simple case-folding, Go gives fallback matches to the
+// lexically first key; that field must ignore exact keys belonging to its
+// siblings, while the other fields continue to use exact matches only.
+func gooseMapperCaseInsensitiveLookup(fields []gooseStructMapperField, index int) (bool, []string) {
+	if index < 0 || index >= len(fields) {
+		return false, nil
+	}
+	owner := index
+	collides := false
+	for other := range fields {
+		if other == index || !strings.EqualFold(fields[index].key, fields[other].key) {
+			continue
+		}
+		collides = true
+		if fields[other].key < fields[owner].key {
+			owner = other
+		}
+	}
+	if !collides {
+		return true, nil
+	}
+	if owner != index {
+		return false, nil
+	}
+	excluded := make([]string, 0, len(fields)-1)
+	for other := range fields {
+		if other != index && strings.EqualFold(fields[index].key, fields[other].key) {
+			excluded = append(excluded, fields[other].key)
+		}
+	}
+	return true, excluded
 }
 
 func gooseMapperIsZeroReceiver(function *ast.FuncDecl) (string, bool) {
@@ -827,7 +864,7 @@ func gooseMapperEmitOmit(output *strings.Builder, field gooseStructMapperField, 
 	}
 }
 
-func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapperStruct) error {
+func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapperStruct, tagName string) error {
 	fmt.Fprintf(output, "fn %sToAny(value: %s&) -> X::Any {\n", mapped.gooseName, mapped.gooseName)
 	output.WriteString("    var result = X::AnyMapBegin();\n")
 	sequence := 0
@@ -882,7 +919,24 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 		if field.pointer {
 			fmt.Fprintf(output, "    var present_%d = out.%s;\n", index, gooseMapperPresentName(field.name))
 		}
-		fmt.Fprintf(output, "    let item_%d, found_%d = X::AnyMapGetString(value, %s);\n", index, index, gooseMapperQuote(field.key))
+		if tagName == "json" {
+			if useFallback, excluded := gooseMapperCaseInsensitiveLookup(mapped.fields, index); useFallback {
+				var excludedSource strings.Builder
+				excludedSource.WriteByte('[')
+				for excludedIndex, name := range excluded {
+					if excludedIndex > 0 {
+						excludedSource.WriteString(", ")
+					}
+					excludedSource.WriteString(gooseMapperQuote(name))
+				}
+				excludedSource.WriteByte(']')
+				fmt.Fprintf(output, "    let item_%d, found_%d = X::x_any_map_get_string_case_insensitive_except(value, %s, %s);\n", index, index, gooseMapperQuote(field.key), excludedSource.String())
+			} else {
+				fmt.Fprintf(output, "    let item_%d, found_%d = X::AnyMapGetString(value, %s);\n", index, index, gooseMapperQuote(field.key))
+			}
+		} else {
+			fmt.Fprintf(output, "    let item_%d, found_%d = X::AnyMapGetString(value, %s);\n", index, index, gooseMapperQuote(field.key))
+		}
 		if field.pointer {
 			fmt.Fprintf(output, "    if found_%d {\n", index)
 			fmt.Fprintf(output, "        if X::AnyIsNull(item_%d) { present_%d = false; }\n", index, index)

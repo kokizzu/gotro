@@ -1219,6 +1219,49 @@ fn AnyMapGetString(value: Any&, key: const u8[:]) -> Any, bool {
     return AnyFromMsgp(value.data[offset..end]);
 }
 
+// x_any_map_get_string_case_insensitive_except follows encoding/json's case-insensitive
+// struct-field fallback while preserving input order: the last matching key
+// wins. exact_field_names lists other fields in the same struct; their exact
+// keys must not also be treated as fallback matches for this field.
+fn x_any_map_get_string_case_insensitive_except(
+    value:             Any&,
+    wanted:            const u8[:],
+    exact_field_names: const u8[:][],
+) -> Any, bool {
+    if AnyKind(value) != AnyKindMap { return Any { .. }, false; }
+    let encoded = AnyToMsgp(value);
+    let count, cursor_start, header_valid = S::MsgpMapHeaderAt(encoded, 0);
+    if !header_valid { return Any { .. }, false; }
+    var cursor = cursor_start;
+    var result = Any { .. };
+    var found = false;
+    for _ in count {
+        let map_key, key_valid = S::MsgpReadValue(encoded, cursor);
+        if !key_valid { return Any { .. }, false; }
+        let value_start = map_key.next;
+        let value_end, value_valid = S::MsgpValueEnd(encoded, value_start);
+        if !value_valid { return Any { .. }, false; }
+        if map_key.kind == S::MSGP_STRING || map_key.kind == S::MSGP_BINARY {
+            let key_text = encoded[map_key.bytes_start..map_key.bytes_start + map_key.bytes_len];
+            var matches = S::EqualsIgnoreCase(key_text, wanted);
+            if matches && key_text != wanted {
+                for exact_name in exact_field_names {
+                    if key_text == exact_name { matches = false; break; }
+                }
+            }
+            if matches {
+                let item, item_valid = AnyFromMsgp(encoded[value_start..value_end]);
+                if !item_valid { return Any { .. }, false; }
+                result = copy(item);
+                found = true;
+            }
+        }
+        cursor = value_end;
+    }
+    if cursor != encoded.len { return Any { .. }, false; }
+    return result, found;
+}
+
 fn AnyMapGetInt(value: Any&, key: i64) -> Any, bool {
     if AnyKind(value) != AnyKindMap { return Any { .. }, false; }
     let offset, found = S::MsgpMapIntValueOffset(value.data, 0, key);

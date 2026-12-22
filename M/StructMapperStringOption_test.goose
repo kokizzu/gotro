@@ -110,7 +110,7 @@ fn StringOptionRecordToAny(value: StringOptionRecord&) -> X::Any {
 fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
     if X::AnyKind(value) != X::AnyKindMap { return false; }
     var mapped_0 = out.Flag;
-    let item_0, found_0 = X::AnyMapGetString(value, "Flag");
+    let item_0, found_0 = X::x_any_map_get_string_case_insensitive_except(value, "Flag", []);
     if found_0 && !X::AnyIsNull(item_0) {
         if !X::AnyIsNull(item_0) {
             let quoted_text_0, quoted_valid_0 = X::AnyAsString(item_0);
@@ -123,7 +123,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
         }
     }
     var mapped_1 = out.Signed;
-    let item_1, found_1 = X::AnyMapGetString(value, "Signed");
+    let item_1, found_1 = X::x_any_map_get_string_case_insensitive_except(value, "Signed", []);
     if found_1 && !X::AnyIsNull(item_1) {
         if !X::AnyIsNull(item_1) {
             let quoted_text_1, quoted_valid_1 = X::AnyAsString(item_1);
@@ -137,7 +137,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
         }
     }
     var mapped_2 = out.Unsigned;
-    let item_2, found_2 = X::AnyMapGetString(value, "Unsigned");
+    let item_2, found_2 = X::x_any_map_get_string_case_insensitive_except(value, "Unsigned", []);
     if found_2 && !X::AnyIsNull(item_2) {
         if !X::AnyIsNull(item_2) {
             let quoted_text_2, quoted_valid_2 = X::AnyAsString(item_2);
@@ -151,7 +151,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
         }
     }
     var mapped_3 = out.Ratio;
-    let item_3, found_3 = X::AnyMapGetString(value, "Ratio");
+    let item_3, found_3 = X::x_any_map_get_string_case_insensitive_except(value, "Ratio", []);
     if found_3 && !X::AnyIsNull(item_3) {
         if !X::AnyIsNull(item_3) {
             let quoted_text_3, quoted_valid_3 = X::AnyAsString(item_3);
@@ -166,7 +166,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
         }
     }
     var mapped_4 = out.WideRatio;
-    let item_4, found_4 = X::AnyMapGetString(value, "WideRatio");
+    let item_4, found_4 = X::x_any_map_get_string_case_insensitive_except(value, "WideRatio", []);
     if found_4 && !X::AnyIsNull(item_4) {
         if !X::AnyIsNull(item_4) {
             let quoted_text_4, quoted_valid_4 = X::AnyAsString(item_4);
@@ -181,7 +181,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
         }
     }
     var mapped_5 = copy(out.Text);
-    let item_5, found_5 = X::AnyMapGetString(value, "Text");
+    let item_5, found_5 = X::x_any_map_get_string_case_insensitive_except(value, "Text", []);
     if found_5 && !X::AnyIsNull(item_5) {
         if !X::AnyIsNull(item_5) {
             let quoted_text_5, quoted_valid_5 = X::AnyAsString(item_5);
@@ -198,7 +198,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
         }
     }
     var mapped_6 = copy(out.Number);
-    let item_6, found_6 = X::AnyMapGetString(value, "Number");
+    let item_6, found_6 = X::x_any_map_get_string_case_insensitive_except(value, "Number", []);
     if found_6 && !X::AnyIsNull(item_6) {
         if !X::AnyIsNull(item_6) {
             let quoted_text_6, quoted_valid_6 = X::AnyAsString(item_6);
@@ -214,7 +214,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
     }
     var mapped_7 = out.Optional;
     var present_7 = out.hasOptional;
-    let item_7, found_7 = X::AnyMapGetString(value, "Optional");
+    let item_7, found_7 = X::x_any_map_get_string_case_insensitive_except(value, "Optional", []);
     if found_7 {
         if X::AnyIsNull(item_7) { present_7 = false; }
         else {
@@ -238,7 +238,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
         }
     }
     var mapped_8 = out.Omit;
-    let item_8, found_8 = X::AnyMapGetString(value, "omit");
+    let item_8, found_8 = X::x_any_map_get_string_case_insensitive_except(value, "omit", []);
     if found_8 && !X::AnyIsNull(item_8) {
         if !X::AnyIsNull(item_8) {
             let quoted_text_8, quoted_valid_8 = X::AnyAsString(item_8);
@@ -253,7 +253,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
         }
     }
     var mapped_9 = copy(out.Values);
-    let item_9, found_9 = X::AnyMapGetString(value, "Values");
+    let item_9, found_9 = X::x_any_map_get_string_case_insensitive_except(value, "Values", []);
     if found_9 {
         if X::AnyIsNull(item_9) { mapped_9.clear(); }
         else {

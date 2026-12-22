@@ -83,6 +83,11 @@ bounds.
 `S::JsonAsObjArrTree` and `S::MsgpAsObjArrTree` remain available when callers
 want borrowed tree values instead.
 
+Generated JSON struct mappers use an internal case-insensitive map lookup to
+match `encoding/json` and preserve input order. Exact names for sibling fields
+can be excluded so one key never populates two case-colliding fields.
+MessagePack-tag mappers keep exact lookup.
+
 #### Goose Go-compatible dynamic-array decoding
 
 `X::AnyDynamicArrayFromJson` and `X::AnyDynamicArrayFromMsgp` return an owned

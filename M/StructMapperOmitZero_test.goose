@@ -105,28 +105,28 @@ fn OmitZeroRecordToAny(value: OmitZeroRecord&) -> X::Any {
 fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
     if X::AnyKind(value) != X::AnyKindMap { return false; }
     var mapped_0 = out.Flag;
-    let item_0, found_0 = X::AnyMapGetString(value, "Flag");
+    let item_0, found_0 = X::x_any_map_get_string_case_insensitive_except(value, "Flag", []);
     if found_0 && !X::AnyIsNull(item_0) {
         let decoded_0, valid_0 = X::AnyAsBool(item_0);
         if !valid_0 { return false; }
         mapped_0 = decoded_0;
     }
     var mapped_1 = out.Count;
-    let item_1, found_1 = X::AnyMapGetString(value, "Count");
+    let item_1, found_1 = X::x_any_map_get_string_case_insensitive_except(value, "Count", []);
     if found_1 && !X::AnyIsNull(item_1) {
         let decoded_1, valid_1 = X::AnyAsInt(item_1);
         if !valid_1 { return false; }
         mapped_1 = decoded_1;
     }
     var mapped_2 = out.Unsigned;
-    let item_2, found_2 = X::AnyMapGetString(value, "Unsigned");
+    let item_2, found_2 = X::x_any_map_get_string_case_insensitive_except(value, "Unsigned", []);
     if found_2 && !X::AnyIsNull(item_2) {
         let decoded_2, valid_2 = X::AnyAsUInt(item_2);
         if !valid_2 { return false; }
         mapped_2 = decoded_2;
     }
     var mapped_3 = out.Ratio;
-    let item_3, found_3 = X::AnyMapGetString(value, "Ratio");
+    let item_3, found_3 = X::x_any_map_get_string_case_insensitive_except(value, "Ratio", []);
     if found_3 && !X::AnyIsNull(item_3) {
         let decoded_3, valid_3 = X::AnyAsFloat(item_3);
         if !valid_3 { return false; }
@@ -134,7 +134,7 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
         mapped_3 = decoded_3;
     }
     var mapped_4 = out.SmallRatio;
-    let item_4, found_4 = X::AnyMapGetString(value, "SmallRatio");
+    let item_4, found_4 = X::x_any_map_get_string_case_insensitive_except(value, "SmallRatio", []);
     if found_4 && !X::AnyIsNull(item_4) {
         let decoded_4, valid_4 = X::AnyAsFloat(item_4);
         if !valid_4 { return false; }
@@ -142,14 +142,14 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
         mapped_4 = decoded_4 as! f32;
     }
     var mapped_5 = copy(out.Name);
-    let item_5, found_5 = X::AnyMapGetString(value, "Name");
+    let item_5, found_5 = X::x_any_map_get_string_case_insensitive_except(value, "Name", []);
     if found_5 && !X::AnyIsNull(item_5) {
         let decoded_5, valid_5 = X::AnyAsString(item_5);
         if !valid_5 { return false; }
         mapped_5 = str(decoded_5);
     }
     var mapped_6 = copy(out.Number);
-    let item_6, found_6 = X::AnyMapGetString(value, "Number");
+    let item_6, found_6 = X::x_any_map_get_string_case_insensitive_except(value, "Number", []);
     if found_6 && !X::AnyIsNull(item_6) {
         let decoded_6, valid_6 = X::AnyAsJsonNumber(item_6);
         if !valid_6 { return false; }
@@ -157,7 +157,7 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
     }
     var mapped_7 = out.Optional;
     var present_7 = out.hasOptional;
-    let item_7, found_7 = X::AnyMapGetString(value, "Optional");
+    let item_7, found_7 = X::x_any_map_get_string_case_insensitive_except(value, "Optional", []);
     if found_7 {
         if X::AnyIsNull(item_7) { present_7 = false; }
         else {
@@ -169,14 +169,14 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
         }
     }
     var mapped_8 = out.Moment;
-    let item_8, found_8 = X::AnyMapGetString(value, "Moment");
+    let item_8, found_8 = X::x_any_map_get_string_case_insensitive_except(value, "Moment", []);
     if found_8 && !X::AnyIsNull(item_8) {
         let decoded_8, valid_8 = X::ToTime(item_8);
         if !valid_8 { return false; }
         mapped_8 = decoded_8;
     }
     var mapped_9 = copy(out.Labels);
-    let item_9, found_9 = X::AnyMapGetString(value, "Labels");
+    let item_9, found_9 = X::x_any_map_get_string_case_insensitive_except(value, "Labels", []);
     if found_9 {
         if X::AnyIsNull(item_9) { mapped_9 = X::AnyNull(); }
         else {
@@ -197,7 +197,7 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
         }
     }
     var mapped_10 = copy(out.Both);
-    let item_10, found_10 = X::AnyMapGetString(value, "Both");
+    let item_10, found_10 = X::x_any_map_get_string_case_insensitive_except(value, "Both", []);
     if found_10 {
         if X::AnyIsNull(item_10) { mapped_10 = X::AnyNull(); }
         else {

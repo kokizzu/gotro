@@ -104,7 +104,7 @@ fn AuditRecordToAny(value: AuditRecord&) -> X::Any {
 fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
     if X::AnyKind(value) != X::AnyKindMap { return false; }
     var mapped_0 = out.When;
-    let item_0, found_0 = X::AnyMapGetString(value, "when");
+    let item_0, found_0 = X::x_any_map_get_string_case_insensitive_except(value, "when", []);
     if found_0 && !X::AnyIsNull(item_0) {
         let decoded_0, valid_0 = X::ToTime(item_0);
         if !valid_0 { return false; }
@@ -112,7 +112,7 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
     }
     var mapped_1 = out.OptionalTime;
     var present_1 = out.hasOptionalTime;
-    let item_1, found_1 = X::AnyMapGetString(value, "optionalTime");
+    let item_1, found_1 = X::x_any_map_get_string_case_insensitive_except(value, "optionalTime", []);
     if found_1 {
         if X::AnyIsNull(item_1) { present_1 = false; }
         else {
@@ -123,7 +123,7 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
         }
     }
     var mapped_2 = copy(out.History);
-    let item_2, found_2 = X::AnyMapGetString(value, "history");
+    let item_2, found_2 = X::x_any_map_get_string_case_insensitive_except(value, "history", []);
     if found_2 {
         if X::AnyIsNull(item_2) { mapped_2.clear(); }
         else {
@@ -142,7 +142,7 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
         }
     }
     var mapped_3 = copy(out.ByName);
-    let item_3, found_3 = X::AnyMapGetString(value, "byName");
+    let item_3, found_3 = X::x_any_map_get_string_case_insensitive_except(value, "byName", []);
     if found_3 {
         if X::AnyIsNull(item_3) { mapped_3 = X::AnyNull(); }
         else {
@@ -163,7 +163,7 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
         }
     }
     var mapped_4 = out.Fixed;
-    let item_4, found_4 = X::AnyMapGetString(value, "fixed");
+    let item_4, found_4 = X::x_any_map_get_string_case_insensitive_except(value, "fixed", []);
     if found_4 && !X::AnyIsNull(item_4) {
         if !X::AnyIsNull(item_4) {
             let count_6, count_valid_6 = X::AnyArrayLen(item_4);
@@ -180,14 +180,14 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
         }
     }
     var mapped_5 = copy(out.RawPayload);
-    let item_5, found_5 = X::AnyMapGetString(value, "rawPayload");
+    let item_5, found_5 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayload", []);
     if found_5 && !X::AnyIsNull(item_5) {
         let decoded_8, valid_8 = X::AnyToJson(item_5);
         if !valid_8 { return false; }
         mapped_5 = copy(decoded_8);
     }
     var mapped_6 = copy(out.RawPayloads);
-    let item_6, found_6 = X::AnyMapGetString(value, "rawPayloads");
+    let item_6, found_6 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayloads", []);
     if found_6 {
         if X::AnyIsNull(item_6) { mapped_6 = X::AnyNull(); }
         else {
@@ -205,7 +205,7 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
         }
     }
     var mapped_7 = copy(out.FixedRawPayloads);
-    let item_7, found_7 = X::AnyMapGetString(value, "fixedRawPayloads");
+    let item_7, found_7 = X::x_any_map_get_string_case_insensitive_except(value, "fixedRawPayloads", []);
     if found_7 {
         if !X::AnyIsNull(item_7) {
             let count_11, count_valid_11 = X::AnyArrayLen(item_7);
@@ -230,7 +230,7 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
         }
     }
     var mapped_8 = copy(out.RawPayloadByName);
-    let item_8, found_8 = X::AnyMapGetString(value, "rawPayloadByName");
+    let item_8, found_8 = X::x_any_map_get_string_case_insensitive_except(value, "rawPayloadByName", []);
     if found_8 {
         if X::AnyIsNull(item_8) { mapped_8 = X::AnyNull(); }
         else {

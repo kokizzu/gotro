@@ -27,6 +27,7 @@ func gooseMapperFixtureSource() []byte {
 		"Active bool `json:\"active,omitempty\"`\n" +
 		"Score float32 `json:\"score,omitempty\"`\n" +
 		"Name string `json:\"displayName,omitempty\"`\n" +
+		"Greek string `json:\"Σ\"`\n" +
 		"Data []byte `json:\"data,omitempty\"`\n" +
 		"Labels map[int16]string `json:\"labels,omitempty\"`\n" +
 		"Flags map[uint8]bool `json:\"flags\"`\n" +
@@ -85,13 +86,13 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 		"AccountRecord_PreferencesToAny(value.Preferences)",
 		"AccountRecord_PreferencesFromAny(item_1, nested_1)",
 		`X::AnyMapAppendString(result, "id", field_2)`,
-		`X::AnyMapAppendString(result, "optionalCount", field_14)`,
+		`X::AnyMapAppendString(result, "optionalCount", field_15)`,
 		"if value.Small != 0 {",
 		"if value.Active {",
 		"if value.Score != 0 {",
 		"if value.Name.len > 0 {",
 		"if value.Data.len > 0 {",
-		"var include_8 = false;",
+		"var include_9 = false;",
 		`X::AnyUInt(value.ID)`,
 		`X::AnyBinary(value.Data)`,
 		`if decoded_3 < -128 || decoded_3 > 127 { return false; }`,
@@ -439,6 +440,70 @@ func TestGenerateGooseStructMapperIntegerMapKeys(t *testing.T) {
 	}
 }
 
+func TestGooseStructMapperJSONCaseInsensitiveFieldOracle(t *testing.T) {
+	type details struct {
+		Code string `json:"code"`
+	}
+	type record struct {
+		ID      int     `json:"id"`
+		Name    string  `json:"displayName"`
+		Details details `json:"details"`
+	}
+	tests := []struct {
+		input string
+		want  record
+	}{
+		{input: `{"ID":17}`, want: record{ID: 17}},
+		{input: `{"DISPLAYNAME":"Ada"}`, want: record{Name: "Ada"}},
+		{input: `{"DETAILS":{"CODE":"nested"}}`, want: record{Details: details{Code: "nested"}}},
+		{input: `{"id":1,"ID":2}`, want: record{ID: 2}},
+		{input: `{"ID":3,"id":4}`, want: record{ID: 4}},
+	}
+	for _, test := range tests {
+		var got record
+		if err := json.Unmarshal([]byte(test.input), &got); err != nil {
+			t.Fatalf("json.Unmarshal(%s): %v", test.input, err)
+		}
+		if got != test.want {
+			t.Errorf("json.Unmarshal(%s) = %#v, want %#v", test.input, got, test.want)
+		}
+	}
+	type caseCollision struct {
+		Upper int `json:"ID"`
+		Lower int `json:"id"`
+	}
+	var collision caseCollision
+	if err := json.Unmarshal([]byte(`{"Id":7}`), &collision); err != nil {
+		t.Fatalf("json.Unmarshal case-colliding field: %v", err)
+	}
+	if collision.Upper != 7 || collision.Lower != 0 {
+		t.Fatalf("case-colliding JSON fallback = %#v, want uppercase field to own fallback", collision)
+	}
+	type unicodeRecord struct {
+		Sigma string `json:"Σ"`
+	}
+	var unicodeValue unicodeRecord
+	if err := json.Unmarshal([]byte(`{"ς":"folded"}`), &unicodeValue); err != nil || unicodeValue.Sigma != "folded" {
+		t.Fatalf("json.Unmarshal Greek sigma field = %#v, %v; want folded", unicodeValue, err)
+	}
+}
+
+func TestGenerateGooseStructMapperJSONCaseInsensitiveCollision(t *testing.T) {
+	source := []byte("package example\ntype Wanted struct { Upper int `json:\"ID\"`; Lower int `json:\"id\"` }\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with case-colliding JSON names: %v", err)
+	}
+	for _, want := range []string{
+		`X::x_any_map_get_string_case_insensitive_except(value, "ID", ["id"])`,
+		`X::AnyMapGetString(value, "id")`,
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
 func TestGenerateGooseStructMapperIntegerMapKeyWidths(t *testing.T) {
 	for _, keyType := range []string{
 		"int", "int8", "int16", "int32", "int64", "rune",
@@ -600,6 +665,9 @@ func TestGenerateGooseStructMapperSourceMessagePackTags(t *testing.T) {
 		if strings.Contains(generated, excluded) {
 			t.Errorf("generated msgpack mapper unexpectedly contains %q:\n%s", excluded, generated)
 		}
+	}
+	if strings.Contains(generated, "x_any_map_get_string_case_insensitive_except") {
+		t.Fatal("MessagePack-tagged mapper unexpectedly enables JSON case-insensitive field lookup")
 	}
 
 	fixture, err := os.ReadFile("StructMapperMsgpack_test.goose")

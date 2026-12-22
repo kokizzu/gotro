@@ -84,7 +84,7 @@ fn AccountRecord_AddressToAny(value: AccountRecord_Address&) -> X::Any {
 fn AccountRecord_AddressFromAny(value: X::Any&, out: AccountRecord_Address&) -> bool {
     if X::AnyKind(value) != X::AnyKindMap { return false; }
     var mapped_0 = copy(out.City);
-    let item_0, found_0 = X::AnyMapGetString(value, "city");
+    let item_0, found_0 = X::x_any_map_get_string_case_insensitive_except(value, "city", []);
     if found_0 && !X::AnyIsNull(item_0) {
         let decoded_0, valid_0 = X::AnyAsString(item_0);
         if !valid_0 { return false; }
@@ -831,7 +831,7 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
 fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     if X::AnyKind(value) != X::AnyKindMap { return false; }
     var mapped_0 = copy(out.Profile);
-    let item_0, found_0 = X::AnyMapGetString(value, "profile");
+    let item_0, found_0 = X::x_any_map_get_string_case_insensitive_except(value, "profile", []);
     if found_0 && !X::AnyIsNull(item_0) {
         if !X::AnyIsNull(item_0) {
             var nested_0 = AccountRecord_Address { .. };
@@ -840,7 +840,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_1 = out.Timeout;
-    let item_1, found_1 = X::AnyMapGetString(value, "timeout");
+    let item_1, found_1 = X::x_any_map_get_string_case_insensitive_except(value, "timeout", []);
     if found_1 && !X::AnyIsNull(item_1) {
         let decoded_1, valid_1 = X::AnyAsInt(item_1);
         if !valid_1 { return false; }
@@ -848,7 +848,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     }
     var mapped_2 = out.OptionalTimeout;
     var present_2 = out.hasOptionalTimeout;
-    let item_2, found_2 = X::AnyMapGetString(value, "optionalTimeout");
+    let item_2, found_2 = X::x_any_map_get_string_case_insensitive_except(value, "optionalTimeout", []);
     if found_2 {
         if X::AnyIsNull(item_2) { present_2 = false; }
         else {
@@ -859,7 +859,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_3 = copy(out.Intervals);
-    let item_3, found_3 = X::AnyMapGetString(value, "intervals");
+    let item_3, found_3 = X::x_any_map_get_string_case_insensitive_except(value, "intervals", []);
     if found_3 {
         if X::AnyIsNull(item_3) { mapped_3.clear(); }
         else {
@@ -878,7 +878,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_4 = copy(out.Timeouts);
-    let item_4, found_4 = X::AnyMapGetString(value, "timeouts");
+    let item_4, found_4 = X::x_any_map_get_string_case_insensitive_except(value, "timeouts", []);
     if found_4 {
         if X::AnyIsNull(item_4) { mapped_4 = X::AnyNull(); }
         else {
@@ -899,7 +899,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_5 = copy(out.Contacts);
-    let item_5, found_5 = X::AnyMapGetString(value, "contacts");
+    let item_5, found_5 = X::x_any_map_get_string_case_insensitive_except(value, "contacts", []);
     if found_5 {
         if X::AnyIsNull(item_5) { mapped_5 = X::AnyNull(); }
         else {
@@ -915,7 +915,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_6 = copy(out.Tags);
-    let item_6, found_6 = X::AnyMapGetString(value, "tags");
+    let item_6, found_6 = X::x_any_map_get_string_case_insensitive_except(value, "tags", []);
     if found_6 {
         if X::AnyIsNull(item_6) { mapped_6 = A::NewStringList(); }
         else {
@@ -935,7 +935,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_7 = copy(out.Scores);
-    let item_7, found_7 = X::AnyMapGetString(value, "scores");
+    let item_7, found_7 = X::x_any_map_get_string_case_insensitive_except(value, "scores", []);
     if found_7 {
         if X::AnyIsNull(item_7) { mapped_7.clear(); }
         else {
@@ -955,7 +955,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_8 = out.FixedScores;
-    let item_8, found_8 = X::AnyMapGetString(value, "fixedScores");
+    let item_8, found_8 = X::x_any_map_get_string_case_insensitive_except(value, "fixedScores", []);
     if found_8 && !X::AnyIsNull(item_8) {
         if !X::AnyIsNull(item_8) {
             let count_12, count_valid_12 = X::AnyArrayLen(item_8);
@@ -973,7 +973,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_9 = out.FixedBytes;
-    let item_9, found_9 = X::AnyMapGetString(value, "fixedBytes");
+    let item_9, found_9 = X::x_any_map_get_string_case_insensitive_except(value, "fixedBytes", []);
     if found_9 && !X::AnyIsNull(item_9) {
         if !X::AnyIsNull(item_9) {
             let count_14, count_valid_14 = X::AnyArrayLen(item_9);
@@ -991,7 +991,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_10 = out.FixedFlags;
-    let item_10, found_10 = X::AnyMapGetString(value, "fixedFlags");
+    let item_10, found_10 = X::x_any_map_get_string_case_insensitive_except(value, "fixedFlags", []);
     if found_10 && !X::AnyIsNull(item_10) {
         if !X::AnyIsNull(item_10) {
             let count_16, count_valid_16 = X::AnyArrayLen(item_10);
@@ -1008,7 +1008,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_11 = out.FixedRates;
-    let item_11, found_11 = X::AnyMapGetString(value, "fixedRates");
+    let item_11, found_11 = X::x_any_map_get_string_case_insensitive_except(value, "fixedRates", []);
     if found_11 && !X::AnyIsNull(item_11) {
         if !X::AnyIsNull(item_11) {
             let count_18, count_valid_18 = X::AnyArrayLen(item_11);
@@ -1026,7 +1026,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_12 = copy(out.FixedNames);
-    let item_12, found_12 = X::AnyMapGetString(value, "fixedNames");
+    let item_12, found_12 = X::x_any_map_get_string_case_insensitive_except(value, "fixedNames", []);
     if found_12 && !X::AnyIsNull(item_12) {
         if !X::AnyIsNull(item_12) {
             let count_20, count_valid_20 = X::AnyArrayLen(item_12);
@@ -1045,7 +1045,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_13 = copy(out.FixedContacts);
-    let item_13, found_13 = X::AnyMapGetString(value, "fixedContacts");
+    let item_13, found_13 = X::x_any_map_get_string_case_insensitive_except(value, "fixedContacts", []);
     if found_13 {
         if !X::AnyIsNull(item_13) {
             let count_22, count_valid_22 = X::AnyArrayLen(item_13);
@@ -1071,7 +1071,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_14 = copy(out.FixedContactGrid);
-    let item_14, found_14 = X::AnyMapGetString(value, "fixedContactGrid");
+    let item_14, found_14 = X::x_any_map_get_string_case_insensitive_except(value, "fixedContactGrid", []);
     if found_14 {
         if !X::AnyIsNull(item_14) {
             let count_25, count_valid_25 = X::AnyArrayLen(item_14);
@@ -1144,7 +1144,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_15 = copy(out.FixedScoreGroups);
-    let item_15, found_15 = X::AnyMapGetString(value, "fixedScoreGroups");
+    let item_15, found_15 = X::x_any_map_get_string_case_insensitive_except(value, "fixedScoreGroups", []);
     if found_15 {
         if !X::AnyIsNull(item_15) {
             let count_33, count_valid_33 = X::AnyArrayLen(item_15);
@@ -1186,7 +1186,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_16 = copy(out.FixedMatrix);
-    let item_16, found_16 = X::AnyMapGetString(value, "fixedMatrix");
+    let item_16, found_16 = X::x_any_map_get_string_case_insensitive_except(value, "fixedMatrix", []);
     if found_16 {
         if !X::AnyIsNull(item_16) {
             let count_38, count_valid_38 = X::AnyArrayLen(item_16);
@@ -1227,7 +1227,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_17 = copy(out.FixedTagGroups);
-    let item_17, found_17 = X::AnyMapGetString(value, "fixedTagGroups");
+    let item_17, found_17 = X::x_any_map_get_string_case_insensitive_except(value, "fixedTagGroups", []);
     if found_17 {
         if !X::AnyIsNull(item_17) {
             let count_43, count_valid_43 = X::AnyArrayLen(item_17);
@@ -1270,7 +1270,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_18 = copy(out.FixedScoreMaps);
-    let item_18, found_18 = X::AnyMapGetString(value, "fixedScoreMaps");
+    let item_18, found_18 = X::x_any_map_get_string_case_insensitive_except(value, "fixedScoreMaps", []);
     if found_18 {
         if !X::AnyIsNull(item_18) {
             let count_48, count_valid_48 = X::AnyArrayLen(item_18);
@@ -1322,7 +1322,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     }
     var mapped_19 = out.OptionalCodes;
     var present_19 = out.hasOptionalCodes;
-    let item_19, found_19 = X::AnyMapGetString(value, "optionalCodes");
+    let item_19, found_19 = X::x_any_map_get_string_case_insensitive_except(value, "optionalCodes", []);
     if found_19 {
         if X::AnyIsNull(item_19) { present_19 = false; }
         else {
@@ -1345,7 +1345,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     }
     var mapped_20 = copy(out.OptionalNames);
     var present_20 = out.hasOptionalNames;
-    let item_20, found_20 = X::AnyMapGetString(value, "optionalNames");
+    let item_20, found_20 = X::x_any_map_get_string_case_insensitive_except(value, "optionalNames", []);
     if found_20 {
         if X::AnyIsNull(item_20) { present_20 = false; }
         else {
@@ -1368,7 +1368,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_21 = copy(out.Flags);
-    let item_21, found_21 = X::AnyMapGetString(value, "flags");
+    let item_21, found_21 = X::x_any_map_get_string_case_insensitive_except(value, "flags", []);
     if found_21 {
         if X::AnyIsNull(item_21) { mapped_21 = X::AnyNull(); }
         else {
@@ -1389,7 +1389,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_22 = copy(out.Aliases);
-    let item_22, found_22 = X::AnyMapGetString(value, "aliases");
+    let item_22, found_22 = X::x_any_map_get_string_case_insensitive_except(value, "aliases", []);
     if found_22 {
         if X::AnyIsNull(item_22) { mapped_22 = X::AnyNull(); }
         else {
@@ -1423,7 +1423,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_23 = copy(out.ScoreGroups);
-    let item_23, found_23 = X::AnyMapGetString(value, "scoreGroups");
+    let item_23, found_23 = X::x_any_map_get_string_case_insensitive_except(value, "scoreGroups", []);
     if found_23 {
         if X::AnyIsNull(item_23) { mapped_23 = X::AnyNull(); }
         else {
@@ -1457,7 +1457,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_24 = copy(out.NestedScores);
-    let item_24, found_24 = X::AnyMapGetString(value, "nestedScores");
+    let item_24, found_24 = X::x_any_map_get_string_case_insensitive_except(value, "nestedScores", []);
     if found_24 {
         if X::AnyIsNull(item_24) { mapped_24 = X::AnyNull(); }
         else {
@@ -1502,7 +1502,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_25 = copy(out.FixedScorePairs);
-    let item_25, found_25 = X::AnyMapGetString(value, "fixedScorePairs");
+    let item_25, found_25 = X::x_any_map_get_string_case_insensitive_except(value, "fixedScorePairs", []);
     if found_25 {
         if X::AnyIsNull(item_25) { mapped_25 = X::AnyNull(); }
         else {
@@ -1531,7 +1531,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_26 = copy(out.FixedScoresByName);
-    let item_26, found_26 = X::AnyMapGetString(value, "fixedScoresByName");
+    let item_26, found_26 = X::x_any_map_get_string_case_insensitive_except(value, "fixedScoresByName", []);
     if found_26 {
         if X::AnyIsNull(item_26) { mapped_26 = X::AnyNull(); }
         else {
@@ -1563,7 +1563,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_27 = copy(out.FixedNamesByLabel);
-    let item_27, found_27 = X::AnyMapGetString(value, "fixedNamesByLabel");
+    let item_27, found_27 = X::x_any_map_get_string_case_insensitive_except(value, "fixedNamesByLabel", []);
     if found_27 {
         if X::AnyIsNull(item_27) { mapped_27 = X::AnyNull(); }
         else {
@@ -1596,7 +1596,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_28 = copy(out.Labels);
-    let item_28, found_28 = X::AnyMapGetString(value, "labels");
+    let item_28, found_28 = X::x_any_map_get_string_case_insensitive_except(value, "labels", []);
     if found_28 {
         if X::AnyIsNull(item_28) { mapped_28 = X::AnyNull(); }
         else {
@@ -1618,7 +1618,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     }
     var mapped_29 = copy(out.Nickname);
     var present_29 = out.hasNickname;
-    let item_29, found_29 = X::AnyMapGetString(value, "nickname");
+    let item_29, found_29 = X::x_any_map_get_string_case_insensitive_except(value, "nickname", []);
     if found_29 {
         if X::AnyIsNull(item_29) { present_29 = false; }
         else {
@@ -1629,7 +1629,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_30 = copy(out.NullableScores);
-    let item_30, found_30 = X::AnyMapGetString(value, "nullableScores");
+    let item_30, found_30 = X::x_any_map_get_string_case_insensitive_except(value, "nullableScores", []);
     if found_30 {
         if X::AnyIsNull(item_30) { mapped_30 = X::AnyNull(); }
         else {
@@ -1650,7 +1650,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_31 = copy(out.NullableContacts);
-    let item_31, found_31 = X::AnyMapGetString(value, "nullableContacts");
+    let item_31, found_31 = X::x_any_map_get_string_case_insensitive_except(value, "nullableContacts", []);
     if found_31 {
         if X::AnyIsNull(item_31) { mapped_31 = X::AnyNull(); }
         else {
@@ -1672,7 +1672,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_32 = copy(out.NullableNames);
-    let item_32, found_32 = X::AnyMapGetString(value, "nullableNames");
+    let item_32, found_32 = X::x_any_map_get_string_case_insensitive_except(value, "nullableNames", []);
     if found_32 {
         if X::AnyIsNull(item_32) { mapped_32 = X::AnyNull(); }
         else {
@@ -1695,7 +1695,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_33 = copy(out.NullableScoreGroups);
-    let item_33, found_33 = X::AnyMapGetString(value, "nullableScoreGroups");
+    let item_33, found_33 = X::x_any_map_get_string_case_insensitive_except(value, "nullableScoreGroups", []);
     if found_33 {
         if X::AnyIsNull(item_33) { mapped_33 = X::AnyNull(); }
         else {
@@ -1730,7 +1730,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_34 = copy(out.FixedNullableScores);
-    let item_34, found_34 = X::AnyMapGetString(value, "fixedNullableScores");
+    let item_34, found_34 = X::x_any_map_get_string_case_insensitive_except(value, "fixedNullableScores", []);
     if found_34 {
         if !X::AnyIsNull(item_34) {
             let count_90, count_valid_90 = X::AnyArrayLen(item_34);
@@ -1755,7 +1755,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_35 = copy(out.EmptyScores);
-    let item_35, found_35 = X::AnyMapGetString(value, "emptyScores");
+    let item_35, found_35 = X::x_any_map_get_string_case_insensitive_except(value, "emptyScores", []);
     if found_35 {
         if !X::AnyIsNull(item_35) {
             let count_93, count_valid_93 = X::AnyArrayLen(item_35);
@@ -1780,7 +1780,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_36 = copy(out.EmptyNames);
-    let item_36, found_36 = X::AnyMapGetString(value, "emptyNames");
+    let item_36, found_36 = X::x_any_map_get_string_case_insensitive_except(value, "emptyNames", []);
     if found_36 {
         if !X::AnyIsNull(item_36) {
             let count_96, count_valid_96 = X::AnyArrayLen(item_36);
@@ -1804,14 +1804,14 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_37 = copy(out.Amount);
-    let item_37, found_37 = X::AnyMapGetString(value, "amount");
+    let item_37, found_37 = X::x_any_map_get_string_case_insensitive_except(value, "amount", []);
     if found_37 && !X::AnyIsNull(item_37) {
         let decoded_99, valid_99 = X::AnyAsJsonNumber(item_37);
         if !valid_99 { return false; }
         mapped_37 = str(decoded_99);
     }
     var mapped_38 = copy(out.Numbers);
-    let item_38, found_38 = X::AnyMapGetString(value, "numbers");
+    let item_38, found_38 = X::x_any_map_get_string_case_insensitive_except(value, "numbers", []);
     if found_38 {
         if X::AnyIsNull(item_38) { mapped_38 = A::NewStringList(); }
         else {
@@ -1831,7 +1831,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_39 = copy(out.FixedAmounts);
-    let item_39, found_39 = X::AnyMapGetString(value, "fixedAmounts");
+    let item_39, found_39 = X::x_any_map_get_string_case_insensitive_except(value, "fixedAmounts", []);
     if found_39 && !X::AnyIsNull(item_39) {
         if !X::AnyIsNull(item_39) {
             let count_102, count_valid_102 = X::AnyArrayLen(item_39);
@@ -1850,7 +1850,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_40 = copy(out.NumberByName);
-    let item_40, found_40 = X::AnyMapGetString(value, "numberByName");
+    let item_40, found_40 = X::x_any_map_get_string_case_insensitive_except(value, "numberByName", []);
     if found_40 {
         if X::AnyIsNull(item_40) { mapped_40 = X::AnyNull(); }
         else {
@@ -1872,7 +1872,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     }
     var mapped_41 = copy(out.OptionalAmount);
     var present_41 = out.hasOptionalAmount;
-    let item_41, found_41 = X::AnyMapGetString(value, "optionalAmount");
+    let item_41, found_41 = X::x_any_map_get_string_case_insensitive_except(value, "optionalAmount", []);
     if found_41 {
         if X::AnyIsNull(item_41) { present_41 = false; }
         else {
