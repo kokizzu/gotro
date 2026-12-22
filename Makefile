@@ -143,6 +143,7 @@ test-clickhouse-native-json-parity:
 include make/redis.mk
 include make/z.mk
 include make/w2.mk
+include make/cache-cleanup.mk
 
 # Shared Go/Goose coverage for scalar, nested map, and array getters.
 test-map-accessor-parity:
