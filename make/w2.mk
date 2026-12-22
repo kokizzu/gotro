@@ -96,7 +96,7 @@ test-w2-context-upload-parity:
 	go test -count=1 ./W -run '^TestContextUploadedFileSniffsContent$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose
 
-# Shared fixture for W's default error-title and MIME-extension lookup tables.
+# Shared fixture for W's default lookup tables, path settings, and HTML templates.
 test-w2-legacy-globals-parity:
 	go test -count=1 ./W -run '^TestLegacyGlobalsSharedParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose

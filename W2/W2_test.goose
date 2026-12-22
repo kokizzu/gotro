@@ -1650,6 +1650,17 @@ fn main() {
     print("Gotro Goose W2 tests: ok");
 }
 
+fn legacy_fixture_digest_text(value: const u8[:]) -> u8[>..] {
+    let digest = hash::sha256(value);
+    let digits = "0123456789abcdef";
+    var output: u8[>..] = [];
+    for byte in digest {
+        output.push(digits[(byte >> 4) as i64]);
+        output.push(digits[(byte & 0x0F) as i64]);
+    }
+    return output;
+}
+
 fn verify_legacy_globals_parity_fixture() {
     let fixture = L::ReadFile("W/legacy_globals_parity.tsv");
     assert(fixture.len > 0);
@@ -1683,10 +1694,19 @@ fn verify_legacy_globals_parity_fixture() {
         } else if fields[0] == "permission" {
             assert(fields[1] == "DEFAULT_FILEDIR_PERM");
             assert(W2::LegacyDefaultFileDirPerm() == 493);
+        } else if fields[0] == "template" {
+            let content: u8[>..] = if fields[1] == "ERROR_DEFAULT_CONTENT" { W2::LegacyDefaultErrorContent() }
+                else if fields[1] == "LAYOUT_DEFAULT_CONTENT" { W2::LegacyDefaultLayoutContent() }
+                else { assert(false); "" };
+            let actual_digest = legacy_fixture_digest_text(content);
+            if actual_digest != fields[2] {
+                print(fields[1], " digest mismatch");
+                assert(false);
+            }
         } else { assert(false); }
         cases++;
     }
-    assert(cases == 36);
+    assert(cases == 38);
     for index in A::StringListLen(youtube_types) {
         let content_type = A::StringListAt(youtube_types, index);
         assert(W2::LegacyYouTubeMimeExtension(content_type).len > 0);

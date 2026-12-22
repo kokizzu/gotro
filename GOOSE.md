@@ -1158,8 +1158,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   values in deterministic order, while Go's `W.YOUTUBE_MIME_LIST` order varies
   because it is built from map iteration. `W2::LegacyPublicSubdir`,
   `LegacyViewsSubdir`, `LegacyLogSubdir`, and `LegacyDefaultFileDirPerm` expose
-  the Go directory defaults and initial `0755` permission; callers who mutate
-  Go's permission variable need caller-owned state in Goose.
+  the Go directory defaults and initial `0755` permission. `W2::LegacyDefaultErrorContent`
+  and `LegacyDefaultLayoutContent` expose the exact default HTML templates,
+  checked byte-for-byte against Go through the shared digest fixture. Callers
+  who mutate Go's permission variable need caller-owned state in Goose.
 - Go's `D.DEBUG` and `D.Pg.DEBUG` are mutable process-wide switches. Goose does
   not support mutable module globals. `Pg::SetDebug(adapter, enabled)` provides
   caller-owned query timing for successful `Pg::Query` calls that take at least

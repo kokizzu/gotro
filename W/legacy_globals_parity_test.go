@@ -1,6 +1,8 @@
 package W
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"strconv"
 	"strings"
@@ -63,6 +65,17 @@ func TestLegacyGlobalsSharedParityFixture(t *testing.T) {
 				t.Fatalf("fixture line %d has unknown W permission %q", lineNumber+1, fields[1])
 			}
 			got = strconv.FormatUint(uint64(DEFAULT_FILEDIR_PERM), 10)
+		case "template":
+			switch fields[1] {
+			case "ERROR_DEFAULT_CONTENT":
+				got = ERROR_DEFAULT_CONTENT
+			case "LAYOUT_DEFAULT_CONTENT":
+				got = LAYOUT_DEFAULT_CONTENT
+			default:
+				t.Fatalf("fixture line %d has unknown W template %q", lineNumber+1, fields[1])
+			}
+			digest := sha256.Sum256([]byte(got))
+			got = hex.EncodeToString(digest[:])
 		default:
 			t.Fatalf("fixture line %d has unknown kind %q", lineNumber+1, fields[0])
 		}

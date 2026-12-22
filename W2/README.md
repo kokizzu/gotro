@@ -373,6 +373,8 @@ The `test-w2-legacy-globals-parity` target checks all default entries and unknow
 keys against the shared `W/legacy_globals_parity.tsv` fixture. The same fixture
 checks `LegacyPublicSubdir`, `LegacyViewsSubdir`, `LegacyLogSubdir`, and
 `LegacyDefaultFileDirPerm` against W's path constants and initial `0755` mode.
+`LegacyDefaultErrorContent` and `LegacyDefaultLayoutContent` expose W's default
+HTML templates; the shared fixture checks their exact bytes by digest.
 `PostsGetBool` preserves `W.Posts.GetBool`'s exact, case-sensitive false
 markers when applied to a decoded form value; use `W2Http::RequestPostFormValue`
 to retrieve that value from URL-encoded or multipart form data. Its `found`
