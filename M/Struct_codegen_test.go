@@ -107,6 +107,12 @@ func gooseMapperOmitZeroStructFixtureSource() []byte {
 		"type Wanted struct { Child Child `json:\",omitzero\"`; MapChild MapChild `json:\",omitzero\"`; SliceChild SliceChild `json:\",omitzero\"` }\n")
 }
 
+func gooseMapperOmitZeroArrayFixtureSource() []byte {
+	return []byte("package example\n" +
+		"type ArrayChild struct { Count int; Enabled bool; Labels map[string]int }\n" +
+		"type Wanted struct { Children [2]ArrayChild `json:\",omitzero\"`; Groups [2][]ArrayChild `json:\",omitzero\"`; Matrix [2][2]int `json:\",omitzero\"` }\n")
+}
+
 const gooseMapperOmitZeroStructFixtureMain = `fn main() {
     var zero = Wanted { .. };
     let zero_any = WantedToAny(zero);
@@ -133,6 +139,67 @@ const gooseMapperOmitZeroStructFixtureMain = `fn main() {
     assert(round_trip_valid && round_trip_json == encoded_json);
 
     print("Goose struct mapper nested omitzero tests: ok");
+}`
+
+const gooseMapperOmitZeroArrayFixtureMain = `fn main() {
+    var zero = Wanted { .. };
+    let zero_any = WantedToAny(zero);
+    let zero_json, zero_valid = X::AnyToJson(zero_any);
+    assert(zero_valid && zero_json == "{}");
+
+    let empty_map, empty_map_valid = X::AnyMapFromJson("{}");
+    assert(empty_map_valid);
+    var empty_map_child = Wanted_ArrayChild { .. };
+    empty_map_child.Labels = copy(empty_map);
+    let empty_map_child_any = Wanted_ArrayChildToAny(empty_map_child);
+    var zero_child = Wanted_ArrayChild { .. };
+    let zero_child_any = Wanted_ArrayChildToAny(zero_child);
+    var empty_map_children = X::AnyArrayBegin();
+    assert(X::AnyArrayAppend(empty_map_children, empty_map_child_any));
+    assert(X::AnyArrayAppend(empty_map_children, zero_child_any));
+    var empty_map_value = Wanted { .. };
+    empty_map_value.Children = X::AnyArrayFinish(empty_map_children);
+    let empty_map_json_any = WantedToAny(empty_map_value);
+    let empty_map_json, empty_map_json_valid = X::AnyToJson(empty_map_json_any);
+    assert(empty_map_json_valid && empty_map_json == "{\"Children\":[{\"Count\":0,\"Enabled\":false,\"Labels\":{}},{\"Count\":0,\"Enabled\":false,\"Labels\":null}]}");
+
+    var children = Wanted_ArrayChild { .. };
+    children.Count = 3;
+    children.Enabled = true;
+    let child_any = Wanted_ArrayChildToAny(children);
+    var child_array = X::AnyArrayBegin();
+    assert(X::AnyArrayAppend(child_array, zero_child_any));
+    assert(X::AnyArrayAppend(child_array, child_any));
+
+    var value = Wanted { .. };
+    value.Children = X::AnyArrayFinish(child_array);
+    let matrix, matrix_valid = X::AnyFromJsonExact("[[0,0],[1,0]]");
+    assert(matrix_valid);
+    value.Matrix = copy(matrix);
+    var groups = X::AnyArrayBegin();
+    let empty_group = X::AnyEmptyArray();
+    let nil_group = X::AnyNull();
+    assert(X::AnyArrayAppend(groups, empty_group));
+    assert(X::AnyArrayAppend(groups, nil_group));
+    value.Groups = X::AnyArrayFinish(groups);
+    let encoded = WantedToAny(value);
+    let encoded_json, encoded_valid = X::AnyToJson(encoded);
+    assert(encoded_valid && encoded_json == "{\"Children\":[{\"Count\":0,\"Enabled\":false,\"Labels\":null},{\"Count\":3,\"Enabled\":true,\"Labels\":null}],\"Groups\":[[],null],\"Matrix\":[[0,0],[1,0]]}");
+
+    var decoded = Wanted { .. };
+    assert(WantedFromAny(encoded, decoded));
+    let round_trip = WantedToAny(decoded);
+    let round_trip_json, round_trip_valid = X::AnyToJson(round_trip);
+    assert(round_trip_valid && round_trip_json == encoded_json);
+
+    let malformed_children, malformed_children_valid = X::AnyFromJsonExact("[{\"Count\":0}]");
+    assert(malformed_children_valid);
+    value.Children = copy(malformed_children);
+    let malformed = WantedToAny(value);
+    let _, malformed_valid = X::AnyToJson(malformed);
+    assert(!malformed_valid);
+
+    print("Goose struct mapper composite-array omitzero tests: ok");
 }`
 
 func TestGenerateGooseStructMapperSource(t *testing.T) {
@@ -407,7 +474,9 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero(t *testing.T)
 	}{
 		{name: "struct without complete method set", source: "package p\ntype Child struct { Value int }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
 		{name: "struct with custom IsZero method", source: "package p\ntype Child struct { Value int }; func (Child) IsZero() bool { return false }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
-		{name: "fixed composite array", source: "package p\ntype Child struct { Value int }; type Wanted struct { Values [2]Child `json:\",omitzero\"` }"},
+		{name: "fixed array with unsupported slice elements", source: "package p\ntype Wanted struct { Values [2][]int `json:\",omitzero\"` }"},
+		{name: "fixed array with pointer elements", source: "package p\ntype Wanted struct { Values [2]*int `json:\",omitzero\"` }"},
+		{name: "nested fixed array with json.Number elements", source: "package p\nimport \"encoding/json\"; type Wanted struct { Values [2][2]json.Number `json:\",omitzero\"` }"},
 		{name: "named scalar method set", source: "package p\ntype Count int64; type Wanted struct { Value Count `json:\",omitzero\"` }"},
 		{name: "named map method set", source: "package p\ntype Labels map[string]int; type Wanted struct { Values Labels `json:\",omitzero\"` }"},
 		{name: "custom IsZero method", source: "package p\ntype Count int; func (Count) IsZero() bool { return true }; type Wanted struct { Value Count `json:\",omitzero\"` }"},
@@ -540,6 +609,73 @@ func TestGenerateGooseStructMapperSourceOmitZeroArrays(t *testing.T) {
 		PackageSources: withMethod,
 	}); err == nil || !strings.Contains(err.Error(), "custom IsZero") {
 		t.Fatalf("named array custom IsZero error = %v, want explicit unsupported-method error", err)
+	}
+}
+
+func TestGenerateGooseStructMapperSourceOmitZeroCompositeArrays(t *testing.T) {
+	source := gooseMapperOmitZeroArrayFixtureSource()
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{
+		TypeName:       "Wanted",
+		PackageSources: [][]byte{},
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with composite fixed-array omitzero: %v", err)
+	}
+	for _, want := range []string{
+		"fn Wanted_ArrayChildIsZero(value: Wanted_ArrayChild&) -> bool",
+		"fn Wanted_ArrayChildFromAny(value: X::Any&, out: Wanted_ArrayChild&) -> bool",
+		"X::AnyArrayLen(value.Children)",
+		"Wanted_ArrayChildIsZero(composite_struct_",
+		"X::AnyArrayLen(value.Matrix)",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+	fixture, err := os.ReadFile("StructMapperOmitZeroArray_test.goose")
+	if err != nil {
+		t.Fatalf("read compiled Goose composite-array omitzero fixture: %v", err)
+	}
+	mainStart := bytes.Index(fixture, []byte("fn main() {"))
+	if mainStart < 0 || !gooseMapperGeneratedSourceEqual(generated, fixture[:mainStart]) {
+		t.Fatal("compiled Goose composite-array omitzero fixture is stale; regenerate its generated section")
+	}
+	for _, source := range []string{
+		"package p\ntype Child struct { Value int; hidden int }; type Wanted struct { Children [2]Child `json:\",omitzero\"` }",
+		"package p\ntype Child struct { Value int; Hidden int `json:\"-\"` }; type Wanted struct { Children [2]Child `json:\",omitzero\"` }",
+	} {
+		if _, err := GenerateGooseStructMapperSource([]byte(source), GooseStructMapperOptions{
+			TypeName:       "Wanted",
+			PackageSources: [][]byte{},
+		}); err == nil || !strings.Contains(err.Error(), "cannot inspect") {
+			t.Fatalf("uninspectable array element error = %v, want explicit field inspection error; source: %s", err, source)
+		}
+	}
+}
+
+func TestGooseStructMapperJSONOmitZeroCompositeArraysOracle(t *testing.T) {
+	type child struct {
+		Count   int
+		Enabled bool
+		Labels  map[string]int
+	}
+	type values struct {
+		Children [2]child   `json:",omitzero"`
+		Groups   [2][]child `json:",omitzero"`
+		Matrix   [2][2]int  `json:",omitzero"`
+	}
+	zeroJSON, err := json.Marshal(values{})
+	if err != nil || string(zeroJSON) != `{}` {
+		t.Fatalf("zero composite arrays = %s, %v", zeroJSON, err)
+	}
+	gotJSON, err := json.Marshal(values{
+		Children: [2]child{{}, {Count: 3, Enabled: true}},
+		Groups:   [2][]child{{}, nil},
+		Matrix:   [2][2]int{{}, {1, 0}},
+	})
+	const want = `{"Children":[{"Count":0,"Enabled":false,"Labels":null},{"Count":3,"Enabled":true,"Labels":null}],"Groups":[[],null],"Matrix":[[0,0],[1,0]]}`
+	if err != nil || string(gotJSON) != want {
+		t.Fatalf("nonzero composite arrays = %s, %v; want %s", gotJSON, err, want)
 	}
 }
 
@@ -2640,6 +2776,17 @@ func TestUpdateGooseStructMapperFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := updateGooseMapperFixture("StructMapperOmitZeroStruct_test.goose", generated, gooseMapperOmitZeroStructFixtureMain); err != nil {
+		t.Fatal(err)
+	}
+	generated, err = GenerateGooseStructMapperSource(gooseMapperOmitZeroArrayFixtureSource(), GooseStructMapperOptions{
+		TypeName:       "Wanted",
+		GooseTypeName:  "Wanted",
+		PackageSources: [][]byte{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateGooseMapperFixture("StructMapperOmitZeroArray_test.goose", generated, gooseMapperOmitZeroArrayFixtureMain); err != nil {
 		t.Fatal(err)
 	}
 	generated, err = GenerateGooseStructMapperSource(gooseMapperMessagePackFixtureSource(), GooseStructMapperOptions{

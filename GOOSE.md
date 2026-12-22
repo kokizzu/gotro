@@ -1126,9 +1126,9 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   spellings such as `1` and `01` collapse to one key with the last value, as in
   Go. Timestamp entries use `X::AnyTimestamp`. Timestamp extensions serialize
   as RFC3339 UTC strings in
-  JSON, JSON5, and YAML helpers. Fixed
-  numeric fixed arrays preserve their exact length in `X::Any` arrays; fixed
-  byte arrays are numeric arrays, while byte slices retain the binary mapping.
+  JSON, JSON5, and YAML helpers. Numeric fixed arrays preserve their exact
+  length in `X::Any` arrays; byte arrays are numeric arrays, while byte slices
+  retain the binary mapping.
   Fixed string arrays use `A::StringList` with exact-length validation. Fixed
   composite fixed arrays use dynamic arrays with exact-length validation and
   recursively checked elements. Zero-length Go fixed arrays use empty `X::Any`
@@ -1152,7 +1152,12 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   supported scalar elements, including strings, `json.Number`, and `time.Time`,
   and zero-length fixed arrays also follow Go's zero-value rule. Plain aliases to
   supported types are accepted. Composite fixed arrays tagged with `omitzero`
-  remain unsupported, including when nested inside a direct struct field.
+  are supported when their elements can be inspected exactly, including nested
+  structs and fixed arrays, scalar values, maps, and `X::Any`-backed collection
+  values. Composite arrays containing pointer elements, native typed-slice
+  elements, raw JSON messages, or nested `json.Number` arrays remain unsupported
+  because their zero-value distinction cannot be preserved by the current Goose
+  representation. Direct fixed arrays of `json.Number` remain supported.
   Struct slices and nested collection slices
   stored as `X::Any` also preserve nil versus non-nil empty values: `omitzero`
   omits nil and retains an empty non-nil slice, while `omitempty` omits both.
@@ -1176,9 +1181,9 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   source file from the same package, proving that no custom `IsZero` method is
   present; without that complete method-set input, generation rejects named
   types. Nil maps and `X::Any`-backed slices are omitted while non-nil empty
-  values are retained unless `omitempty` is also present. Composite fixed arrays,
-  direct structs, custom `IsZero` methods, and
-  named types with an unavailable method set remain unsupported.
+  values are retained unless `omitempty` is also present. Custom `IsZero`
+  methods on directly tagged named values and named types with an unavailable
+  method set remain unsupported.
   Unsupported field types fail generation instead of being silently dropped.
   The decoder ignores unknown keys, preserves existing values for missing
   fields, treats null map and `X::Any`-backed slice values as dynamic null,

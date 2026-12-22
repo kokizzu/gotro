@@ -246,9 +246,8 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 	}
 	for _, mapped := range mapper.order {
 		for _, field := range mapped.fields {
-			if field.omitZero && field.kind == "struct" && !field.pointer {
-				goName := strings.TrimPrefix(field.nested, mapper.rootGoose+"_")
-				if err := mapper.validateStructZeroInspectable(goName, make(map[string]bool)); err != nil {
+			if field.omitZero && !field.pointer {
+				if err := mapper.validateStructZeroFieldInspectable(field, make(map[string]bool)); err != nil {
 					return "", fmt.Errorf("Goose struct mapper %s field %s: %w", mapped.goName, field.name, err)
 				}
 			}
@@ -298,8 +297,8 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 	emittedZeroHelpers := make(map[string]bool)
 	for _, mapped := range mapper.order {
 		for _, field := range mapped.fields {
-			if field.omitZero && field.kind == "struct" && !field.pointer {
-				if err := gooseMapperWriteStructIsZero(&output, field.nested, structsByGooseName, emittedZeroHelpers); err != nil {
+			if field.omitZero {
+				if err := gooseMapperWriteStructZeroDependencies(&output, field, structsByGooseName, emittedZeroHelpers); err != nil {
 					return "", err
 				}
 			}
@@ -537,7 +536,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 					mappedField.kind == "binary" || mappedField.kind == "slice" || mappedField.kind == "string_slice" ||
 					mappedField.kind == "json_raw_message" || mappedField.kind == "struct" ||
 					mappedField.kind == "struct_slice" || mappedField.kind == "dynamic_array" ||
-					(mappedField.kind == "fixed_dynamic_array" && mappedField.length == 0)
+					(mappedField.kind == "fixed_dynamic_array" && (mappedField.length == 0 || gooseMapperFixedArrayOmitZeroSupported(*mappedField.element)))
 				if !supported {
 					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitzero for %s is not supported", goName, name.Name, mappedField.kind)
 				}
@@ -625,14 +624,43 @@ func (mapper *gooseStructMapperContext) validateStructZeroInspectable(goName str
 		if err != nil {
 			return fmt.Errorf("omitzero cannot inspect field type %s in struct %s: %w", exprString(field.Type), goName, err)
 		}
-		if mappedField.kind == "struct" && !mappedField.pointer {
-			nestedGoName := strings.TrimPrefix(mappedField.nested, mapper.rootGoose+"_")
-			if err := mapper.validateStructZeroInspectable(nestedGoName, seen); err != nil {
-				return err
-			}
+		if err := mapper.validateStructZeroFieldInspectable(mappedField, seen); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func (mapper *gooseStructMapperContext) validateStructZeroFieldInspectable(field gooseStructMapperField, seen map[string]bool) error {
+	if field.pointer {
+		return nil
+	}
+	if field.kind == "struct" {
+		goName := strings.TrimPrefix(field.nested, mapper.rootGoose+"_")
+		return mapper.validateStructZeroInspectable(goName, seen)
+	}
+	if field.kind == "fixed_dynamic_array" && field.length > 0 {
+		return mapper.validateStructZeroFieldInspectable(*field.element, seen)
+	}
+	return nil
+}
+
+func gooseMapperFixedArrayOmitZeroSupported(field gooseStructMapperField) bool {
+	if field.pointer {
+		return false
+	}
+	switch field.kind {
+	case "bool", "int", "uint", "float", "string", "timestamp", "map", "struct", "struct_slice", "dynamic_array":
+		return true
+	case "fixed_array":
+		return field.element != nil && gooseMapperFixedArrayOmitZeroSupported(*field.element)
+	case "fixed_string_array":
+		return field.element != nil && field.element.kind == "string"
+	case "fixed_dynamic_array":
+		return field.length == 0 || (field.element != nil && gooseMapperFixedArrayOmitZeroSupported(*field.element))
+	default:
+		return false
+	}
 }
 
 func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[string]bool) (gooseStructMapperField, error) {
@@ -1000,7 +1028,12 @@ func gooseMapperEmitOmit(output *strings.Builder, field gooseStructMapperField, 
 			return "false", nil
 		}
 		if field.omitZero {
-			return "", fmt.Errorf("omitzero is not supported for fixed-array element kind %s", field.element.kind)
+			sequence := index * 1000
+			zero, err := gooseMapperAnyFieldIsZero(output, field, value, &sequence, indent)
+			if err != nil {
+				return "", err
+			}
+			return "!(" + zero + ")", nil
 		}
 		return fmt.Sprintf("%t", field.length > 0), nil
 	case "struct":
@@ -1052,10 +1085,8 @@ func gooseMapperWriteStructIsZero(
 		return fmt.Errorf("Goose struct mapper omitzero nested struct %s was not generated", gooseName)
 	}
 	for _, field := range mapped.fields {
-		if field.kind == "struct" && !field.pointer {
-			if err := gooseMapperWriteStructIsZero(output, field.nested, structs, emitted); err != nil {
-				return err
-			}
+		if err := gooseMapperWriteStructZeroDependencies(output, field, structs, emitted); err != nil {
+			return err
 		}
 	}
 
@@ -1069,6 +1100,24 @@ func gooseMapperWriteStructIsZero(
 	}
 	output.WriteString("    return true;\n}\n\n")
 	emitted[gooseName] = true
+	return nil
+}
+
+func gooseMapperWriteStructZeroDependencies(
+	output *strings.Builder,
+	field gooseStructMapperField,
+	structs map[string]*gooseStructMapperStruct,
+	emitted map[string]bool,
+) error {
+	if field.pointer {
+		return nil
+	}
+	if field.kind == "struct" {
+		return gooseMapperWriteStructIsZero(output, field.nested, structs, emitted)
+	}
+	if field.element != nil && (field.kind == "fixed_array" || field.kind == "fixed_string_array" || field.kind == "fixed_dynamic_array") {
+		return gooseMapperWriteStructZeroDependencies(output, *field.element, structs, emitted)
+	}
 	return nil
 }
 
@@ -1134,9 +1183,101 @@ func gooseMapperStructFieldIsZero(
 		if field.length == 0 {
 			return "true", nil
 		}
-		return "", fmt.Errorf("omitzero cannot inspect composite fixed-array field %s yet", field.name)
+		sequence := index * 1000
+		return gooseMapperAnyFieldIsZero(output, field, value, &sequence, indent)
 	default:
 		return "", fmt.Errorf("omitzero cannot inspect field kind %s", field.kind)
+	}
+}
+
+func gooseMapperAnyFieldIsZero(
+	output *strings.Builder,
+	field gooseStructMapperField,
+	value string,
+	sequence *int,
+	indent string,
+) (string, error) {
+	index := *sequence
+	*sequence = *sequence + 1
+	zero := fmt.Sprintf("composite_is_zero_%d", index)
+	switch field.kind {
+	case "bool", "int", "uint", "float", "string":
+		reader := "AnyAsString"
+		if field.kind == "bool" {
+			reader = "AnyAsBool"
+		} else if field.kind == "int" {
+			reader = "AnyAsInt"
+		} else if field.kind == "uint" {
+			reader = "AnyAsUInt"
+		} else if field.kind == "float" {
+			reader = "AnyAsFloat"
+		}
+		decoded := fmt.Sprintf("composite_value_%d", index)
+		valid := fmt.Sprintf("composite_valid_%d", index)
+		fmt.Fprintf(output, "%slet %s, %s = X::%s(%s);\n", indent, decoded, valid, reader, value)
+		switch field.kind {
+		case "bool":
+			fmt.Fprintf(output, "%svar %s = %s && !%s;\n", indent, zero, valid, decoded)
+		case "string":
+			fmt.Fprintf(output, "%svar %s = %s && %s.len == 0;\n", indent, zero, valid, decoded)
+		default:
+			fmt.Fprintf(output, "%svar %s = %s && %s == 0;\n", indent, zero, valid, decoded)
+		}
+		return zero, nil
+	case "timestamp":
+		decoded := fmt.Sprintf("composite_time_%d", index)
+		valid := fmt.Sprintf("composite_valid_%d", index)
+		fmt.Fprintf(output, "%slet %s, %s = X::ToTime(%s);\n", indent, decoded, valid, value)
+		fmt.Fprintf(output, "%svar %s = %s && %s.UnixSeconds == -62135596800 && %s.Nanoseconds == 0;\n", indent, zero, valid, decoded, decoded)
+		return zero, nil
+	case "struct":
+		decoded := fmt.Sprintf("composite_struct_%d", index)
+		valid := fmt.Sprintf("composite_valid_%d", index)
+		fmt.Fprintf(output, "%svar %s = X::AnyIsNull(%s);\n", indent, zero, value)
+		fmt.Fprintf(output, "%sif !%s {\n", indent, zero)
+		body := indent + "    "
+		fmt.Fprintf(output, "%svar %s = %s { .. };\n", body, decoded, field.nested)
+		fmt.Fprintf(output, "%slet %s = %sFromAny(%s, %s);\n", body, valid, field.nested, value, decoded)
+		fmt.Fprintf(output, "%sif %s { %s = %sIsZero(%s); }\n", body, valid, zero, field.nested, decoded)
+		fmt.Fprintf(output, "%s}\n", indent)
+		return zero, nil
+	case "map", "struct_slice", "dynamic_array":
+		fmt.Fprintf(output, "%slet %s = X::AnyIsNull(%s);\n", indent, zero, value)
+		return zero, nil
+	case "fixed_array", "fixed_string_array", "fixed_dynamic_array":
+		if field.length == 0 {
+			fmt.Fprintf(output, "%slet %s = true;\n", indent, zero)
+			return zero, nil
+		}
+		count := fmt.Sprintf("composite_count_%d", index)
+		valid := fmt.Sprintf("composite_count_valid_%d", index)
+		position := fmt.Sprintf("composite_position_%d", index)
+		item := fmt.Sprintf("composite_item_%d", index)
+		fmt.Fprintf(output, "%svar %s = X::AnyIsNull(%s);\n", indent, zero, value)
+		fmt.Fprintf(output, "%sif !%s {\n", indent, zero)
+		body := indent + "    "
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", body, count, valid, value)
+		fmt.Fprintf(output, "%sif %s && %s == %d {\n", body, valid, count, field.length)
+		arrayBody := body + "    "
+		fmt.Fprintf(output, "%s%s = true;\n", arrayBody, zero)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", arrayBody, position, count)
+		itemBody := arrayBody + "    "
+		fmt.Fprintf(output, "%slet %s, composite_item_valid_%d = X::AnyArrayAt(%s, %s);\n", itemBody, item, index, value, position)
+		fmt.Fprintf(output, "%sif !composite_item_valid_%d { %s = false; }\n", itemBody, index, zero)
+		fmt.Fprintf(output, "%selse {\n", itemBody)
+		childBody := itemBody + "    "
+		childZero, err := gooseMapperAnyFieldIsZero(output, *field.element, item, sequence, childBody)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(output, "%sif !(%s) { %s = false; }\n", childBody, childZero, zero)
+		fmt.Fprintf(output, "%s}\n", itemBody)
+		fmt.Fprintf(output, "%s}\n", arrayBody)
+		fmt.Fprintf(output, "%s}\n", body)
+		fmt.Fprintf(output, "%s}\n", indent)
+		return zero, nil
+	default:
+		return "", fmt.Errorf("omitzero cannot inspect composite fixed-array element kind %s", field.kind)
 	}
 }
 
