@@ -34,6 +34,7 @@ fn main() {
         ContentType: "text/plain",
         Content:     "attachment-bytes",
     });
+    assert(W2Mail::AddInlineAttachment(message, "pixel.png", "image/png", "pixel@example.test", "inline-bytes"));
 
     let wire, ok = W2Mail::BuildMessage(message);
     assert(ok);
@@ -50,8 +51,12 @@ fn main() {
     assert(find(wire, "Message-ID: <") >= 0);
     assert(find(wire, "multipart/mixed") >= 0);
     assert(find(wire, "multipart/alternative") >= 0);
+    assert(find(wire, "multipart/related") >= 0);
+    assert(find(wire, "Content-Disposition: inline; filename=\"pixel.png\"\r\n") >= 0);
+    assert(find(wire, "Content-ID: <pixel@example.test>\r\n") >= 0);
     assert(find(wire, "attachment-bytes") < 0);
     assert(find(wire, "YXR0YWNobWVudC1ieXRlcw==") >= 0);
+    assert(find(wire, "aW5saW5lLWJ5dGVz") >= 0);
     assert(find(wire, "cGxhaW4gYm9keQ==") >= 0);
     assert(!W2Mail::AddHeader(message, "Bad Header", "no-space"));
     assert(!W2Mail::AddHeader(message, "X-Unsafe", "safe\r\nBcc: injected@example.test"));
@@ -86,6 +91,34 @@ fn main() {
     });
     let _, invalid_custom_header_ok = W2Mail::BuildMessage(invalid_custom_header);
     assert(!invalid_custom_header_ok);
+
+    var inline_without_html = W2Mail::Message { .. };
+    inline_without_html.From = "sender@example.test";
+    A::StringListPush(inline_without_html.To, "recipient@example.test");
+    assert(!W2Mail::AddInlineAttachment(inline_without_html, "pixel.png", "image/png", "bad>id", "inline-bytes"));
+    assert(W2Mail::AddInlineAttachment(inline_without_html, "pixel.png", "image/png", "pixel@example.test", "inline-bytes"));
+    let _, inline_without_html_ok = W2Mail::BuildMessage(inline_without_html);
+    assert(!inline_without_html_ok);
+
+    var related_only = W2Mail::Message { .. };
+    related_only.From = "sender@example.test";
+    related_only.HTML = "<img src=\"cid:pixel@example.test\">";
+    A::StringListPush(related_only.To, "recipient@example.test");
+    assert(W2Mail::AddInlineAttachment(related_only, "pixel.png", "", "", "inline-bytes"));
+    let related_wire, related_ok = W2Mail::BuildMessage(related_only);
+    assert(related_ok && find(related_wire, "Content-Type: multipart/related; boundary=\"") >= 0);
+    assert(find(related_wire, "Content-Type: application/octet-stream\r\n") >= 0);
+    assert(find(related_wire, "Content-ID: <pixel.png>\r\n") >= 0);
+
+    var alternative_inline = W2Mail::Message { .. };
+    alternative_inline.From = "sender@example.test";
+    alternative_inline.Text = "plain body";
+    alternative_inline.HTML = "<img src=\"cid:pixel@example.test\">";
+    A::StringListPush(alternative_inline.To, "recipient@example.test");
+    assert(W2Mail::AddInlineAttachment(alternative_inline, "pixel.png", "image/png", "pixel@example.test", "inline-bytes"));
+    let alternative_wire, alternative_ok = W2Mail::BuildMessage(alternative_inline);
+    assert(alternative_ok && find(alternative_wire, "Content-Type: multipart/alternative; boundary=\"") >= 0);
+    assert(find(alternative_wire, "Content-Type: multipart/related; boundary=\"") >= 0);
 
     var no_recipient = W2Mail::Message { .. };
     no_recipient.From = "sender@example.test";

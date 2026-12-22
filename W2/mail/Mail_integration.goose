@@ -39,11 +39,13 @@ fn main() {
     var message = W2Mail::Message { .. };
     message.From = W2Mail::From(config);
     message.Subject = "SMTP integration";
+    message.Text = "plain body";
     message.HTML = str("<p>hello mail peer</p><br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\n", message.From);
     A::StringListPush(message.To, message.From);
     message.Bcc = copy(bcc);
     let attachment_content = L::ReadFile(attachment_path);
     assert(W2Mail::AddAttachment(message, "note.txt", "text/plain", attachment_content));
+    assert(W2Mail::AddInlineAttachment(message, "pixel.png", "image/png", "pixel@example.test", "inline-data"));
     assert(W2Mail::AddHeader(message, "X-Gotro-Trace", "header-integration"));
     let send_error = W2Mail::SendMessage(config, message);
     assert(send_error.len == 0);

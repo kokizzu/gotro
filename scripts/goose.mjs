@@ -8165,6 +8165,28 @@ async function runW2MailIntegration() {
     }
     if (trustedPeer.messages.length !== 1) throw new Error(`SMTP fixture received ${trustedPeer.messages.length} messages`);
     const message = trustedPeer.messages[0];
+    const mimeRoot = parseMIMEEntity(message);
+    const mimeType = (entity) => (entity.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
+    if (mimeType(mimeRoot) !== 'multipart/mixed' || mimeRoot.children.length !== 2) {
+      throw new Error(`SMTP MIME root should be multipart/mixed with alternative body and one ordinary attachment; got ${mimeType(mimeRoot)} with ${mimeRoot.children.length} parts`);
+    }
+    const mimeAlternative = mimeRoot.children[0];
+    if (mimeType(mimeAlternative) !== 'multipart/alternative' || mimeAlternative.children.length !== 2
+      || mimeType(mimeAlternative.children[0]) !== 'text/plain') {
+      const describe = (entity) => `${mimeType(entity)} (${entity.children.length} parts)`;
+      throw new Error(`SMTP MIME mixed body should begin with a text/plain + related HTML multipart/alternative; got ${describe(mimeAlternative)}: ${mimeAlternative.children.map(describe).join(', ')}`);
+    }
+    const mimeRelated = mimeAlternative.children[1];
+    if (mimeType(mimeRelated) !== 'multipart/related' || mimeRelated.children.length !== 2
+      || mimeType(mimeRelated.children[0]) !== 'text/html'
+      || mimeType(mimeRelated.children[1]) !== 'image/png') {
+      throw new Error('SMTP MIME alternative HTML branch should contain text/html and its inline image in multipart/related');
+    }
+    if (!(mimeRelated.children[1].headers.get('content-disposition') ?? '').startsWith('inline;')
+      || mimeRelated.children[1].headers.get('content-id') !== '<pixel@example.test>'
+      || !(mimeRoot.children[1].headers.get('content-disposition') ?? '').startsWith('attachment;')) {
+      throw new Error('SMTP MIME related/ordinary attachment dispositions or Content-ID were misplaced');
+    }
     const foldedMessage = message.replace(/\r\n/g, '');
     for (const expected of [
       'From: <sender@example.test>',
@@ -8172,9 +8194,14 @@ async function runW2MailIntegration() {
       'Subject: SMTP integration\r\n',
       'X-Gotro-Trace: header-integration\r\n',
       'multipart/mixed',
+      'multipart/related',
       'filename="note.txt"',
+      'Content-Disposition: inline; filename="pixel.png"',
+      'Content-ID: <pixel@example.test>',
+      Buffer.from('plain body').toString('base64'),
       Buffer.from('<p>hello mail peer</p><br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\n <sender@example.test>').toString('base64'),
       Buffer.from('attachment-data').toString('base64'),
+      Buffer.from('inline-data').toString('base64'),
     ]) {
       if (!foldedMessage.includes(expected.replace(/\r\n/g, ''))) {
         throw new Error(`SMTP MIME message did not contain expected ${expected.slice(0, 60)}`);
@@ -8190,7 +8217,7 @@ async function runW2MailIntegration() {
     if (!mismatchPeer.commands.includes('STARTTLS') || mismatchPeer.commands.some((command) => command.startsWith('AUTH PLAIN '))) {
       throw new Error('Goose did not reject the mismatched TLS certificate before authentication');
     }
-    console.log('Goose SMTP/MIME local-peer integration: STARTTLS, auth, Bcc, attachment, and certificate verification passed');
+    console.log('Goose SMTP/MIME local-peer integration: STARTTLS, auth, Bcc, custom headers, inline/ordinary attachments, and certificate verification passed');
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     for (const peer of peers) {
@@ -8201,6 +8228,47 @@ async function runW2MailIntegration() {
     rmSync(mismatchedCertificate.directory, { recursive: true, force: true });
     rmSync(fixtureDirectory, { recursive: true, force: true });
   }
+}
+
+function parseMIMEEntity(raw) {
+  const separator = raw.indexOf('\r\n\r\n');
+  if (separator < 0) throw new Error('SMTP MIME part is missing its header/body separator');
+  const headers = new Map();
+  let currentName = '';
+  for (const line of raw.slice(0, separator).split('\r\n')) {
+    if (/^[ \t]/.test(line) && currentName) {
+      headers.set(currentName, `${headers.get(currentName)} ${line.trim()}`);
+      continue;
+    }
+    const colon = line.indexOf(':');
+    if (colon <= 0) throw new Error(`Malformed SMTP MIME header: ${line.slice(0, 80)}`);
+    currentName = line.slice(0, colon).toLowerCase();
+    headers.set(currentName, line.slice(colon + 1).trim());
+  }
+  const entity = { headers, children: [] };
+  const contentType = headers.get('content-type') ?? '';
+  const boundary = contentType.match(/(?:^|;)\s*boundary="?([^";\s]+)"?/i)?.[1];
+  if (!boundary) return entity;
+
+  const marker = `--${boundary}`;
+  const closingMarker = `${marker}--`;
+  let currentPart = null;
+  const parts = [];
+  for (const line of raw.slice(separator + 4).split('\r\n')) {
+    if (line === marker || line === closingMarker) {
+      if (currentPart !== null) parts.push(currentPart.join('\r\n'));
+      if (line === closingMarker) {
+        currentPart = null;
+        break;
+      }
+      currentPart = [];
+    } else if (currentPart !== null) {
+      currentPart.push(line);
+    }
+  }
+  if (currentPart !== null) throw new Error(`SMTP MIME boundary ${boundary} was not closed`);
+  entity.children = parts.map(parseMIMEEntity);
+  return entity;
 }
 
 if (operation === 'version') {
