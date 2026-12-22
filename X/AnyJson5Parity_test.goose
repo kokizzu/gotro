@@ -225,4 +225,34 @@ fn main() {
     assert(X::ToJson5(signed_short) == "-16");
     let signed_i32: i32 = -32;
     assert(X::ToJson5(signed_i32) == "-32");
+
+    var signed_i32_key_map = dictionary<i32, bool> {};
+    signed_i32_key_map.insert(2, true);
+    let signed_i32_key_json5, signed_i32_key_ok = X::ToJson5(signed_i32_key_map);
+    assert(signed_i32_key_ok && signed_i32_key_json5 == "{\"2\":true}");
+
+    var unsigned_u8_key_map = dictionary<u8, const u8[:]> {};
+    unsigned_u8_key_map.insert(5, "five");
+    let unsigned_u8_key_json5, unsigned_u8_key_ok = X::ToJson5(unsigned_u8_key_map);
+    assert(unsigned_u8_key_ok && unsigned_u8_key_json5 == "{\"5\":\"five\"}");
+
+    var signed_i8_key_map = dictionary<i8, bool> {};
+    signed_i8_key_map.insert(-2, true);
+    let signed_i8_key_json5, signed_i8_key_ok = X::ToJson5(signed_i8_key_map);
+    assert(signed_i8_key_ok && signed_i8_key_json5 == "{\"-2\":true}");
+
+    var signed_i16_key_map = dictionary<i16, const u8[:]> {};
+    signed_i16_key_map.insert(3, "short");
+    let signed_i16_key_json5, signed_i16_key_ok = X::ToJson5(signed_i16_key_map);
+    assert(signed_i16_key_ok && signed_i16_key_json5 == "{\"3\":\"short\"}");
+
+    var unsigned_u16_key_map = dictionary<u16, i32> {};
+    unsigned_u16_key_map.insert(4, 4);
+    let unsigned_u16_key_json5, unsigned_u16_key_ok = X::ToJson5(unsigned_u16_key_map);
+    assert(unsigned_u16_key_ok && unsigned_u16_key_json5 == "{\"4\":4}");
+
+    var unsigned_u32_key_map = dictionary<u32, const u8[:]> {};
+    unsigned_u32_key_map.insert(0xFFFFFFFF, "max32");
+    let unsigned_u32_key_json5, unsigned_u32_key_ok = X::ToJson5(unsigned_u32_key_map);
+    assert(unsigned_u32_key_ok && unsigned_u32_key_json5 == "{\"4294967295\":\"max32\"}");
 }

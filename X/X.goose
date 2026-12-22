@@ -142,6 +142,10 @@ fn ToJson(value: i64) -> u8[>..] {
     return result;
 }
 
+fn ToJson(value: i8) -> u8[>..] { return I::ToS(value); }
+fn ToJson(value: i16) -> u8[>..] { return I::ToS(value); }
+fn ToJson(value: i32) -> u8[>..] { return I::ToS(value); }
+
 fn ToJson(value: u8) -> u8[>..] { return I::UToS(value); }
 fn ToJson(value: u16) -> u8[>..] { return I::UToS(value); }
 fn ToJson(value: u32) -> u8[>..] { return I::UToS(value); }
@@ -2527,14 +2531,14 @@ fn ToJson5(value: f32) -> u8[>..] { return F::ToS(value); }
 fn ToJson5(value: f64) -> u8[>..] { return F::ToS(value); }
 fn ToJson5(value: bool) -> u8[>..] { return B::ToS(value); }
 
-fn x_json5_append_dictionary_value<V>(output: u8[>..]&, value: V) -> bool {
+fn x_json_append_dictionary_value<V>(output: u8[>..]&, value: V) -> bool {
     let encoded = ToJson(value);
     if encoded.len == 0 { return false; }
     output.append(encoded);
     return true;
 }
 
-fn x_json5_string_dictionary<V>(values: dictionary<const u8[:], V>&) -> u8[>..], bool {
+fn x_json_string_dictionary<V>(values: dictionary<const u8[:], V>&) -> u8[>..], bool {
     var keys: const u8[:][>..] = [];
     values.each() { key, _ => keys.push(key); };
     sort(keys) { left, right => x_any_json_pretty_string_less(left, right) };
@@ -2548,24 +2552,29 @@ fn x_json5_string_dictionary<V>(values: dictionary<const u8[:], V>&) -> u8[>..],
         guard value else { return [], false; }
         output.append(ToJson(key));
         output.push(':');
-        if !x_json5_append_dictionary_value(output, value) { return [], false; }
+        if !x_json_append_dictionary_value(output, value) { return [], false; }
     }
     output.push('}');
     return output, true;
 }
 
-fn x_json5_integer_key_less(left: i64, right: i64) -> bool {
-    return x_any_json_pretty_string_less(I::ToS(left), I::ToS(right));
+fn x_json_typed_key_text(value: i8) -> u8[>..] { return I::ToS(value); }
+fn x_json_typed_key_text(value: i16) -> u8[>..] { return I::ToS(value); }
+fn x_json_typed_key_text(value: i32) -> u8[>..] { return I::ToS(value); }
+fn x_json_typed_key_text(value: i64) -> u8[>..] { return I::ToS(value); }
+fn x_json_typed_key_text(value: u8) -> u8[>..] { return I::UToS(value); }
+fn x_json_typed_key_text(value: u16) -> u8[>..] { return I::UToS(value); }
+fn x_json_typed_key_text(value: u32) -> u8[>..] { return I::UToS(value); }
+fn x_json_typed_key_text(value: u64) -> u8[>..] { return I::UToS(value); }
+
+fn x_json_typed_key_less<K>(left: K, right: K) -> bool {
+    return x_any_json_pretty_string_less(x_json_typed_key_text(left), x_json_typed_key_text(right));
 }
 
-fn x_json5_unsigned_key_less(left: u64, right: u64) -> bool {
-    return x_any_json_pretty_string_less(I::UToS(left), I::UToS(right));
-}
-
-fn x_json5_integer_dictionary<V>(values: dictionary<i64, V>&) -> u8[>..], bool {
-    var keys: i64[>..] = [];
+fn x_json_numeric_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..], bool {
+    var keys: K[>..] = [];
     values.each() { key, _ => keys.push(key); };
-    sort(keys) { left, right => x_json5_integer_key_less(left, right) };
+    sort(keys) { left, right => x_json_typed_key_less(left, right) };
 
     var output: u8[>..] = [];
     output.push('{');
@@ -2574,44 +2583,82 @@ fn x_json5_integer_dictionary<V>(values: dictionary<i64, V>&) -> u8[>..], bool {
         let key = keys[index];
         let value = values.get(key);
         guard value else { return [], false; }
-        output.append(ToJson(I::ToS(key)));
+        output.append(ToJson(x_json_typed_key_text(key)));
         output.push(':');
-        if !x_json5_append_dictionary_value(output, value) { return [], false; }
+        if !x_json_append_dictionary_value(output, value) { return [], false; }
     }
     output.push('}');
     return output, true;
 }
 
-fn x_json5_unsigned_dictionary<V>(values: dictionary<u64, V>&) -> u8[>..], bool {
-    var keys: u64[>..] = [];
-    values.each() { key, _ => keys.push(key); };
-    sort(keys) { left, right => x_json5_unsigned_key_less(left, right) };
+fn ToJson<V>(values: dictionary<const u8[:], V>&) -> u8[>..] {
+    let output, valid = x_json_string_dictionary(values);
+    if !valid { return []; }
+    return output;
+}
 
-    var output: u8[>..] = [];
-    output.push('{');
-    for index in keys.len {
-        if index > 0 { output.push(','); }
-        let key = keys[index];
-        let value = values.get(key);
-        guard value else { return [], false; }
-        output.append(ToJson(I::UToS(key)));
-        output.push(':');
-        if !x_json5_append_dictionary_value(output, value) { return [], false; }
-    }
-    output.push('}');
-    return output, true;
+fn ToJson<V>(values: dictionary<i8, V>&) -> u8[>..] {
+    let output, valid = x_json_numeric_dictionary(values);
+    if !valid { return []; }
+    return output;
+}
+
+fn ToJson<V>(values: dictionary<i16, V>&) -> u8[>..] {
+    let output, valid = x_json_numeric_dictionary(values);
+    if !valid { return []; }
+    return output;
+}
+
+fn ToJson<V>(values: dictionary<i32, V>&) -> u8[>..] {
+    let output, valid = x_json_numeric_dictionary(values);
+    if !valid { return []; }
+    return output;
+}
+fn ToJson<V>(values: dictionary<i64, V>&) -> u8[>..] {
+    let output, valid = x_json_numeric_dictionary(values);
+    if !valid { return []; }
+    return output;
+}
+
+fn ToJson<V>(values: dictionary<u8, V>&) -> u8[>..] {
+    let output, valid = x_json_numeric_dictionary(values);
+    if !valid { return []; }
+    return output;
+}
+
+fn ToJson<V>(values: dictionary<u16, V>&) -> u8[>..] {
+    let output, valid = x_json_numeric_dictionary(values);
+    if !valid { return []; }
+    return output;
+}
+
+fn ToJson<V>(values: dictionary<u32, V>&) -> u8[>..] {
+    let output, valid = x_json_numeric_dictionary(values);
+    if !valid { return []; }
+    return output;
+}
+fn ToJson<V>(values: dictionary<u64, V>&) -> u8[>..] {
+    let output, valid = x_json_numeric_dictionary(values);
+    if !valid { return []; }
+    return output;
 }
 
 fn ToJson5<V>(values: dictionary<const u8[:], V>&) -> u8[>..], bool {
-    return x_json5_string_dictionary(values);
+    return x_json_string_dictionary(values);
 }
 
+fn ToJson5<V>(values: dictionary<i8, V>&) -> u8[>..], bool { return x_json_numeric_dictionary(values); }
+fn ToJson5<V>(values: dictionary<i16, V>&) -> u8[>..], bool { return x_json_numeric_dictionary(values); }
+fn ToJson5<V>(values: dictionary<i32, V>&) -> u8[>..], bool { return x_json_numeric_dictionary(values); }
 fn ToJson5<V>(values: dictionary<i64, V>&) -> u8[>..], bool {
-    return x_json5_integer_dictionary(values);
+    return x_json_numeric_dictionary(values);
 }
 
+fn ToJson5<V>(values: dictionary<u8, V>&) -> u8[>..], bool { return x_json_numeric_dictionary(values); }
+fn ToJson5<V>(values: dictionary<u16, V>&) -> u8[>..], bool { return x_json_numeric_dictionary(values); }
+fn ToJson5<V>(values: dictionary<u32, V>&) -> u8[>..], bool { return x_json_numeric_dictionary(values); }
 fn ToJson5<V>(values: dictionary<u64, V>&) -> u8[>..], bool {
-    return x_json5_unsigned_dictionary(values);
+    return x_json_numeric_dictionary(values);
 }
 
 // Go's M.SI branch preserves its legacy single-quoted key spelling.

@@ -375,9 +375,9 @@ test-x-any-json-pretty-parity:
 	go test -count=1 ./X -run '^TestAnyJsonPrettyParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyJsonPrettyParity_test.goose
 
-# Go/Goose compact JSON serialization parity for explicitly represented X::Any values.
+# Go/Goose compact JSON serialization parity for X::Any and native typed maps.
 test-x-any-json-parity:
-	go test -count=1 ./X -run '^TestAnyJsonParityFixture$$'
+	go test -count=1 ./X -run '^Test(AnyJsonParityFixture|ToJsonTypedMapParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyJsonParity_test.goose
 
 # Go/Goose JSON decoding parity for duplicate keys and invalid UTF-8.

@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/kokizzu/gotro/M"
 )
 
 func anyJSONParityFixtureValue(name string) any {
@@ -87,5 +89,40 @@ func TestAnyJsonParityFixture(t *testing.T) {
 	}
 	if caseCount != 20 {
 		t.Fatalf("shared Go/Goose JSON fixture has %d cases, want 20", caseCount)
+	}
+}
+
+func TestToJsonTypedMapParity(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: "integer-bool", value: M.IB{7: true}, want: `{"7":true}`},
+		{name: "string-int", value: M.SI{"identifier": 7}, want: `{"identifier":7}`},
+		{name: "integer-int-sorted", value: M.II{10: 10, 2: 2}, want: `{"10":10,"2":2}`},
+		{name: "integer-string", value: M.IS{7: "seven"}, want: `{"7":"seven"}`},
+		{name: "string-string-sorted", value: M.SS{"z": "last", "a": "first"}, want: `{"a":"first","z":"last"}`},
+		{name: "string-bool", value: M.SB{"enabled": true}, want: `{"enabled":true}`},
+		{name: "string-float", value: M.SF{"rate": 1.5}, want: `{"rate":1.5}`},
+		{name: "signed-int-float32", value: map[int64]float32{7: 0.1}, want: `{"7":0.1}`},
+		{name: "unsigned-int-string", value: map[uint64]string{^uint64(0): "max"}, want: `{"18446744073709551615":"max"}`},
+		{name: "string-int8", value: map[string]int8{"small": -8}, want: `{"small":-8}`},
+		{name: "signed-int32-key", value: map[int32]bool{2: true}, want: `{"2":true}`},
+		{name: "unsigned-byte-key", value: map[uint8]string{5: "five"}, want: `{"5":"five"}`},
+		{name: "signed-byte-key", value: map[int8]bool{-2: true}, want: `{"-2":true}`},
+		{name: "signed-short-key", value: map[int16]string{3: "short"}, want: `{"3":"short"}`},
+		{name: "unsigned-short-key", value: map[uint16]int32{4: 4}, want: `{"4":4}`},
+		{name: "unsigned-int32-key", value: map[uint32]string{^uint32(0): "max32"}, want: `{"4294967295":"max32"}`},
+		{name: "signed-byte-scalar", value: int8(-8), want: `-8`},
+		{name: "signed-short-scalar", value: int16(-16), want: `-16`},
+		{name: "signed-int32-scalar", value: int32(-32), want: `-32`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := ToJson(test.value); got != test.want {
+				t.Fatalf("ToJson(%T) = %q, want %q", test.value, got, test.want)
+			}
+		})
 	}
 }

@@ -89,4 +89,77 @@ fn main() {
     }
     assert(case_count == 20);
     assert(failed_cases == 0);
+
+    var integer_bool_map = dictionary<i64, bool> {};
+    integer_bool_map.insert(7, true);
+    assert(X::ToJson(integer_bool_map) == "{\"7\":true}");
+
+    var string_int_map = dictionary<const u8[:], i64> {};
+    string_int_map.insert("identifier", 7);
+    assert(X::ToJson(string_int_map) == "{\"identifier\":7}");
+
+    var integer_int_map = dictionary<i64, i64> {};
+    integer_int_map.insert(2, 2);
+    integer_int_map.insert(10, 10);
+    assert(X::ToJson(integer_int_map) == "{\"10\":10,\"2\":2}");
+
+    var integer_string_map = dictionary<i64, const u8[:]> {};
+    integer_string_map.insert(7, "seven");
+    assert(X::ToJson(integer_string_map) == "{\"7\":\"seven\"}");
+
+    var string_string_map = dictionary<const u8[:], const u8[:]> {};
+    string_string_map.insert("z", "last");
+    string_string_map.insert("a", "first");
+    assert(X::ToJson(string_string_map) == "{\"a\":\"first\",\"z\":\"last\"}");
+
+    var string_bool_map = dictionary<const u8[:], bool> {};
+    string_bool_map.insert("enabled", true);
+    assert(X::ToJson(string_bool_map) == "{\"enabled\":true}");
+
+    var string_float_map = dictionary<const u8[:], f64> {};
+    string_float_map.insert("rate", 1.5);
+    assert(X::ToJson(string_float_map) == "{\"rate\":1.5}");
+
+    var integer_float32_map = dictionary<i64, f32> {};
+    integer_float32_map.insert(7, 0.1);
+    assert(X::ToJson(integer_float32_map) == "{\"7\":0.1}");
+
+    var unsigned_string_map = dictionary<u64, const u8[:]> {};
+    unsigned_string_map.insert(0xFFFFFFFFFFFFFFFF, "max");
+    assert(X::ToJson(unsigned_string_map) == "{\"18446744073709551615\":\"max\"}");
+
+    var string_int8_map = dictionary<const u8[:], i8> {};
+    string_int8_map.insert("small", -8);
+    assert(X::ToJson(string_int8_map) == "{\"small\":-8}");
+
+    let signed_byte: i8 = -8;
+    assert(X::ToJson(signed_byte) == "-8");
+    let signed_short: i16 = -16;
+    assert(X::ToJson(signed_short) == "-16");
+    let signed_i32: i32 = -32;
+    assert(X::ToJson(signed_i32) == "-32");
+
+    var signed_i32_key_map = dictionary<i32, bool> {};
+    signed_i32_key_map.insert(2, true);
+    assert(X::ToJson(signed_i32_key_map) == "{\"2\":true}");
+
+    var unsigned_u8_key_map = dictionary<u8, const u8[:]> {};
+    unsigned_u8_key_map.insert(5, "five");
+    assert(X::ToJson(unsigned_u8_key_map) == "{\"5\":\"five\"}");
+
+    var signed_i8_key_map = dictionary<i8, bool> {};
+    signed_i8_key_map.insert(-2, true);
+    assert(X::ToJson(signed_i8_key_map) == "{\"-2\":true}");
+
+    var signed_i16_key_map = dictionary<i16, const u8[:]> {};
+    signed_i16_key_map.insert(3, "short");
+    assert(X::ToJson(signed_i16_key_map) == "{\"3\":\"short\"}");
+
+    var unsigned_u16_key_map = dictionary<u16, i32> {};
+    unsigned_u16_key_map.insert(4, 4);
+    assert(X::ToJson(unsigned_u16_key_map) == "{\"4\":4}");
+
+    var unsigned_u32_key_map = dictionary<u32, const u8[:]> {};
+    unsigned_u32_key_map.insert(0xFFFFFFFF, "max32");
+    assert(X::ToJson(unsigned_u32_key_map) == "{\"4294967295\":\"max32\"}");
 }

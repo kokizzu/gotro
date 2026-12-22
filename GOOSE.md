@@ -574,6 +574,10 @@ compact JSON.
 Scalar `X::ToJson` overloads accept signed and unsigned integers through 64
 bits, Float32/Float64, booleans, and strings. Unsigned 64-bit values retain
 their full range, and Float32 uses Go's shortest Float32 JSON representation.
+`X::ToJson` also accepts native dictionaries with string, signed-integer, or
+unsigned-integer keys and supported scalar/string values. It quotes integer
+keys as JSON and sorts their text to match Go's JSON map encoding; a
+non-finite float leaves an empty result after Go's marshal error path.
 `X::ToJsonPretty` has matching scalar overloads; scalar output has no added
 indentation, as with Go's `json.MarshalIndent`.
 

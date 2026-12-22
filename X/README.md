@@ -208,7 +208,11 @@ signed and unsigned 64-bit ranges, including values above 2^53 that Go's default
 interface decoding to `float64` may round; larger integer tokens are rejected.
 Scalar Goose overloads also cover signed and unsigned integers through 64 bits,
 Float32/Float64, booleans, and strings. They preserve the full `uint64` range
-and use Go's shortest Float32 JSON representation.
+and use Go's shortest Float32 JSON representation. `X::ToJson` overloads also
+accept native dictionaries with string, signed-integer, or
+unsigned-integer keys and supported scalar/string values. They quote integer
+keys as JSON and sort their text like Go's `encoding/json`; a non-finite float
+leaves an empty result, matching Go's error-return path.
 `X::ToJsonPretty` accepts the same scalar types and emits the same text for a
 scalar value, matching Go's `json.MarshalIndent` behavior.
 
