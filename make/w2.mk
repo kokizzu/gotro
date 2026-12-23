@@ -156,7 +156,7 @@ generate-w2-idna-nfc-tables:
 
 # Exercise Gotro's buffered Goose HTTP client against an isolated local peer.
 test-w2-http-client-redirect: goose-fetch
-	go test -count=1 ./W2 -run '^TestW2NetHTTPClientIDNA(IgnoredCodepoints|CanonicalNormalization|UTS46CompatibilityMapping)$$'
+	go test -count=1 ./W2 -run '^TestW2NetHTTPClientIDNA(IgnoredCodepoints|CanonicalNormalization|UTS46CompatibilityMapping|LookupErrorFallback)$$'
 	node scripts/goose.mjs test-w2-http-client
 
 # Live Goose W2 SOCKS5 HTTP and HTTPS proxy integration.

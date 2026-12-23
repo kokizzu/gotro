@@ -718,18 +718,15 @@ fn ShouldCopySensitiveHeaders(initial_url: const u8[:], destination_url: const u
     let initial_host = initial.host;
     let destination_host = destination.host;
     if w2_http_client_host_has_non_ascii(initial_host) {
-        let ascii_initial_host, initial_valid = IDNALookupToASCII(initial_host);
-        if !initial_valid { return false; }
+        let ascii_initial_host = w2_http_client_idna_lookup_host(initial_host);
         if w2_http_client_host_has_non_ascii(destination_host) {
-            let ascii_destination_host, destination_valid = IDNALookupToASCII(destination_host);
-            if !destination_valid { return false; }
+            let ascii_destination_host = w2_http_client_idna_lookup_host(destination_host);
             return w2_http_client_host_same_or_subdomain(ascii_initial_host, ascii_destination_host);
         }
         return w2_http_client_host_same_or_subdomain(ascii_initial_host, destination_host);
     }
     if w2_http_client_host_has_non_ascii(destination_host) {
-        let ascii_destination_host, valid = IDNALookupToASCII(destination_host);
-        if !valid { return false; }
+        let ascii_destination_host = w2_http_client_idna_lookup_host(destination_host);
         return w2_http_client_host_same_or_subdomain(initial_host, ascii_destination_host);
     }
     return w2_http_client_host_same_or_subdomain(initial_host, destination_host);
@@ -1682,8 +1679,7 @@ fn w2_http_client_proxy_environment_bypass(host: const u8[:], port: i64, no_prox
 
     var canonical_host: u8[>..] = str(host);
     if w2_http_client_host_has_non_ascii(host) {
-        let ascii_host, valid = IDNALookupToASCII(host);
-        if !valid { return false; }
+        let ascii_host = w2_http_client_idna_lookup_host(host);
         canonical_host = str(ascii_host);
     }
     var request_port: u8[>..] = [];
@@ -1745,8 +1741,7 @@ fn w2_http_client_proxy_environment_bypass(host: const u8[:], port: i64, no_prox
             let raw_suffix = pattern[1..];
             var canonical_suffix: u8[>..] = str(".", raw_suffix);
             if w2_http_client_host_has_non_ascii(raw_suffix) {
-                let ascii_suffix, valid = IDNALookupToASCII(raw_suffix);
-                if !valid { continue; }
+                let ascii_suffix = w2_http_client_idna_lookup_host(raw_suffix);
                 canonical_suffix = str(".", ascii_suffix);
             }
             if canonical_host.len > canonical_suffix.len &&
@@ -1757,8 +1752,7 @@ fn w2_http_client_proxy_environment_bypass(host: const u8[:], port: i64, no_prox
         }
         var canonical_pattern: u8[>..] = str(pattern);
         if w2_http_client_host_has_non_ascii(pattern) {
-            let ascii_pattern, valid = IDNALookupToASCII(pattern);
-            if !valid { continue; }
+            let ascii_pattern = w2_http_client_idna_lookup_host(pattern);
             canonical_pattern = str(ascii_pattern);
         }
         if w2_http_client_host_equal(canonical_host, canonical_pattern) { return true; }
@@ -2281,8 +2275,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
 
     let request_host, request_host_ok = IDNAPunycodeToASCII(parsed_url.host);
     if !request_host_ok { return response, w2_http_client_policy_error("idna host"); }
-    let ascii_host, idna_ok = IDNALookupToASCII(parsed_url.host);
-    if !idna_ok { return response, w2_http_client_policy_error("idna host"); }
+    let ascii_host = w2_http_client_idna_lookup_host(parsed_url.host);
     var normalized_url: u8[>..] = [];
     normalized_url.append(if parsed_url.secure { "https://" } else { "http://" });
     normalized_url.append(ascii_host);
@@ -4076,6 +4069,14 @@ fn IDNALookupToASCII(host: const u8[:]) -> u8[>..], bool {
     return IDNAToASCII(lower_host);
 }
 
+// w2_http_client_idna_lookup_host matches net/http's idnaASCII fallback: use
+// the lookup A-label when valid, otherwise preserve the original Unicode host.
+fn w2_http_client_idna_lookup_host(host: const u8[:]) -> u8[>..] {
+    let ascii_host, valid = IDNALookupToASCII(host);
+    if valid { return ascii_host; }
+    return str(host);
+}
+
 fn w2_idna_lookup_map(host: const u8[:]) -> u8[>..], bool {
     if host.len == 0 || host.len > 255 { return [], false; }
     var mapped: u8[>..] = [];
@@ -4083,6 +4084,7 @@ fn w2_idna_lookup_map(host: const u8[:]) -> u8[>..], bool {
     while position < host.len {
         let codepoint, next_position, valid = w2_idna_decode_utf8(host, position);
         if !valid { return [], false; }
+        if w2_idna_noncharacter(codepoint) { return [], false; }
         if codepoint == 0x3002 || codepoint == 0xFF61 {
             mapped.push('.');
         } else if codepoint >= 0xFF01 && codepoint <= 0xFF5E {
@@ -4119,6 +4121,11 @@ fn w2_idna_lookup_map(host: const u8[:]) -> u8[>..], bool {
         position = next_position;
     }
     return mapped, true;
+}
+
+fn w2_idna_noncharacter(codepoint: i64) -> bool {
+    return (codepoint >= 0xFDD0 && codepoint <= 0xFDEF) ||
+        codepoint % 0x10000 == 0xFFFE || codepoint % 0x10000 == 0xFFFF;
 }
 
 fn w2_idna_ignored_codepoint(codepoint: i64) -> bool {

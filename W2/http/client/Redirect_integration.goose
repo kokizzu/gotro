@@ -1621,6 +1621,11 @@ fn verify_idna_cases(port: i64) {
     let ascii_telephone_host, ascii_telephone_ok = W2HttpClient::IDNALookupToASCII("tel.example");
     let telephone_sign_host, telephone_sign_ok = W2HttpClient::IDNALookupToASCII("℡.example");
     assert(ascii_telephone_ok && telephone_sign_ok && telephone_sign_host == ascii_telephone_host);
+    let noncharacter_host = "\xEF\xB7\x90.example";
+    let _, noncharacter_lookup_ok = W2HttpClient::IDNALookupToASCII(noncharacter_host);
+    assert(!noncharacter_lookup_ok);
+    let lookup_fallback_host = W2HttpClient::w2_http_client_idna_lookup_host(noncharacter_host);
+    assert(lookup_fallback_host == noncharacter_host);
 
     let _, invalid_leading_hyphen = W2HttpClient::IDNAToASCII("-invalid.example");
     let _, invalid_empty_label = W2HttpClient::IDNAToASCII("example..test");

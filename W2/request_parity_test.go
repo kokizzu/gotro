@@ -4762,6 +4762,43 @@ func TestW2NetHTTPClientIDNAUTS46CompatibilityMapping(t *testing.T) {
 	}
 }
 
+func TestW2NetHTTPClientIDNALookupErrorFallback(t *testing.T) {
+	const host = "\uFDD0.example"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "idna-fallback-ok")
+	}))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("server listener address: %v", err)
+	}
+	var dialAddress string
+	transport := &http.Transport{
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			dialAddress = address
+			return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+		},
+	}
+	defer transport.CloseIdleConnections()
+	request, err := http.NewRequest(http.MethodGet, "http://"+host+":"+port+"/", nil)
+	if err != nil {
+		t.Fatalf("make request: %v", err)
+	}
+	response, err := (&http.Client{Transport: transport}).Do(request)
+	if err != nil {
+		t.Fatalf("Do with an IDNA lookup error: %v", err)
+	}
+	body, readErr := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "idna-fallback-ok" {
+		t.Fatalf("response = %d %q, %v", response.StatusCode, body, readErr)
+	}
+	if want := net.JoinHostPort(host, port); dialAddress != want {
+		t.Fatalf("DialContext address = %q, want raw host fallback %q", dialAddress, want)
+	}
+}
+
 func TestW2SharedNetHTTPClientHostSanitizationParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_host_sanitization.tsv", 3, "|")
 	if len(rows) != 2 {
