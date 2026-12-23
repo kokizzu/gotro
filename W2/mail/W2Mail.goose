@@ -1,5 +1,6 @@
 import A from "../../A";
 import base64;
+import L from "../../L";
 import S from "../../S";
 import T from "../../T";
 import http from "github.com/kaitk/goose-http@v0.5.10";
@@ -66,6 +67,14 @@ struct SMTPConfig {
     TimeoutMs:       i64         = DefaultTimeoutMs,
     RequireStartTLS: bool        = true,
     TrustedCAPEM:    const u8[:] = "",
+}
+
+struct SMTPBackgroundSendJob {
+    Port:            i64,
+    TimeoutMs:       i64,
+    RequireStartTLS: bool,
+    WithAttachments: bool,
+    Data:            u8[>..],
 }
 
 root struct SMTPTransport {
@@ -778,6 +787,147 @@ fn SendSyncAttachBCC(
         message.Attachments.push(Attachment { Filename: filename, ContentType: content_type, Content: owned_content });
     }
     return SendMessage(config, message);
+}
+
+fn smtp_background_send_job(
+    config:           const SMTPConfig&, bcc: const A::StringList&, subject: const u8[:], html: const u8[:], files: const A::StringList&,
+    with_attachments: bool,
+) -> SMTPBackgroundSendJob {
+    var job = SMTPBackgroundSendJob {
+        Port:            config.Port,
+        TimeoutMs:       config.TimeoutMs,
+        RequireStartTLS: config.RequireStartTLS,
+        WithAttachments: with_attachments,
+        Data:            [],
+    };
+    smtp_background_append_bytes(job.Data, config.Name);
+    smtp_background_append_bytes(job.Data, config.Username);
+    smtp_background_append_bytes(job.Data, config.Password);
+    smtp_background_append_bytes(job.Data, config.Hostname);
+    smtp_background_append_bytes(job.Data, config.TrustedCAPEM);
+    format_uleb(job.Data, A::StringListLen(bcc));
+    for index in A::StringListLen(bcc) { smtp_background_append_bytes(job.Data, A::StringListAt(bcc, index)); }
+    smtp_background_append_bytes(job.Data, subject);
+    smtp_background_append_bytes(job.Data, html);
+    format_uleb(job.Data, A::StringListLen(files));
+    for index in A::StringListLen(files) { smtp_background_append_bytes(job.Data, A::StringListAt(files, index)); }
+    return job;
+}
+
+fn smtp_background_append_bytes(output: u8[>..]&, value: const u8[:]) {
+    format_uleb(output, value.len);
+    output.append(value);
+}
+
+fn smtp_background_read_bytes(data: const u8[:], offset: i64&) -> const u8[:], bool {
+    if offset < 0 || offset >= data.len { return "", false; }
+    let length, header = parse_uleb(data[offset..]);
+    if header <= 0 { return "", false; }
+    offset += header;
+    if length < 0 || length > data.len - offset { return "", false; }
+    let value = data[offset..offset + length];
+    offset += length;
+    return value, true;
+}
+
+fn smtp_background_read_count(data: const u8[:], offset: i64&) -> i64, bool {
+    if offset < 0 || offset >= data.len { return 0, false; }
+    let count, header = parse_uleb(data[offset..]);
+    if header <= 0 { return 0, false; }
+    offset += header;
+    if count < 0 || count > data.len - offset { return 0, false; }
+    return count, true;
+}
+
+thread_fn smtp_background_send_worker(job: SMTPBackgroundSendJob) {
+    var offset: i64 = 0;
+    let name, name_ok = smtp_background_read_bytes(job.Data, offset);
+    let username, username_ok = smtp_background_read_bytes(job.Data, offset);
+    let password, password_ok = smtp_background_read_bytes(job.Data, offset);
+    let hostname, hostname_ok = smtp_background_read_bytes(job.Data, offset);
+    let trusted_ca_pem, ca_ok = smtp_background_read_bytes(job.Data, offset);
+    let bcc_count, bcc_count_ok = smtp_background_read_count(job.Data, offset);
+    if !name_ok || !username_ok || !password_ok || !hostname_ok || !ca_ok || !bcc_count_ok {
+        L::Print("invalid background SMTP job");
+        return;
+    }
+    var bcc = A::NewStringList();
+    for _ in bcc_count {
+        let recipient, recipient_ok = smtp_background_read_bytes(job.Data, offset);
+        if !recipient_ok {
+            L::Print("invalid background SMTP recipient list");
+            return;
+        }
+        A::StringListPush(bcc, recipient);
+    }
+    let subject, subject_ok = smtp_background_read_bytes(job.Data, offset);
+    let html, html_ok = smtp_background_read_bytes(job.Data, offset);
+    let file_count, file_count_ok = smtp_background_read_count(job.Data, offset);
+    if !subject_ok || !html_ok || !file_count_ok {
+        L::Print("invalid background SMTP message");
+        return;
+    }
+    var files = A::NewStringList();
+    for _ in file_count {
+        let path, path_ok = smtp_background_read_bytes(job.Data, offset);
+        if !path_ok {
+            L::Print("invalid background SMTP attachment list");
+            return;
+        }
+        A::StringListPush(files, path);
+    }
+    if offset != job.Data.len {
+        L::Print("background SMTP job has trailing bytes");
+        return;
+    }
+    var config = SMTPConfig {
+        Name:            name,
+        Username:        username,
+        Password:        password,
+        Hostname:        hostname,
+        Port:            job.Port,
+        TimeoutMs:       job.TimeoutMs,
+        RequireStartTLS: job.RequireStartTLS,
+        TrustedCAPEM:    trusted_ca_pem,
+    };
+    var send_error: u8[>..] = [];
+    if job.WithAttachments {
+        send_error = SendSyncAttachBCC(config, bcc, subject, html, files);
+    } else {
+        send_error = SendSyncBCC(config, bcc, subject, html);
+    }
+    let recipients = A::StrJoin(bcc, ", ");
+    if send_error.len > 0 {
+        L::Print(str("background SMTP send failed for ", recipients, "; subject: ", subject, "; ", send_error));
+        return;
+    }
+    if job.WithAttachments {
+        L::Print(str("SendAttachBCC completed ", recipients, "; attachments: ", A::StrJoin(files, " "), "; subject: ", subject));
+    } else {
+        L::Print(str("SendBCC completed ", recipients, "; subject: ", subject));
+    }
+}
+
+// SendBCC snapshots its inputs and starts a Goose thread, matching W's
+// fire-and-forget helper. The returned thread handle can be passed to
+// thread_wait when a caller needs to wait before shutting down.
+fn SendBCC(config: const SMTPConfig&, bcc: const A::StringList&, subject: const u8[:], html: const u8[:]) -> i64 {
+    var no_files = A::NewStringList();
+    let job = smtp_background_send_job(config, bcc, subject, html, no_files, false);
+    var logged_bcc = copy(bcc);
+    L::Print(str("SendBCC started ", A::StrJoin(logged_bcc, ", "), "; subject: ", subject));
+    return thread_spawn(smtp_background_send_worker, job);
+}
+
+// SendAttachBCC snapshots the SMTP settings, recipient list, subject, body,
+// and attachment paths before starting the background send.
+fn SendAttachBCC(
+    config: const SMTPConfig&, bcc: const A::StringList&, subject: const u8[:], html: const u8[:], files: const A::StringList&,
+) -> i64 {
+    let job = smtp_background_send_job(config, bcc, subject, html, files, true);
+    var logged_bcc = copy(bcc);
+    L::Print(str("SendAttachBCC started ", A::StrJoin(logged_bcc, ", "), "; subject: ", subject));
+    return thread_spawn(smtp_background_send_worker, job);
 }
 
 // SendRaw sends a caller-built message without imposing W's signature or To

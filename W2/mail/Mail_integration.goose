@@ -77,6 +77,20 @@ fn main() {
     let typed_attachment_error = W2Mail::SendSyncAttachBCC(config, bcc, "Automatic attachment MIME types", "<p>typed files</p>", typed_files);
     assert(typed_attachment_error.len == 0);
 
+    var async_bcc = A::NewStringList();
+    A::StringListPush(async_bcc, "hidden@example.test");
+    var async_subject: u8[>..] = "Background BCC";
+    var async_html:    u8[>..] = "<p>background BCC</p>";
+    let async_thread = W2Mail::SendBCC(config, async_bcc, async_subject, async_html);
+    A::StringListClear(async_bcc);
+    async_subject = "mutated subject";
+    async_html = "mutated body";
+    thread_wait(async_thread);
+
+    let attach_thread = W2Mail::SendAttachBCC(config, bcc, "Background BCC attachments", "<p>background attachments</p>", typed_files);
+    A::StringListClear(typed_files);
+    thread_wait(attach_thread);
+
     var mismatch = W2Mail::NewMailer("sender@example.test", "fixture-password", "localhost", mismatch_port);
     mismatch.TrustedCAPEM = mismatch_ca_pem;
     mismatch.TimeoutMs = 5000;
