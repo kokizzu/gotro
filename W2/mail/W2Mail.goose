@@ -778,7 +778,10 @@ fn SendSyncAttachBCC(
     for index in A::StringListLen(files) {
         let path = A::StringListAt(files, index);
         var content: u8[>..] = [];
-        if !read_file(path, content) { return str("could not read SMTP attachment: ", path); }
+        if !read_file(path, content) {
+            L::Print(str("SendSyncAttachBCC: skipping unreadable attachment: ", path));
+            continue;
+        }
         let filename = mail_basename(path);
         let content_type = mail_file_content_type(filename);
         let content_start = message.AttachmentStorage.len;

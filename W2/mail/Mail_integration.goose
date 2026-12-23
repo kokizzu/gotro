@@ -36,6 +36,8 @@ fn main() {
     assert(env("GOTRO_W2_MAIL_JSON_PATH", json_path));
     var zip_path: u8[>..] = [];
     assert(env("GOTRO_W2_MAIL_ZIP_PATH", zip_path));
+    var missing_attachment_path: u8[>..] = [];
+    assert(env("GOTRO_W2_MAIL_MISSING_ATTACHMENT_PATH", missing_attachment_path));
 
     var config = W2Mail::NewMailer("sender@example.test", "fixture-password", "localhost", smtp_port);
     config.TrustedCAPEM = ca_pem;
@@ -76,6 +78,11 @@ fn main() {
     A::StringListPush(typed_files, zip_path);
     let typed_attachment_error = W2Mail::SendSyncAttachBCC(config, bcc, "Automatic attachment MIME types", "<p>typed files</p>", typed_files);
     assert(typed_attachment_error.len == 0);
+
+    var missing_files = A::NewStringList();
+    A::StringListPush(missing_files, missing_attachment_path);
+    let missing_attachment_error = W2Mail::SendSyncAttachBCC(config, bcc, "Missing attachment", "<p>body still sent</p>", missing_files);
+    assert(missing_attachment_error.len == 0);
 
     var async_bcc = A::NewStringList();
     A::StringListPush(async_bcc, "hidden@example.test");

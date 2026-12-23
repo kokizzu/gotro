@@ -1889,7 +1889,8 @@ recipients, HTML signature, and optional file attachments. `SendBCC` and
 configuration, recipients, message content, and attachment paths before
 starting. They return a thread handle that callers may pass to `thread_wait`.
 These two helpers require compiled Goose because the current Goose JIT does not
-support threads. `SendMessage` and
+support threads. Like `W.SmtpConfig.SendSyncAttachBCC`, unreadable attachment
+paths are logged and skipped while the message is still sent. `SendMessage` and
 `SendRaw` accept an explicit Goose `Message`; `SendRaw` fills an empty `From`
 with the configured username, matching Go's `SmtpConfig.SendRaw`. `BuildMessage`
 creates MIME headers, encoded Unicode subjects, text/HTML alternatives, and

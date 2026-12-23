@@ -7,6 +7,7 @@ import (
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -95,6 +96,57 @@ func TestMailerSendSyncBCCLocalFixture(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("SMTP fixture did not complete")
+	}
+}
+
+func TestMailerSendSyncAttachBCCMissingFileLocalFixture(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	_, portText, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan smtpFixtureResult, 1)
+	go serveSMTPFixture(listener, result)
+
+	config := &SmtpConfig{
+		Username: "sender@example.test",
+		Password: "fixture-password",
+		Hostname: "localhost",
+		Port:     port,
+	}
+	missingFile := filepath.Join(t.TempDir(), "missing.txt")
+	if got := config.SendSyncAttachBCC([]string{"hidden@example.test"}, "missing attachment", "<p>body still sent</p>", []string{missingFile}); got != "" {
+		t.Fatalf("SendSyncAttachBCC returned %q", got)
+	}
+
+	select {
+	case got := <-result:
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		if strings.Join(got.recipients, ",") != "sender@example.test,hidden@example.test" {
+			t.Fatalf("envelope recipients = %v", got.recipients)
+		}
+		message, err := mail.ReadMessage(strings.NewReader(got.message))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if contentType := strings.ToLower(message.Header.Get("Content-Type")); !strings.HasPrefix(contentType, "text/html") {
+			t.Fatalf("missing attachment changed message Content-Type to %q", contentType)
+		}
+		if strings.Contains(got.message, filepath.Base(missingFile)) {
+			t.Fatalf("missing attachment filename appeared in message: %q", got.message)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("SMTP fixture did not receive message after missing attachment")
 	}
 }
 

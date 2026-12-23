@@ -119,7 +119,7 @@ test-w2-route-constraint-parity:
 
 # Goose SMTP/MIME parity with the synchronous W mail helpers, using a local STARTTLS peer.
 test-w2-mail:
-	go test -count=1 ./W -run '^TestMailerSendSyncBCCLocalFixture$$'
+	go test -count=1 ./W -run '^TestMailerSendSync(BCCLocalFixture|AttachBCCMissingFileLocalFixture)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/mail/Mail_test.goose
 	node scripts/goose.mjs test-w2-mail
 

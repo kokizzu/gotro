@@ -8043,6 +8043,7 @@ async function runW2MailIntegration() {
   const mismatchedCertificate = testCertificate('w2-mail-mismatch', '127.0.0.1', ['wrong.local']);
   const fixtureDirectory = mkdtempSync(path.join(os.tmpdir(), 'gotro-w2-mail-fixture-'));
   const attachmentPath = path.join(fixtureDirectory, 'note.txt');
+  const missingAttachmentPath = path.join(fixtureDirectory, 'missing.txt');
   writeFileSync(attachmentPath, 'attachment-data');
   const audioPath = path.join(fixtureDirectory, 'clip.MP3');
   const jsonPath = path.join(fixtureDirectory, 'data.JSON');
@@ -8175,6 +8176,7 @@ async function runW2MailIntegration() {
         GOTRO_W2_MAIL_AUDIO_PATH: audioPath,
         GOTRO_W2_MAIL_JSON_PATH: jsonPath,
         GOTRO_W2_MAIL_ZIP_PATH: zipPath,
+        GOTRO_W2_MAIL_MISSING_ATTACHMENT_PATH: missingAttachmentPath,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -8194,8 +8196,8 @@ async function runW2MailIntegration() {
       throw new Error(`Goose SMTP integration failed (${result.code ?? result.signal}): ${childOutput}`);
     }
     if (trustedPeer.errors.length > 0) throw new Error(`SMTP fixture errors: ${trustedPeer.errors.join('; ')}`);
-    if (trustedPeer.messages.length !== 5) throw new Error(`SMTP fixture received ${trustedPeer.messages.length} messages`);
-    if (trustedPeer.recipients.join(',') !== 'sender@example.test,hidden@example.test,raw-recipient@example.test,sender@example.test,hidden@example.test,sender@example.test,hidden@example.test,sender@example.test,hidden@example.test') {
+    if (trustedPeer.messages.length !== 6) throw new Error(`SMTP fixture received ${trustedPeer.messages.length} messages`);
+    if (trustedPeer.recipients.join(',') !== 'sender@example.test,hidden@example.test,raw-recipient@example.test,sender@example.test,hidden@example.test,sender@example.test,hidden@example.test,sender@example.test,hidden@example.test,sender@example.test,hidden@example.test') {
       throw new Error(`SMTP envelope recipients = ${trustedPeer.recipients.join(',')}`);
     }
     const message = trustedPeer.messages[0];
@@ -8250,7 +8252,7 @@ async function runW2MailIntegration() {
       || !rawMessage.includes('To: raw-recipient@example.test\r\n')
       || !rawMessage.includes('Subject: SMTP default From\r\n')
       || !rawMessage.includes(Buffer.from('raw body').toString('base64'))
-      || trustedPeer.commands.filter((command) => command === 'MAIL FROM:<sender@example.test>').length !== 5) {
+      || trustedPeer.commands.filter((command) => command === 'MAIL FROM:<sender@example.test>').length !== 6) {
       throw new Error('Goose SendRaw did not default From to the SMTP username in the sent message and envelope');
     }
     const typedAttachmentMessage = parseMIMEEntity(trustedPeer.messages[2]);
@@ -8261,14 +8263,21 @@ async function runW2MailIntegration() {
       || mimeType(typedAttachmentMessage.children[3]) !== 'application/zip') {
       throw new Error(`Goose file attachments did not receive Go MIME types: ${typedAttachmentMessage.children.map((part) => part.headers.get('content-type')).join(', ')}`);
     }
-    const asyncMessage = trustedPeer.messages[3];
+    const missingAttachmentMessage = trustedPeer.messages[3];
+    if (!missingAttachmentMessage.includes('Subject: Missing attachment\r\n')
+      || !missingAttachmentMessage.replace(/\r\n/g, '').includes(Buffer.from('<p>body still sent</p><br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\n <sender@example.test>').toString('base64'))
+      || mimeType(parseMIMEEntity(missingAttachmentMessage)) !== 'text/html'
+      || missingAttachmentMessage.includes('missing.txt') || missingAttachmentMessage.includes('multipart/mixed')) {
+      throw new Error('Goose did not send the mail while omitting its unreadable attachment');
+    }
+    const asyncMessage = trustedPeer.messages[4];
     const expectedBackgroundBody = Buffer.from('<p>background BCC</p><br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\n <sender@example.test>').toString('base64');
     if (!asyncMessage.includes('Subject: Background BCC\r\n') || !asyncMessage.replace(/\r\n/g, '').includes(expectedBackgroundBody)
       || asyncMessage.includes('mutated subject') || asyncMessage.includes('mutated body') || /^Bcc:/im.test(asyncMessage)) {
       throw new Error(`Goose SendBCC background message mismatch: subject=${asyncMessage.includes('Subject: Background BCC\r\n')}, body=${asyncMessage.replace(/\r\n/g, '').includes(expectedBackgroundBody)}, mutated=${asyncMessage.includes('mutated subject') || asyncMessage.includes('mutated body')}, bccHeader=${/^Bcc:/im.test(asyncMessage)}, message=${asyncMessage}`);
     }
-    const asyncAttachmentMessage = parseMIMEEntity(trustedPeer.messages[4]);
-    if (!trustedPeer.messages[4].includes('Subject: Background BCC attachments\r\n')
+    const asyncAttachmentMessage = parseMIMEEntity(trustedPeer.messages[5]);
+    if (!trustedPeer.messages[5].includes('Subject: Background BCC attachments\r\n')
       || mimeType(asyncAttachmentMessage) !== 'multipart/mixed' || asyncAttachmentMessage.children.length !== 4
       || mimeType(asyncAttachmentMessage.children[1]) !== 'audio/mpeg'
       || mimeType(asyncAttachmentMessage.children[2]) !== 'application/json'
