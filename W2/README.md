@@ -1438,6 +1438,10 @@ with a `Host` value that differs from its target. For this `W.Context` path,
 CONNECT uses the explicit `Host` field and an absolute URI with userinfo but no
 host produces an empty authority. Opaque and single-slash absolute targets are
 rejected by fasthttp and remain covered by the separate URL parser tests.
+Named request-cookie lookup has a separate five-case Go/Goose fixture for
+plain and quoted values, first-duplicate selection, tab preservation, and
+missing names. `W2::RequestCookie` follows fasthttp's space-only trimming; run
+`make -s test-w2-request-context-parity` for this focused check.
 `RequestFirstPath` handles origin-form and absolute-form request targets,
 strips the absolute URI authority, and removes the query before returning the
 first path segment. A query before any absolute-form path yields an empty
