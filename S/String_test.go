@@ -578,6 +578,21 @@ func TestRepeatNegativeCount(t *testing.T) {
 	}
 }
 
+func TestRandomPasswordCharacters(t *testing.T) {
+	const chars = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ123456789"
+	for _, length := range []int64{0, 1, 64} {
+		got := RandomPassword(length)
+		if int64(len(got)) != length {
+			t.Fatalf("RandomPassword(%d) length = %d", length, len(got))
+		}
+		for _, character := range got {
+			if !strings.ContainsRune(chars, character) {
+				t.Fatalf("RandomPassword(%d) contains unsupported character %q", length, character)
+			}
+		}
+	}
+}
+
 func TestNumericAndJsonHelpers(t *testing.T) {
 	if ToU("123") != 123 || ToI("123") != 123 || ToInt("123") != 123 {
 		t.Fatalf("ToU/ToI/ToInt mismatch")
@@ -874,10 +889,6 @@ func TestSplitPadValidateAndBoundaries(t *testing.T) {
 	if got := ValidateFilename("safeı/name"); got != "safeıname" {
 		t.Fatalf("ValidateFilename rune-byte compatibility mismatch: %q", got)
 	}
-	if len(RandomPassword(12)) != 12 {
-		t.Fatalf("RandomPassword length mismatch")
-	}
-
 	if got := SplitN("abcdef", 2); !reflect.DeepEqual(got, []string{"ab", "cd", "ef"}) {
 		t.Fatalf("SplitN mismatch: %#v", got)
 	}

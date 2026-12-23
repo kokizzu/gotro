@@ -3,13 +3,13 @@ package S
 // String support package
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 	"unicode"
 
-	"github.com/kokizzu/rand"
 	"github.com/vmihailenco/msgpack/v5"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -667,12 +667,25 @@ func ValidateFilename(str string) string {
 	return res
 }
 
-// RandomPassword create a random password
+// RandomPassword creates a password using operating-system-backed cryptographic randomness.
 func RandomPassword(strlen int64) string {
 	const chars = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ123456789" // l and I removed
-	result := make([]byte, strlen)
-	for i := int64(0); i < strlen; i++ {
-		result[i] = chars[rand.Intn(len(chars))]
+	result := make([]byte, 0, strlen)
+	limit := byte(256 - (256 % len(chars)))
+	var entropy [32]byte
+	for int64(len(result)) < strlen {
+		if _, err := rand.Read(entropy[:]); err != nil {
+			panic(err)
+		}
+		for _, sample := range entropy {
+			if sample >= limit {
+				continue
+			}
+			result = append(result, chars[int(sample)%len(chars)])
+			if int64(len(result)) == strlen {
+				return string(result)
+			}
+		}
 	}
 	return string(result)
 }

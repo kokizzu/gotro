@@ -126,9 +126,9 @@ encode/decode the owned dynamic value type.
 `EncryptPassword` uses the same bcrypt default cost as Go. `CheckPassword`
 returns `bool` in Goose; Go returns the underlying bcrypt error. Both expose
 `CheckPasswordStatus` to distinguish `Valid`, `Mismatch`, and `InvalidHash`.
-`RandomPassword` keeps Go's alphabet and uniform character distribution but
-uses OS entropy instead of Go's `math/rand/v2`; generated passwords are not
-sequence-compatible.
+`RandomPassword` uses OS entropy and rejection sampling for uniform character
+selection in both Go and Goose. Its results are not sequence-compatible with
+the older PRNG-based Go implementation.
 
 ```go
 const MaxStrLenCB63 = 11
