@@ -17,6 +17,14 @@ fn assert_local_offset_matches(unix_seconds: i64, local: T::Location&) {
 }
 
 fn main() {
+    var zoneinfo_fixture_enabled: u8[>..] = [];
+    if env("GOTRO_TIME_ZONEINFO_PARITY", zoneinfo_fixture_enabled) && zoneinfo_fixture_enabled == "1" {
+        var zoneinfo_override = T::Location {};
+        assert(T::LoadLocation("Gotro/ZoneinfoOverride", zoneinfo_override));
+        let zoneinfo_override_offset, zoneinfo_override_ok = T::LocationOffsetAt(0, zoneinfo_override);
+        assert(zoneinfo_override_ok && zoneinfo_override_offset == 1234);
+    }
+
     assert(T::ISO == "2006-01-02T15:04:05.999999");
     assert(T::YMD_HM == "2006-01-02 15:04");
     assert(T::YMD_HMS == "2006-01-02 15:04:05");
@@ -35,6 +43,17 @@ fn main() {
     assert(T::ToDateHourStr(T::EMPTY) == "");
     assert(T::ToHhmmssStr(T::EMPTY) == "");
     assert(T::ToHumanStr(T::EMPTY) == "");
+
+    var empty_utc = T::Location {};
+    assert(T::LoadLocation("", empty_utc));
+    assert(empty_utc.Name == "UTC");
+    let empty_utc_offset, empty_utc_offset_ok = T::LocationOffsetAt(0, empty_utc);
+    assert(empty_utc_offset_ok && empty_utc_offset == 0);
+    var named_utc = T::Location {};
+    assert(T::LoadLocation("UTC", named_utc));
+    assert(named_utc.Name == "UTC");
+    let named_utc_offset, named_utc_offset_ok = T::LocationOffsetAt(0, named_utc);
+    assert(named_utc_offset_ok && named_utc_offset == 0);
 
     var local = T::Location {};
     assert(T::LoadLocation("Local", local));

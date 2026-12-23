@@ -82,27 +82,107 @@ fn UnixAtOffset(unix_seconds: i64, utc_offset_seconds: i64) -> i64, bool {
     return unix_seconds + utc_offset_seconds, true;
 }
 
-// LoadLocation reads an IANA TZif file from the host zoneinfo database.
-// Local reads /etc/localtime. POSIX footer rules cover dates beyond the
-// explicit transition table.
+// LoadLocation follows Go's Unix search order: UTC names, Local, ZONEINFO,
+// then the standard system zoneinfo directories. ZONEINFO may name a
+// directory or Go-compatible uncompressed zip file.
 fn LoadLocation(name: const u8[:], out: Location&) -> bool {
     clear_location(out);
+    if name.len == 0 || name == "UTC" {
+        init_utc_location(out);
+        return true;
+    }
     if name == "Local" {
         return load_location_file("Local", "/etc/localtime", out);
     }
     if !valid_location_name(name) { return false; }
 
+    var zoneinfo_root: u8[>..] = [];
+    if env("ZONEINFO", zoneinfo_root) && zoneinfo_root.len > 0 && LoadLocationFrom(zoneinfo_root, name, out) { return true; }
     if LoadLocationFrom("/usr/share/zoneinfo", name, out) { return true; }
     if LoadLocationFrom("/usr/share/lib/zoneinfo", name, out) { return true; }
     return LoadLocationFrom("/usr/lib/zoneinfo", name, out);
 }
 
-// LoadLocationFrom reads name beneath root, which is useful with a packaged
-// zoneinfo database or an application's own copy.
+// LoadLocationFrom reads name beneath a directory root or from an uncompressed
+// zip file whose path ends in .zip.
 fn LoadLocationFrom(root: const u8[:], name: const u8[:], out: Location&) -> bool {
     clear_location(out);
     if root.len == 0 || !valid_location_name(name) { return false; }
+    if root.len >= 4 && root[root.len - 4..] == ".zip" { return load_location_zip_file(name, root, out); }
     return load_location_file(name, str(root, "/", name), out);
+}
+
+fn init_utc_location(location: Location&) {
+    clear_location(location);
+    location.Name = "UTC";
+    location.Offsets.push(0);
+    location.IsDST.push(false);
+}
+
+// Go's time package also accepts uncompressed ZIP entries for zoneinfo data.
+fn load_location_zip_file(name: const u8[:], zip_path: const u8[:], out: Location&) -> bool {
+    let data = L::ReadFile(zip_path);
+    if data.len < 22 { return false; }
+    let end_record = data.len - 22;
+    let end_signature, signature_ok = location_zip_u32(data, end_record);
+    let comment_length, comment_length_ok = location_zip_u16(data, end_record + 20);
+    if !signature_ok || end_signature != 0x06054B50 || !comment_length_ok || comment_length != 0 { return false; }
+
+    let entry_count, entry_count_ok = location_zip_u16(data, end_record + 10);
+    let directory_size, directory_size_ok = location_zip_u32(data, end_record + 12);
+    let directory_offset, directory_offset_ok = location_zip_u32(data, end_record + 16);
+    if !entry_count_ok || !directory_size_ok || !directory_offset_ok || directory_offset + directory_size > end_record { return false; }
+
+    var cursor = directory_offset;
+    let directory_end = directory_offset + directory_size;
+    for _ in entry_count {
+        if cursor + 46 > directory_end { return false; }
+        let signature, signature_ok = location_zip_u32(data, cursor);
+        if !signature_ok || signature != 0x02014B50 { return false; }
+        let method, method_ok = location_zip_u16(data, cursor + 10);
+        let uncompressed_size, uncompressed_size_ok = location_zip_u32(data, cursor + 24);
+        let name_length, name_length_ok = location_zip_u16(data, cursor + 28);
+        let extra_length, extra_length_ok = location_zip_u16(data, cursor + 30);
+        let entry_comment_length, entry_comment_length_ok = location_zip_u16(data, cursor + 32);
+        let local_offset, local_offset_ok = location_zip_u32(data, cursor + 42);
+        if !method_ok || !uncompressed_size_ok || !name_length_ok || !extra_length_ok || !entry_comment_length_ok || !local_offset_ok {
+            return false;
+        }
+        let entry_end = cursor + 46 + name_length + extra_length + entry_comment_length;
+        if entry_end > directory_end { return false; }
+        let entry_name = data[cursor + 46..cursor + 46 + name_length];
+        cursor = entry_end;
+        if entry_name != name { continue; }
+        if method != 0 || local_offset + 30 > data.len { return false; }
+
+        let local_signature, local_signature_ok = location_zip_u32(data, local_offset);
+        let local_method, local_method_ok = location_zip_u16(data, local_offset + 8);
+        let local_name_length, local_name_length_ok = location_zip_u16(data, local_offset + 26);
+        let local_extra_length, local_extra_length_ok = location_zip_u16(data, local_offset + 28);
+        if !local_signature_ok || !local_method_ok || !local_name_length_ok || !local_extra_length_ok
+            || local_signature != 0x04034B50 || local_method != method || local_name_length != name_length {
+            return false;
+        }
+        let local_name_end = local_offset + 30 + local_name_length;
+        let zone_start = local_name_end + local_extra_length;
+        if local_name_end > data.len || zone_start < local_name_end || zone_start + uncompressed_size > data.len
+            || data[local_offset + 30..local_name_end] != name {
+            return false;
+        }
+        return ParseLocationData(name, data[zone_start..zone_start + uncompressed_size], out);
+    }
+    return false;
+}
+
+fn location_zip_u16(data: u8[:], offset: i64) -> i64, bool {
+    if offset < 0 || offset + 2 > data.len { return 0, false; }
+    return data[offset] | ((data[offset + 1] as i64) << 8), true;
+}
+
+fn location_zip_u32(data: u8[:], offset: i64) -> i64, bool {
+    if offset < 0 || offset + 4 > data.len { return 0, false; }
+    return data[offset] | ((data[offset + 1] as i64) << 8) | ((data[offset + 2] as i64) << 16)
+        | ((data[offset + 3] as i64) << 24), true;
 }
 
 fn load_location_file(name: const u8[:], path: const u8[:], out: Location&) -> bool {

@@ -64,6 +64,34 @@ func TestIsoNanoFormatAtLocationParity(t *testing.T) {
 	}
 }
 
+func TestLoadLocationUTCNames(t *testing.T) {
+	for _, name := range []string{"", "UTC"} {
+		location, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatalf("time.LoadLocation(%q): %v", name, err)
+		}
+		if got := location.String(); got != "UTC" {
+			t.Errorf("time.LoadLocation(%q).String() = %q, want UTC", name, got)
+		}
+		if _, offset := time.Unix(0, 0).In(location).Zone(); offset != 0 {
+			t.Errorf("time.LoadLocation(%q) epoch offset = %d, want 0", name, offset)
+		}
+	}
+}
+
+func TestLoadLocationZoneinfoOverrideFixture(t *testing.T) {
+	if os.Getenv("GOTRO_TIME_ZONEINFO_PARITY") != "1" {
+		t.Skip("run through test-time-zoneinfo-parity with its isolated TZif fixture")
+	}
+	location, err := time.LoadLocation("Gotro/ZoneinfoOverride")
+	if err != nil {
+		t.Fatalf("time.LoadLocation override: %v", err)
+	}
+	if _, offset := time.Unix(0, 0).In(location).Zone(); offset != 1234 {
+		t.Fatalf("ZONEINFO override offset = %d, want 1234", offset)
+	}
+}
+
 func TestEpochAndUnixConverters(t *testing.T) {
 	if got := ToEpoch(`1970-01-02`); got != 86400 {
 		t.Fatalf("ToEpoch mismatch: %d", got)

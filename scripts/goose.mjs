@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { accessSync, constants, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import httpServer from 'node:http';
 import httpsServer from 'node:https';
 import net from 'node:net';
@@ -47,10 +47,16 @@ function findGoose() {
 
 const goose = findGoose();
 
-function invoke(args) {
-  const result = spawnSync(goose, args, { cwd: root, stdio: 'inherit' });
+function invoke(args, env = process.env) {
+  const result = spawnSync(goose, args, { cwd: root, env, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+function invokeChecked(args, env = process.env, label = `Goose ${args.join(' ')}`) {
+  const result = spawnSync(goose, args, { cwd: root, env, stdio: 'inherit' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${label} failed (${result.status})`);
 }
 
 function buildGooseProgram(file, prefix) {
@@ -110,6 +116,99 @@ function portFiles() {
     found.push(...gooseFiles(path.join(root, directory)));
   }
   return found.sort();
+}
+
+function zoneinfoFixtureTzif() {
+  const abbreviation = Buffer.from('GOT\0');
+  const data = Buffer.alloc(44 + 6 + abbreviation.length);
+  data.write('TZif', 0, 'ascii');
+  data.writeUInt32BE(1, 36); // One local-time type.
+  data.writeUInt32BE(abbreviation.length, 40);
+  data.writeInt32BE(1234, 44); // A distinct east-of-UTC fixture offset.
+  data[48] = 0; // Standard time.
+  data[49] = 0; // First abbreviation.
+  abbreviation.copy(data, 50);
+  return data;
+}
+
+function zoneinfoFixtureCrc32(data) {
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function zoneinfoFixtureZip(entryName, data) {
+  const name = Buffer.from(entryName);
+  const crc = zoneinfoFixtureCrc32(data);
+  const local = Buffer.alloc(30 + name.length + data.length);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(data.length, 18);
+  local.writeUInt32LE(data.length, 22);
+  local.writeUInt16LE(name.length, 26);
+  name.copy(local, 30);
+  data.copy(local, 30 + name.length);
+
+  const central = Buffer.alloc(46 + name.length);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt32LE(crc, 16);
+  central.writeUInt32LE(data.length, 20);
+  central.writeUInt32LE(data.length, 24);
+  central.writeUInt16LE(name.length, 28);
+  name.copy(central, 46);
+
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length, 12);
+  end.writeUInt32LE(local.length, 16);
+  return Buffer.concat([local, central, end]);
+}
+
+function runZoneinfoParity() {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'gotro-zoneinfo-parity-'));
+  try {
+    const entryName = 'Gotro/ZoneinfoOverride';
+    const tzif = zoneinfoFixtureTzif();
+    const directoryRoot = path.join(directory, 'directory');
+    const zonePath = path.join(directoryRoot, ...entryName.split('/'));
+    mkdirSync(path.dirname(zonePath), { recursive: true });
+    writeFileSync(zonePath, tzif);
+    const zipPath = path.join(directory, 'zoneinfo.zip');
+    writeFileSync(zipPath, zoneinfoFixtureZip(entryName, tzif));
+
+    invokeChecked(['check', 'T/Time_test.goose']);
+    for (const source of [directoryRoot, zipPath]) {
+      const env = {
+        ...process.env,
+        GOTRO_TIME_ZONEINFO_PARITY: '1',
+        ZONEINFO: source,
+      };
+      console.log(`Go time.LoadLocation ZONEINFO fixture: ${source.endsWith('.zip') ? 'zip' : 'directory'}`);
+      const goTest = spawnSync('go', ['test', '-count=1', './T', '-run', '^TestLoadLocationZoneinfoOverrideFixture$'], {
+        cwd: root,
+        env,
+        stdio: 'inherit',
+      });
+      if (goTest.error) throw goTest.error;
+      if (goTest.status !== 0) throw new Error(`Go ZONEINFO fixture failed (${goTest.status})`);
+      invokeChecked(['run', 'T/Time_test.goose'], env, 'Goose ZONEINFO fixture');
+    }
+    console.log('Go/Goose T ZONEINFO directory and zip fixtures: ok');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+    if (existsSync(directory)) throw new Error(`ZONEINFO fixture scratch remains: ${directory}`);
+    console.log(`Removed exact ZONEINFO fixture scratch: ${directory}`);
+  }
 }
 
 async function runTarantoolIntegration() {
@@ -8415,6 +8514,8 @@ if (operation === 'version') {
   console.log(`Goose run: ${file}`);
   if (file === 'D/Tt/Tarantool_test.goose') invokeCompiled(file);
   else invoke(['run', file]);
+} else if (operation === 'test-time-zoneinfo-parity') {
+  runZoneinfoParity();
 } else if (operation === 'benchmark-z') {
   const file = 'Z/ZTemplate_benchmark.goose';
   for (let repetition = 1; repetition <= 3; repetition += 1) {

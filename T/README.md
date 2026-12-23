@@ -376,14 +376,17 @@ output.
 
 The Goose `T` module can load the host's TZif files with
 `LoadLocation("America/New_York", location)` and resolve an offset for a Unix
-second with `LocationOffsetAt`. `UnixAtLocation` adds that offset to produce
-local wall-clock seconds for the existing UTC formatters. `LocalOffsetAt` and
-`UnixAtLocal` use the platform C runtime for the machine's current local zone;
-the runtime retains its timezone data, so these calls do not reparse TZif
-files. Goose `UnixTo*` helpers and current-time formatters use this path, like
-Go's `time.Unix` and `time.Now`. `LoadLocationFrom` supports an
-application-provided zoneinfo directory, and `ParseLocationData` accepts TZif
-bytes directly.
+second with `LocationOffsetAt`. `LoadLocation("", ...)` and
+`LoadLocation("UTC", ...)` return fixed UTC without reading timezone files.
+For named zones, `LoadLocation` checks the `ZONEINFO` environment override
+first, accepting a directory or an uncompressed ZIP file, then checks the
+common Unix zoneinfo directories. `LoadLocationFrom` accepts either source
+form, and `ParseLocationData` accepts TZif bytes directly. `UnixAtLocation`
+adds a resolved offset to produce local wall-clock seconds for the existing
+UTC formatters. `LocalOffsetAt` and `UnixAtLocal` use the platform C runtime
+for the machine's current local zone; the runtime retains its timezone data,
+so these calls do not reparse TZif files. Goose `UnixTo*` helpers and
+current-time formatters use this path, like Go's `time.Unix` and `time.Now`.
 
 The `To*AtLocation` formatters and `WeekdayAtLocation` / `YearDayAtLocation`
 apply that location directly, including historical offsets and daylight-saving
@@ -396,5 +399,5 @@ The parser uses explicit TZif transition tables and evaluates the POSIX footer
 after the final listed transition. Footer offsets and `Jn`, `n`, and
 `Mm.w.d` transition rules (including signed transition times) are supported,
 with Go's default March/November rules when a daylight abbreviation omits its
-rules. `LoadLocation("Local", ...)` reads `/etc/localtime`; the default IANA
-lookup checks common Unix zoneinfo directories.
+rules. `LoadLocation("Local", ...)` reads `/etc/localtime`; unlike Go's
+`time.Local`, it does not yet resolve a process `TZ` environment override.

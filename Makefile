@@ -20,11 +20,6 @@
 .PHONY: test-i-integer-parity
 .PHONY: test-basic-formatting-parity
 .PHONY: test-l-file-parity
-# Go oracle and Goose tests for ISO fractional formatting with IANA locations.
-test-time-iso-parity:
-	go test -count=1 ./T
-	$(MAKE) -s goose-test-file TEST_FILE=T/Time_test.goose
-
 # Go/Goose parity for the in-memory Dummy session's typed value helpers.
 test-dummy-session-parity:
 	go test -count=1 ./D -run '^TestDummySession'
@@ -142,7 +137,8 @@ test-clickhouse-pool:
 test-clickhouse-native-json-parity:
 	go test -count=1 ./D/Ch -run '^TestClickHouse(NestedTupleMap|ArrayMapTuple|ArrayMapNested|ArrayMapTupleArrays|ArrayMapTupleFieldArrays|ArrayMapNestedTupleFields|ArrayTupleNestedArrayTuple|DeepArrayTuple|FourLevelArrayTuple|FiveLevelArrayTuple)JSONParity$$'
 
-# Redis, W2, and template tests are grouped in make modules.
+# Time, Redis, W2, and template tests are grouped in make modules.
+include make/time.mk
 include make/redis.mk
 include make/z.mk
 include make/w2.mk
