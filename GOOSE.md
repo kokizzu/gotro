@@ -118,6 +118,15 @@ request, `SessionState`, and form-map inputs; debug and HTML formatting also
 take the local date/time text, and dynamic-map formatting returns a validity
 flag. `RequestLogStr` returns the log text without invoking a global logger.
 
+Go `W.Context.AppendBytes`, `AppendBuffer`, and `AppendString` write through a
+Fiber-owned buffer. W2 leaves response bytes with the caller: append to a
+caller-owned growable byte buffer, serialize explicit `X::Any` values with
+`X::AnyToJson`, and pass the body through the response builder. `AppendMap` and
+`AppendAjax` therefore have composable Goose equivalents without another
+Fiber-style `Context` wrapper. Template rendering, layout finishing, error
+pages, and action-chain advancement remain coupled to the Go application's
+Fiber context and lifecycle.
+
 W2's `GenerateGooseConfigSource` also emits the route-aware JavaScript REST
 client and TypeScript declarations from its explicit descriptors. The Goose
 generator carries pointer, array-element pointer, JSON tag, and nested model
