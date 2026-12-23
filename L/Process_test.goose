@@ -27,10 +27,22 @@ fn main() {
     let env_command = LProcess::RunCmd("/usr/bin/printenv", env_args, env_options);
     assert(env_command.status == process::ENDED && env_command.code == 0 && env_command.output == "goose\n");
 
+    var inherited_path: u8[>..] = [];
+    assert(env("PATH", inherited_path) && inherited_path.len > 0);
+    var path_args: const u8[:][>..] = [];
+    path_args.push("PATH");
+    var path_options = process::options();
+    path_options.env.push("PATH=gotro-process-options-override");
+    let path_command = LProcess::RunCmd("/usr/bin/printenv", path_args, path_options);
+    assert(path_command.status == process::ENDED && path_command.output == "gotro-process-options-override\n");
+
     var gotro_options = LProcess::CommandOptions { timeout_ms: 1000, dir: "/tmp", .. };
     gotro_options.env.push("GOTRO_PROCESS_PARITY=goose-command-options");
+    gotro_options.env.push("PATH=gotro-command-options-override");
     let gotro_env_command = LProcess::RunCmdWithOptions("/usr/bin/printenv", env_args, gotro_options);
     assert(gotro_env_command.status == process::ENDED && gotro_env_command.output == "goose-command-options\n");
+    let gotro_path_command = LProcess::RunCmdWithOptions("/usr/bin/printenv", path_args, gotro_options);
+    assert(gotro_path_command.status == process::ENDED && gotro_path_command.output == "gotro-command-options-override\n");
     let gotro_cwd_command = LProcess::RunCmdWithOptions("/usr/bin/pwd", pwd_args, gotro_options);
     assert(gotro_cwd_command.status == process::ENDED && gotro_cwd_command.output == "/tmp\n");
 

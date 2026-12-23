@@ -6,7 +6,17 @@ import (
 )
 
 func TestRunCmdWithOptions(t *testing.T) {
-	result := RunCmdWithOptions("/usr/bin/pwd", nil, CommandOptions{Dir: "/tmp"})
+	t.Setenv("PATH", "gotro-inherited-path")
+	result := RunCmdWithOptions(
+		"/usr/bin/printenv",
+		[]string{"PATH"},
+		CommandOptions{Env: []string{"PATH=gotro-process-override"}},
+	)
+	if result.Status != CommandEnded || result.Code != 0 || string(result.Output) != "gotro-process-override\n" || result.Err != nil {
+		t.Fatalf("environment override result = %#v", result)
+	}
+
+	result = RunCmdWithOptions("/usr/bin/pwd", nil, CommandOptions{Dir: "/tmp"})
 	if result.Status != CommandEnded || result.Code != 0 || string(result.Output) != "/tmp\n" || result.Err != nil {
 		t.Fatalf("working-directory result = %#v", result)
 	}
