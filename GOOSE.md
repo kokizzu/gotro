@@ -2065,10 +2065,13 @@ and string, `i64`, boolean, or `f64` values.
 string values, plus two-element fixed-array elements, and supports byte slices
 encoded as MessagePack binary, string, or numeric arrays. It reuses destination
 storage and matches Go's prefix decoding and partial updates on malformed array
-elements. Goose slices do not distinguish a nil slice from an empty slice, so a
-MessagePack nil root clears the destination to empty. Nested resizable slices
-and resizable values inside typed dictionaries remain unsupported by the
-current Goose type system; use `X::Any` for those nested dynamic values.
+elements. Two-element fixed-array destinations are supported: short arrays
+preserve the untouched destination tail, overlong arrays fail without mutation,
+and a nil root leaves the destination unchanged. Goose slices do not distinguish
+a nil slice from an empty slice, so a MessagePack nil root clears the destination
+to empty. Nested resizable slices and resizable values inside typed dictionaries
+remain unsupported by the current Goose type system; use `X::Any` for those
+nested dynamic values.
 Decoded string slice elements borrow their bytes from the input MessagePack
 buffer.
 `X::ToArr(value, out)` copies a root MessagePack array held by `X::Any` into

@@ -701,6 +701,25 @@ fn FromMsgp<V>(source: const u8[:], destination: dictionary<u64, V>&) -> bool {
     return x_from_msgp_typed_dictionary(source, destination);
 }
 
+// FromMsgp decodes into a two-element fixed array. Short arrays preserve the
+// destination tail, long arrays fail without mutation, and nil leaves it intact.
+fn FromMsgp<T>(source: const u8[:], destination: T[2]&) -> bool {
+    if source.len == 0 { return false; }
+    if source[0] == 0xC0 { return true; }
+    let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
+    if !header_valid || count > 2 { return false; }
+    var cursor = cursor_start;
+    for index in count {
+        let item_value, item_valid = S::MsgpReadValue(source, cursor);
+        if !item_valid { return false; }
+        let item, item_decoded = x_msgp_decode_dictionary_item(source[cursor..item_value.next], default<T>());
+        if !item_decoded { return false; }
+        destination[index] = item;
+        cursor = item_value.next;
+    }
+    return true;
+}
+
 // FromMsgp decodes a MessagePack array into a native Goose slice. This applies
 // to top-level slices; dictionary values remain subject to Goose's resizable
 // dictionary-slot restriction.
