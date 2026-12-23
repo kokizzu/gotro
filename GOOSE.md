@@ -1849,17 +1849,19 @@ default endpoint for an empty address, and return connection errors directly.
 Go's `NewRedisSession` panics on connection failure; the Goose form returns
 `http::Error` explicitly. Goose cannot return the root session value, so
 callers pass the storage explicitly.
-Go's legacy blocking Redis methods retain their original signatures, with
-additive `*Checked` variants for deletion, TTL, string/map/integer reads and
-writes, counters, and list operations that return Redis and transport errors
-directly. They follow Goose's explicit error path while preserving missing-key
-and invalid-integer defaults; `GetMSXChecked` also rejects malformed or
-non-object JSON roots.
-Goose now also exposes those session operations under the Go method names
-(`Del`, `Expiry`, `FadeStr`, `GetStr`, `SetMSX`, `Lrange`, and their checked
-variants) while retaining the `Redis*` names. Goose's Go-named adapters return
-`http::Error` explicitly, including operations whose Go convenience methods
-log errors or return zero values.
+Go's legacy blocking Redis methods retain their signatures. Goose's ordinary
+Go-named wrappers now match their unchecked return behavior: writes/deletes
+return no value; `GetStr`, numeric readers, `GetMSX`, and `Lrange` return
+Go-compatible defaults on errors (empty string, zero or -1, empty map, and
+empty list, respectively). `Lpush`/`Rpush` discard errors. `Del`, `Fade*`,
+`GetStr`, `GetMSX`, `Inc`/`Dec`, and `Set*` log errors where their Go methods
+do.
+This changes the return signatures of Goose's earlier Go-named wrappers;
+callers that read an error from those functions should use the corresponding
+`*Checked` variant or `Redis*` helper. The checked variants preserve direct
+Redis and transport errors, missing-key and invalid-integer defaults, and
+strict `GetMSXChecked` rejection of malformed or non-object JSON. The
+`Redis*` helpers remain available with explicit `http::Error` results.
 `D/Rd/RedisPool.goose` adds bounded event-loop pooling for raw RESP2 commands,
 with 64 KiB request/reply frames and AUTH/SELECT on new sockets. Its standalone
 API routes one endpoint; its Cluster API discovers topology at worker startup,

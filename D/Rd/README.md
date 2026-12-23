@@ -23,17 +23,24 @@ malformed integer text returns zero without a conversion error. Redis transport
 and protocol failures still return an error. Call `RedisGetStr` and `S::AsI`
 when the caller needs to distinguish invalid text from zero.
 
-Go's legacy `RedisSession` methods keep their existing signatures. Additive
-`DelChecked`, `ExpiryChecked`, `FadeStrChecked`/`FadeIntChecked`/
-`FadeMSXChecked`, `GetStrChecked`/`GetIntChecked`/`GetMSXChecked`,
-`IncChecked`/`DecChecked`, `SetStrChecked`/`SetIntChecked`/`SetMSXChecked`/
-`SetMSSChecked`, and `LpushChecked`/`RpushChecked`/`LrangeChecked` return Redis
-and transport errors directly, like Goose's `http::Error` results. Missing
-string keys still return an empty string; malformed integer text still
-converts to zero. `GetMSXChecked` returns an empty map for a missing key and
-rejects malformed JSON or non-object JSON roots. Use the checked list methods
-when `WRONGTYPE` or connection errors must not be silently converted to an
-empty result.
+Goose's ordinary session wrappers now match Go's unchecked return behavior:
+operations such as `SetStr`/`Del` return no value; `GetStr` returns an empty
+string, numeric readers return their Go defaults (`GetInt` and counters return
+zero, while `Expiry` returns -1), `GetMSX` returns an empty map, and `Lrange`
+returns an empty list on errors. `Lpush`/`Rpush` ignore errors. The wrappers
+log errors where the Go helper does. This changes the return signatures of
+Goose's earlier Go-named wrappers; callers that read an `http::Error` from them
+should switch to the corresponding `*Checked` function or `Redis*` helper.
+The checked variants (`DelChecked`, `ExpiryChecked`,
+`FadeStrChecked`/`FadeIntChecked`/`FadeMSXChecked`,
+`GetStrChecked`/`GetIntChecked`/`GetMSXChecked`, `IncChecked`/`DecChecked`,
+`SetStrChecked`/`SetIntChecked`/`SetMSXChecked`/`SetMSSChecked`, and
+`LpushChecked`/`RpushChecked`/`LrangeChecked` preserve direct Redis and
+transport errors. Missing string keys still return an empty string; malformed
+integer text still converts to zero. Unchecked `GetMSX` returns an empty map
+for missing or invalid JSON, while `GetMSXChecked` rejects malformed JSON and
+non-object roots. Use checked list methods when `WRONGTYPE` or connection
+errors must not be silently converted to an empty result.
 
 `RedisGetMSX`, `RedisSetMSX`, and `RedisFadeMSX` also have `X::Any` overloads
 matching Go's dynamic `map[string]any` helpers. These overloads accept only

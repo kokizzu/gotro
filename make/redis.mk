@@ -15,7 +15,7 @@ test-redis-session-close:
 	go test -count=1 D/Rd/ReDiS_session.go D/Rd/ReDiS_session_close_test.go
 	$(MAKE) -s goose-test-redis
 
-# Paired Go and Goose checks for explicit Redis operation error reporting.
+# Go-compatible unchecked Redis wrappers plus explicit checked error paths.
 test-redis-session-error-parity:
 	go test -count=1 ./D/Rd
 	$(MAKE) -s goose-test-redis

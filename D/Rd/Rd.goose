@@ -1389,48 +1389,62 @@ fn Close(session: RedisSession&) {
     RedisClose(session);
 }
 
-// The following adapters mirror the Go RedisSession method names. Goose keeps
-// Redis operations explicit about errors, so operations that Go also exposes
-// as unchecked convenience methods still return http::Error here. The
-// Redis-prefixed entry points remain available for existing callers.
-fn Del(session: RedisSession&, key: const u8[:]) -> http::Error {
-    return RedisDel(session, key);
+fn redis_log_error(session: RedisSession&, error: http::Error, message: const u8[:]) {
+    if error.code == 0 { return; }
+    if error.call == "Redis server" && session.last_error.len > 0 {
+        write_stderr(str(message, ": ", session.last_error, "\n"));
+        return;
+    }
+    write_stderr(str(message, ": ", error.call, "\n"));
+}
+
+// The following adapters match Go's unchecked RedisSession method names and
+// return behavior. Use the *Checked variants or Redis-prefixed helpers when a
+// caller needs the underlying Redis/transport error.
+fn Del(session: RedisSession&, key: const u8[:]) {
+    let error = RedisDel(session, key);
+    redis_log_error(session, error, str("failed to DEL: ", key));
 }
 
 fn DelChecked(session: RedisSession&, key: const u8[:]) -> http::Error {
     return RedisDel(session, key);
 }
 
-fn Expiry(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
-    return RedisExpiry(session, key);
+fn Expiry(session: RedisSession&, key: const u8[:]) -> i64 {
+    let value, _ = RedisExpiry(session, key);
+    return value;
 }
 
 fn ExpiryChecked(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
     return RedisExpiry(session, key);
 }
 
-fn FadeStr(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) -> http::Error {
-    return RedisFadeStr(session, key, value, seconds);
+fn FadeStr(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) {
+    let error = RedisFadeStr(session, key, value, seconds);
+    redis_log_error(session, error, str("failed to SETEX: ", key));
 }
 
 fn FadeStrChecked(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) -> http::Error {
     return RedisFadeStr(session, key, value, seconds);
 }
 
-fn FadeInt(session: RedisSession&, key: const u8[:], value: i64, seconds: i64) -> http::Error {
-    return RedisFadeInt(session, key, value, seconds);
+fn FadeInt(session: RedisSession&, key: const u8[:], value: i64, seconds: i64) {
+    let error = RedisFadeInt(session, key, value, seconds);
+    redis_log_error(session, error, str("failed to SETEX: ", key));
 }
 
 fn FadeIntChecked(session: RedisSession&, key: const u8[:], value: i64, seconds: i64) -> http::Error {
     return RedisFadeInt(session, key, value, seconds);
 }
 
-fn FadeMSX(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) -> http::Error {
-    return RedisFadeMSX(session, key, value, seconds);
+fn FadeMSX(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) {
+    let error = RedisFadeMSX(session, key, value, seconds);
+    redis_log_error(session, error, str("failed to SETEX: ", key));
 }
 
-fn FadeMSX(session: RedisSession&, key: const u8[:], value: X::Any&, seconds: i64) -> http::Error {
-    return RedisFadeMSX(session, key, value, seconds);
+fn FadeMSX(session: RedisSession&, key: const u8[:], value: X::Any&, seconds: i64) {
+    let error = RedisFadeMSX(session, key, value, seconds);
+    redis_log_error(session, error, str("failed to SETEX: ", key));
 }
 
 fn FadeMSXChecked(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) -> http::Error {
@@ -1441,68 +1455,88 @@ fn FadeMSXChecked(session: RedisSession&, key: const u8[:], value: X::Any&, seco
     return RedisFadeMSX(session, key, value, seconds);
 }
 
-fn GetStr(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error {
-    return RedisGetStr(session, key);
+fn GetStr(session: RedisSession&, key: const u8[:]) -> u8[>..] {
+    let value, error = RedisGetStr(session, key);
+    if error.code != 0 {
+        redis_log_error(session, error, str("failed to GET: ", key));
+        return [];
+    }
+    return value;
 }
 
 fn GetStrChecked(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error {
     return RedisGetStr(session, key);
 }
 
-fn GetInt(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
-    return RedisGetInt(session, key);
+fn GetInt(session: RedisSession&, key: const u8[:]) -> i64 {
+    return S::ToI(GetStr(session, key));
 }
 
 fn GetIntChecked(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
     return RedisGetInt(session, key);
 }
 
-fn GetMSX(session: RedisSession&, key: const u8[:]) -> X::Any, http::Error {
-    return RedisGetMSX(session, key);
+fn GetMSX(session: RedisSession&, key: const u8[:]) -> X::Any {
+    let value, error = RedisGetMSX(session, key);
+    if error.code != 0 {
+        redis_log_error(session, error, str("failed to GET JSON map: ", key));
+        let empty, valid = X::AnyMapFromJson("{}");
+        if valid { return empty; }
+        return X::AnyInvalid();
+    }
+    return value;
 }
 
 fn GetMSXChecked(session: RedisSession&, key: const u8[:]) -> X::Any, http::Error {
     return RedisGetMSX(session, key);
 }
 
-fn Inc(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
-    return RedisInc(session, key);
+fn Inc(session: RedisSession&, key: const u8[:]) -> i64 {
+    let value, error = RedisInc(session, key);
+    redis_log_error(session, error, str("failed to INCR: ", key));
+    return value;
 }
 
 fn IncChecked(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
     return RedisInc(session, key);
 }
 
-fn Dec(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
-    return RedisDec(session, key);
+fn Dec(session: RedisSession&, key: const u8[:]) -> i64 {
+    let value, error = RedisDec(session, key);
+    redis_log_error(session, error, str("failed to DECR: ", key));
+    return value;
 }
 
 fn DecChecked(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
     return RedisDec(session, key);
 }
 
-fn SetStr(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
-    return RedisSetStr(session, key, value);
+fn SetStr(session: RedisSession&, key: const u8[:], value: const u8[:]) {
+    let error = RedisSetStr(session, key, value);
+    redis_log_error(session, error, str("failed to SET: ", key));
 }
 
 fn SetStrChecked(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
     return RedisSetStr(session, key, value);
 }
 
-fn SetInt(session: RedisSession&, key: const u8[:], value: i64) -> http::Error {
-    return RedisSetInt(session, key, value);
+fn SetInt(session: RedisSession&, key: const u8[:], value: i64) {
+    let error = RedisSetInt(session, key, value);
+    redis_log_error(session, error, str("failed to SET integer: ", key));
 }
 
 fn SetIntChecked(session: RedisSession&, key: const u8[:], value: i64) -> http::Error {
     return RedisSetInt(session, key, value);
 }
 
-fn SetMSX(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
-    return RedisSetMSX(session, key, value);
+fn SetMSX(session: RedisSession&, key: const u8[:], value: const u8[:]) {
+    let error = RedisSetMSX(session, key, value);
+    redis_log_error(session, error, str("failed to SET JSON map: ", key));
 }
 
-fn SetMSX(session: RedisSession&, key: const u8[:], value: X::Any&) -> http::Error {
-    return RedisSetMSX(session, key, value);
+fn SetMSX(session: RedisSession&, key: const u8[:], value: X::Any&) {
+    let error = RedisSetMSX(session, key, value);
+    redis_log_error(session, error, str("failed to SET JSON map: ", key));
 }
 
 fn SetMSXChecked(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
@@ -1513,32 +1547,34 @@ fn SetMSXChecked(session: RedisSession&, key: const u8[:], value: X::Any&) -> ht
     return RedisSetMSX(session, key, value);
 }
 
-fn SetMSS(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], const u8[:]>&) -> http::Error {
-    return RedisSetMSS(session, key, value);
+fn SetMSS(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], const u8[:]>&) {
+    let error = RedisSetMSS(session, key, value);
+    redis_log_error(session, error, str("failed to SET string map: ", key));
 }
 
 fn SetMSSChecked(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], const u8[:]>&) -> http::Error {
     return RedisSetMSS(session, key, value);
 }
 
-fn Lpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
-    return RedisLpush(session, key, value);
+fn Lpush(session: RedisSession&, key: const u8[:], value: const u8[:]) {
+    let _ = RedisLpush(session, key, value);
 }
 
 fn LpushChecked(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
     return RedisLpush(session, key, value);
 }
 
-fn Rpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
-    return RedisRpush(session, key, value);
+fn Rpush(session: RedisSession&, key: const u8[:], value: const u8[:]) {
+    let _ = RedisRpush(session, key, value);
 }
 
 fn RpushChecked(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
     return RedisRpush(session, key, value);
 }
 
-fn Lrange(session: RedisSession&, key: const u8[:], start: i64, stop: i64) -> A::StringList, http::Error {
-    return RedisLrange(session, key, start, stop);
+fn Lrange(session: RedisSession&, key: const u8[:], start: i64, stop: i64) -> A::StringList {
+    let value, _ = RedisLrange(session, key, start, stop);
+    return value;
 }
 
 fn LrangeChecked(session: RedisSession&, key: const u8[:], start: i64, stop: i64) -> A::StringList, http::Error {
