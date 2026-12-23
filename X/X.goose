@@ -1477,7 +1477,7 @@ fn x_any_map_get_string_case_insensitive_except(
         if !value_valid { return Any { .. }, false; }
         if map_key.kind == S::MSGP_STRING || map_key.kind == S::MSGP_BINARY {
             let key_text = encoded[map_key.bytes_start..map_key.bytes_start + map_key.bytes_len];
-            var matches = S::EqualsIgnoreCase(key_text, wanted);
+            var matches = S::EqualsSimpleFold(key_text, wanted);
             if matches && key_text != wanted {
                 for exact_name in exact_field_names {
                     if key_text == exact_name { matches = false; break; }

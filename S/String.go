@@ -65,6 +65,11 @@ func EqualsIgnoreCase(strFirst, strSecond string) bool {
 	return strFirst == strSecond
 }
 
+// EqualsSimpleFold compares strings using Unicode simple case folding, matching strings.EqualFold.
+func EqualsSimpleFold(strFirst, strSecond string) bool {
+	return strings.EqualFold(strFirst, strSecond)
+}
+
 // Count count how many specific character (first arg) that the string (second arg) contains
 //
 //	S.Count(`komputeer`,`e`))// output int(2)

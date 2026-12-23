@@ -33,6 +33,14 @@ fn main() {
     assert(S::EqualsIgnoreCase("İ", "i"));
     assert(!S::EqualsIgnoreCase("ß", "ss"));
     assert(S::EqualsIgnoreCase("\xFF", "�"));
+    assert(S::EqualsSimpleFold("Σ", "ς"));
+    assert(S::EqualsSimpleFold("K", "k"));
+    assert(S::EqualsSimpleFold("ſ", "s"));
+    assert(S::EqualsSimpleFold("µ", "Μ"));
+    assert(S::EqualsSimpleFold("𐐀", "𐐨"));
+    assert(!S::EqualsSimpleFold("ß", "ss"));
+    assert(S::EqualsSimpleFold("\xFF", "�"));
+    assert(S::EqualsSimpleFold("", ""));
     assert(S::ToLower("GoTro 123") == "gotro 123");
     assert(S::ToUpper("GoTro 123") == "GOTRO 123");
     assert(S::ToLower("ÄBC Ω Я İ 𐐀 ẞ") == "äbc ω я i 𐐨 ß");

@@ -64,6 +64,34 @@ func TestEqualsIgnoreCaseUnicodeParity(t *testing.T) {
 	}
 }
 
+func TestEqualsSimpleFoldUnicodeParity(t *testing.T) {
+	cases := []struct {
+		name  string
+		left  string
+		right string
+		want  bool
+	}{
+		{name: "final sigma folds with capital sigma", left: "Σ", right: "ς", want: true},
+		{name: "Kelvin sign folds with ASCII k", left: "K", right: "k", want: true},
+		{name: "long s folds with ASCII s", left: "ſ", right: "s", want: true},
+		{name: "micro sign folds with Greek mu", left: "µ", right: "Μ", want: true},
+		{name: "supplementary cased rune", left: "𐐀", right: "𐐨", want: true},
+		{name: "simple folding does not expand sharp s", left: "ß", right: "ss", want: false},
+		{name: "invalid UTF-8 maps to replacement rune", left: string([]byte{0xff}), right: "�", want: true},
+		{name: "empty strings", left: "", right: "", want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if want := strings.EqualFold(tc.left, tc.right); want != tc.want {
+				t.Fatalf("strings.EqualFold(%q, %q) = %t, want %t", tc.left, tc.right, want, tc.want)
+			}
+			if got := EqualsSimpleFold(tc.left, tc.right); got != tc.want {
+				t.Fatalf("EqualsSimpleFold(%q, %q) = %t, want %t", tc.left, tc.right, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestMidFunction(t *testing.T) {
 	text := "ABCDE"
 	L.Print(`1` + Mid(text, -1, 1))

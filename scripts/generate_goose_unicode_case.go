@@ -19,6 +19,10 @@ type caseRange struct {
 	lowerDelta, upperDelta int
 }
 
+type simpleFoldMapping struct {
+	codepoint, canonical int
+}
+
 type titleRange struct {
 	first, last, delta int
 }
@@ -38,6 +42,7 @@ type fullCaseMapping struct {
 
 func main() {
 	ranges := make([]caseRange, 0, 800)
+	simpleFolds := make([]simpleFoldMapping, 0, 3000)
 	titles := make([]titleRange, 0, 8)
 	digits := make([]digitRange, 0, 80)
 	letters := make([]titleBreakRange, 0, 700)
@@ -50,6 +55,9 @@ func main() {
 	lowerCaser := cases.Lower(language.English)
 	for codepoint := 0; codepoint <= utf8.MaxRune; codepoint++ {
 		character := rune(codepoint)
+		if canonical := simpleFoldCanonical(character); canonical != character {
+			simpleFolds = append(simpleFolds, simpleFoldMapping{codepoint: codepoint, canonical: int(canonical)})
+		}
 		if isCaseIgnorable(character) {
 			last := len(caseIgnorableRanges) - 1
 			if last >= 0 && caseIgnorableRanges[last].last+1 == codepoint {
@@ -152,6 +160,12 @@ func main() {
 		fmt.Fprintf(&table, "    %d, %d, %d, %d,\n", item.first, item.last, item.lowerDelta, item.upperDelta)
 	}
 	table.WriteString("];\n")
+	fmt.Fprintf(&table, "\n// Go %s Unicode simple-fold canonical mappings (Unicode %s).\nlet UNICODE_SIMPLE_FOLD: i64[%d] = [\n",
+		runtime.Version(), unicode.Version, len(simpleFolds)*2)
+	for _, item := range simpleFolds {
+		fmt.Fprintf(&table, "    %d, %d,\n", item.codepoint, item.canonical)
+	}
+	table.WriteString("];\n")
 	fmt.Fprintf(&table, "\n// Go %s Unicode title word-break data (Unicode %s).\nlet UNICODE_TITLE_BREAK_RANGES: i64[%d] = [\n",
 		runtime.Version(), unicode.Version, len(titleBreaks)*2)
 	for _, item := range titleBreaks {
@@ -227,9 +241,19 @@ func main() {
 	); err != nil {
 		fatal(err)
 	}
-	fmt.Printf("Updated %s with %d Unicode case ranges, %d titlecase exceptions, %d cased ranges, %d case-ignorable ranges, %d full title mappings, %d full lowercase mappings, and %d digit ranges using Go %s (Unicode %s)\n",
-		outputPath, len(ranges), len(titles), len(casedRanges), len(caseIgnorableRanges), len(fullTitleMappings), len(fullLowerMappings), len(digits), runtime.Version(), unicode.Version)
+	fmt.Printf("Updated %s with %d Unicode case ranges, %d simple-fold mappings, %d titlecase exceptions, %d cased ranges, %d case-ignorable ranges, %d full title mappings, %d full lowercase mappings, and %d digit ranges using Go %s (Unicode %s)\n",
+		outputPath, len(ranges), len(simpleFolds), len(titles), len(casedRanges), len(caseIgnorableRanges), len(fullTitleMappings), len(fullLowerMappings), len(digits), runtime.Version(), unicode.Version)
 	fmt.Printf("Updated W2/W2.goose with %d Unicode Letter ranges using Go %s (Unicode %s)\n", len(letters), runtime.Version(), unicode.Version)
+}
+
+func simpleFoldCanonical(character rune) rune {
+	canonical := character
+	for folded := unicode.SimpleFold(character); folded != character; folded = unicode.SimpleFold(folded) {
+		if folded < canonical {
+			canonical = folded
+		}
+	}
+	return canonical
 }
 
 func replaceGeneratedRegion(path, startMarker, endMarker string, generated []byte) error {
