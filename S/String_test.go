@@ -848,6 +848,14 @@ func TestSplitPadValidateAndBoundaries(t *testing.T) {
 	}
 }
 
+func TestRemoveLastNNonPositiveCountKeepsInput(t *testing.T) {
+	for _, count := range []int{-2, -1, 0} {
+		if got := RemoveLastN("abcdef", count); got != "abcdef" {
+			t.Errorf("RemoveLastN with count %d = %q, want original input", count, got)
+		}
+	}
+}
+
 func TestCaseConversions(t *testing.T) {
 	if got := ToTitle("ßETA"); got != "Sseta" {
 		t.Fatalf("ToTitle sharp-s expansion mismatch: %q", got)

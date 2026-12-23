@@ -800,9 +800,13 @@ func RightOfLast(str, substr string) string {
 	return str[pos+len(substr):]
 }
 
-// RemoveLastN remove last n character, not UTF-8 friendly
+// RemoveLastN removes the last n bytes, returns empty if n >= len(str), and
+// leaves str unchanged when n is non-positive. It is not UTF-8 friendly.
 func RemoveLastN(str string, n int) string {
 	m := len(str)
+	if n <= 0 {
+		return str
+	}
 	if n >= m {
 		return ``
 	}

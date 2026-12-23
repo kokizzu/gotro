@@ -182,6 +182,9 @@ fn main() {
     assert(S::DelRight("abcdef", 99) == "");
     assert(S::RemoveLastN("abcdef", 2) == "abcd");
     assert(S::RemoveLastN("abcdef", 99) == "");
+    assert(S::RemoveLastN("abcdef", -1) == "abcdef");
+    assert(S::RemoveLastN("abcdef", -2) == "abcdef");
+    assert(S::RemoveLastN("abcdef", 0) == "abcdef");
     assert(S::Mid("abcdef", 2, 3) == "cde");
     assert(S::Mid("abcdef", -2, 3) == "abc");
     assert(S::Mid("abcdef", 7, 1) == "abcdef");

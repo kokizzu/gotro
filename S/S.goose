@@ -7662,6 +7662,7 @@ fn DelRight(value: u8[:], count: i64) -> u8[>..] {
     return str(value[..value.len - count]);
 }
 
+// RemoveLastN removes trailing bytes; non-positive counts leave the input unchanged.
 fn RemoveLastN(value: u8[:], count: i64) -> u8[>..] {
     if count <= 0 { return str(value); }
     if count >= value.len { return []; }
