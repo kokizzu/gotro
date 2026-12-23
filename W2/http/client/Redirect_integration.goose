@@ -1525,6 +1525,12 @@ fn assert_idna_lookup_error_fallback(host: const u8[:]) {
     assert(fallback_host == host);
 }
 
+fn assert_idna_compatibility_mapping(input: const u8[:], expected: const u8[:]) {
+    let mapped_host, mapped_ok = W2HttpClient::IDNALookupToASCII(input);
+    let expected_host, expected_ok = W2HttpClient::IDNALookupToASCII(expected);
+    assert(mapped_ok && expected_ok && mapped_host == expected_host);
+}
+
 fn verify_idna_cases(port: i64) {
     let fixture = L::ReadFile("W2/testdata/net_http_idna.tsv");
     assert(fixture.len > 0);
@@ -1628,6 +1634,22 @@ fn verify_idna_cases(port: i64) {
     let ascii_telephone_host, ascii_telephone_ok = W2HttpClient::IDNALookupToASCII("tel.example");
     let telephone_sign_host, telephone_sign_ok = W2HttpClient::IDNALookupToASCII("℡.example");
     assert(ascii_telephone_ok && telephone_sign_ok && telephone_sign_host == ascii_telephone_host);
+
+    assert_idna_compatibility_mapping("Ĳ.example", "ij.example");
+    assert_idna_compatibility_mapping("ĳ.example", "ij.example");
+    assert_idna_compatibility_mapping("ﬀ.example", "ff.example");
+    assert_idna_compatibility_mapping("ﬄ.example", "ffl.example");
+    assert_idna_compatibility_mapping("Ⅱ.example", "ii.example");
+    assert_idna_compatibility_mapping("Ⅵ.example", "vi.example");
+    assert_idna_compatibility_mapping("①.example", "1.example");
+
+    let sharp_s_host, sharp_s_ok = W2HttpClient::IDNALookupToASCII("ß.example");
+    let sharp_s_alabel, sharp_s_alabel_ok = W2HttpClient::IDNALookupToASCII("xn--zca.example");
+    let final_sigma_host, final_sigma_ok = W2HttpClient::IDNALookupToASCII("ς.example");
+    let final_sigma_alabel, final_sigma_alabel_ok = W2HttpClient::IDNALookupToASCII("xn--3xa.example");
+    assert(sharp_s_ok && sharp_s_alabel_ok && sharp_s_host == sharp_s_alabel);
+    assert(final_sigma_ok && final_sigma_alabel_ok && final_sigma_host == final_sigma_alabel);
+
     assert_idna_lookup_error_fallback("\xEF\xB7\x90.example");
     assert_idna_lookup_error_fallback("\xEE\x80\x80.example");
     assert_idna_lookup_error_fallback("\xEF\xA3\xBF.example");

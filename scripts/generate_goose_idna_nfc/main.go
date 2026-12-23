@@ -1,8 +1,12 @@
-// Command generate_goose_idna_nfc emits Goose's pinned Unicode NFC tables.
+// Command generate_goose_idna_nfc emits pinned NFC and Go-confirmed IDNA lookup tables.
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,8 +18,8 @@ import (
 
 const (
 	targetPath  = "W2/http/client/idnaunicode/IDNAUnicode.goose"
-	startMarker = "// BEGIN GENERATED IDNA NFC TABLES"
-	endMarker   = "// END GENERATED IDNA NFC TABLES"
+	startMarker = "// BEGIN GENERATED IDNA UNICODE TABLES"
+	endMarker   = "// END GENERATED IDNA UNICODE TABLES"
 )
 
 type classRange struct {
@@ -30,26 +34,44 @@ type composition struct {
 	result  int
 }
 
+type compatibilityMapping struct {
+	codepoint int
+	data      []int
+}
+
+type lookupOracle struct {
+	transport       *http.Transport
+	lastDialAddress string
+}
+
+var errStopLookupOracleDial = errors.New("stop after observing local IDNA transport lookup")
+
 func main() {
-	classRanges, decompositions, decompositionData, compositions := collectTables()
+	classRanges, decompositions, decompositionData, compositions, compatibilityMappings := collectTables()
+	compatibilityIndex, compatibilityData := flattenCompatibilityMappings(compatibilityMappings)
 	var generated strings.Builder
-	fmt.Fprintf(&generated, "// Generated from Unicode %s via golang.org/x/text/unicode/norm.\n", norm.Version)
+	fmt.Fprintf(&generated, "// Generated from Unicode %s via golang.org/x/text/unicode/norm and Go net/http Lookup.\n", norm.Version)
 	writeArray(&generated, "IDNA_NFC_CCC_RANGES", flattenClasses(classRanges))
 	writeArray(&generated, "IDNA_NFC_DECOMP_INDEX", decompositions)
 	writeArray(&generated, "IDNA_NFC_DECOMP_DATA", decompositionData)
 	writeArray(&generated, "IDNA_NFC_COMPOSITIONS", flattenCompositions(compositions))
+	writeArray(&generated, "IDNA_LOOKUP_NFKC_INDEX", compatibilityIndex)
+	writeArray(&generated, "IDNA_LOOKUP_NFKC_DATA", compatibilityData)
 	if err := replaceGeneratedRegion(targetPath, generated.String()); err != nil {
 		fatal(err)
 	}
-	fmt.Printf("Generated Goose IDNA NFC tables from Unicode %s: %d CCC ranges, %d decompositions, %d compositions.\n",
-		norm.Version, len(classRanges), len(decompositions)/3, len(compositions))
+	fmt.Printf("Generated Goose IDNA tables from Unicode %s: %d CCC ranges, %d NFC decompositions, %d compositions, %d Go-confirmed NFKC lookup mappings.\n",
+		norm.Version, len(classRanges), len(decompositions)/3, len(compositions), len(compatibilityMappings))
 }
 
-func collectTables() ([]classRange, []int, []int, []composition) {
+func collectTables() ([]classRange, []int, []int, []composition, []compatibilityMapping) {
 	var classRanges []classRange
 	var decompositions []int
 	var decompositionData []int
 	var compositions []composition
+	var compatibilityMappings []compatibilityMapping
+	oracle := newLookupOracle()
+	defer oracle.transport.CloseIdleConnections()
 	activeRange := classRange{}
 	hasActiveRange := false
 
@@ -60,6 +82,7 @@ func collectTables() ([]classRange, []int, []int, []composition) {
 		var encoded [utf8.UTFMax]byte
 		size := utf8.EncodeRune(encoded[:], codepoint)
 		properties := norm.NFC.Properties(encoded[:size])
+		nfkcProperties := norm.NFKC.Properties(encoded[:size])
 
 		class := int(properties.CCC())
 		if class == 0 {
@@ -78,23 +101,33 @@ func collectTables() ([]classRange, []int, []int, []composition) {
 		}
 
 		decomposition := properties.Decomposition()
-		if len(decomposition) == 0 {
-			continue
+		if len(decomposition) > 0 {
+			runes := []rune(string(decomposition))
+			if len(runes) > 0 {
+				decompositions = append(decompositions, int(codepoint), len(decompositionData), len(runes))
+				for _, r := range runes {
+					decompositionData = append(decompositionData, int(r))
+				}
+				if len(runes) == 2 && norm.NFC.String(string(runes)) == string(codepoint) {
+					compositions = append(compositions, composition{
+						starter: int(runes[0]),
+						mark:    int(runes[1]),
+						result:  int(codepoint),
+					})
+				}
+			}
 		}
-		runes := []rune(string(decomposition))
-		if len(runes) == 0 {
-			continue
-		}
-		decompositions = append(decompositions, int(codepoint), len(decompositionData), len(runes))
-		for _, r := range runes {
-			decompositionData = append(decompositionData, int(r))
-		}
-		if len(runes) == 2 && norm.NFC.String(string(runes)) == string(codepoint) {
-			compositions = append(compositions, composition{
-				starter: int(runes[0]),
-				mark:    int(runes[1]),
-				result:  int(codepoint),
-			})
+
+		if len(nfkcProperties.Decomposition()) > 0 {
+			original := string(encoded[:size])
+			mapped := norm.NFKC.String(original)
+			if mapped != original && oracle.matches(codepoint, mapped) {
+				mapping := make([]int, 0, utf8.RuneCountInString(mapped))
+				for _, r := range mapped {
+					mapping = append(mapping, int(r))
+				}
+				compatibilityMappings = append(compatibilityMappings, compatibilityMapping{codepoint: int(codepoint), data: mapping})
+			}
 		}
 	}
 	if hasActiveRange {
@@ -106,7 +139,40 @@ func collectTables() ([]classRange, []int, []int, []composition) {
 		}
 		return compositions[i].mark < compositions[j].mark
 	})
-	return classRanges, decompositions, decompositionData, compositions
+	return classRanges, decompositions, decompositionData, compositions, compatibilityMappings
+}
+
+func newLookupOracle() *lookupOracle {
+	oracle := &lookupOracle{}
+	oracle.transport = &http.Transport{
+		DisableKeepAlives: true,
+		DialContext: func(_ context.Context, _, address string) (net.Conn, error) {
+			oracle.lastDialAddress = address
+			return nil, errStopLookupOracleDial
+		},
+	}
+	return oracle
+}
+
+func (oracle *lookupOracle) matches(codepoint rune, mapped string) bool {
+	originalHost := "x" + string(codepoint) + ".example"
+	mappedHost := "x" + strings.ToLower(mapped) + ".example"
+	originalAddress := oracle.dialAddress(originalHost)
+	mappedAddress := oracle.dialAddress(mappedHost)
+	return originalAddress != "" && originalAddress == mappedAddress
+}
+
+func (oracle *lookupOracle) dialAddress(host string) string {
+	oracle.lastDialAddress = ""
+	request, err := http.NewRequest(http.MethodGet, "http://"+host+"/", nil)
+	if err != nil {
+		return ""
+	}
+	response, _ := oracle.transport.RoundTrip(request)
+	if response != nil {
+		_ = response.Body.Close()
+	}
+	return oracle.lastDialAddress
 }
 
 func flattenClasses(ranges []classRange) []int {
@@ -123,6 +189,16 @@ func flattenCompositions(items []composition) []int {
 		values = append(values, item.starter, item.mark, item.result)
 	}
 	return values
+}
+
+func flattenCompatibilityMappings(items []compatibilityMapping) ([]int, []int) {
+	index := make([]int, 0, len(items)*3)
+	var data []int
+	for _, item := range items {
+		index = append(index, item.codepoint, len(data), len(item.data))
+		data = append(data, item.data...)
+	}
+	return index, data
 }
 
 func writeArray(output *strings.Builder, name string, values []int) {

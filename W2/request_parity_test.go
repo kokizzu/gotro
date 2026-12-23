@@ -33,6 +33,7 @@ import (
 
 	"github.com/kokizzu/gotro/W"
 	"github.com/valyala/fasthttp"
+	"golang.org/x/text/unicode/norm"
 )
 
 func TestW2GooseNetHTTPFixtureCoverage(t *testing.T) {
@@ -4737,27 +4738,32 @@ func TestW2NetHTTPClientIDNAUTS46CompatibilityMapping(t *testing.T) {
 		}
 		return dialAddress
 	}
-	cases := []struct {
-		input string
-		want  string
-	}{
-		{input: "\u00AA.example", want: "a.example"},
-		{input: "\u00BA.example", want: "o.example"},
-		{input: "\u00B5.example", want: "\u03BC.example"},
-		{input: "\u2160.example", want: "i.example"},
-		{input: "\uFB01.example", want: "fi.example"},
-		{input: "\u00B2.example", want: "2.example"},
-		{input: "\u00B3.example", want: "3.example"},
-		{input: "\u00B9.example", want: "1.example"},
-		{input: "\u207F.example", want: "n.example"},
-		{input: "\uFB02.example", want: "fl.example"},
-		{input: "\uFB03.example", want: "ffi.example"},
-		{input: "\u2163.example", want: "iv.example"},
-		{input: "\u2121.example", want: "tel.example"},
+	compatibilityRunes := []rune{
+		0x00AA, 0x00BA, 0x00B5, 0x2160, 0xFB01, 0x00B2, 0x00B3,
+		0x00B9, 0x207F, 0xFB02, 0xFB03, 0x2163, 0x2121,
+		0x0132, 0x0133, 0xFB00, 0xFB04, 0x2161, 0x2165, 0x2460,
 	}
-	for _, test := range cases {
-		if got, want := dialAddressForHost(test.input), dialAddressForHost(test.want); got != want {
-			t.Errorf("lookup host for %q = %q, mapped host %q = %q", test.input, got, test.want, want)
+	for _, codepoint := range compatibilityRunes {
+		input := string(codepoint)
+		want := strings.ToLower(norm.NFKC.String(input))
+		if got, wantAddress := dialAddressForHost(input+".example"), dialAddressForHost(want+".example"); got != wantAddress {
+			t.Errorf("lookup host for U+%04X = %q, NFKC mapping %q = %q", codepoint, got, want, wantAddress)
+		}
+	}
+
+	deviations := []struct {
+		input  string
+		alabel string
+	}{
+		{input: "ß", alabel: "xn--zca"},
+		{input: "ς", alabel: "xn--3xa"},
+	}
+	for _, test := range deviations {
+		if mapped := norm.NFKC.String(test.input); mapped != test.input {
+			t.Fatalf("NFKC unexpectedly changed deviation %q to %q", test.input, mapped)
+		}
+		if got, want := dialAddressForHost(test.input+".example"), dialAddressForHost(test.alabel+".example"); got != want {
+			t.Errorf("Go lookup deviation %q resolved to %q, want preserved A-label %q", test.input, got, want)
 		}
 	}
 }

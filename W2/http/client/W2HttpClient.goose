@@ -4058,7 +4058,7 @@ fn IDNAPunycodeToASCII(host: const u8[:]) -> u8[>..], bool {
 }
 
 // IDNALookupToASCII applies Go's lowercase, width, separator, ignored-codepoint,
-// selected compatibility, and NFC mappings before encoding. Other UTS #46
+// Go-confirmed compatibility, and NFC mappings before encoding. Other UTS #46
 // mappings and complete IDNA validation remain unsupported.
 fn IDNALookupToASCII(host: const u8[:]) -> u8[>..], bool {
     let mapped_host, mapping_ok = w2_idna_lookup_map(host);
@@ -4089,34 +4089,10 @@ fn w2_idna_lookup_map(host: const u8[:]) -> u8[>..], bool {
             mapped.push('.');
         } else if codepoint >= 0xFF01 && codepoint <= 0xFF5E {
             mapped.push((codepoint - 0xFEE0) as! u8);
-        } else if codepoint == 0x00AA {
-            mapped.append("a");
-        } else if codepoint == 0x00BA {
-            mapped.append("o");
-        } else if codepoint == 0x00B5 {
-            mapped.append("μ");
-        } else if codepoint == 0x2160 {
-            mapped.append("i");
-        } else if codepoint == 0xFB01 {
-            mapped.append("fi");
-        } else if codepoint == 0x00B2 {
-            mapped.append("2");
-        } else if codepoint == 0x00B3 {
-            mapped.append("3");
-        } else if codepoint == 0x00B9 {
-            mapped.append("1");
-        } else if codepoint == 0x207F {
-            mapped.append("n");
-        } else if codepoint == 0xFB02 {
-            mapped.append("fl");
-        } else if codepoint == 0xFB03 {
-            mapped.append("ffi");
-        } else if codepoint == 0x2163 {
-            mapped.append("iv");
-        } else if codepoint == 0x2121 {
-            mapped.append("tel");
         } else if !w2_idna_ignored_codepoint(codepoint) {
-            mapped.append(host[position..next_position]);
+            if !IDNAUnicode::AppendLookupCompatibilityMapping(codepoint, mapped) {
+                mapped.append(host[position..next_position]);
+            }
         }
         position = next_position;
     }

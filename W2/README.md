@@ -1182,16 +1182,20 @@ Goose's HTTP/2 branch of Go's test is not covered. Lookup mapping covers case,
 fullwidth ASCII, Unicode dot separators, and the UTS #46 ignored code points
 U+00AD, U+034F, U+200B, U+2060, U+FE00–U+FE0F, and U+FEFF. The local Go
 transport oracle and Goose integration verify those ignored characters resolve
-to the same A-label. Selected compatibility mappings U+00AA→`a`, U+00BA→`o`,
-U+00B5→`μ`, U+2160→`i`, U+FB01→`fi`, U+00B2→`2`, U+00B3→`3`, U+00B9→`1`,
-U+207F→`n`, U+FB02→`fl`, U+FB03→`ffi`, U+2163→`iv`, and U+2121→`tel` are
-also verified against Go's local transport lookup. NFC normalization uses
-generated Unicode 15.0.0 canonical-decomposition, combining-class ordering, and
-composition tables, plus algorithmic Hangul handling. The paired Go transport
-oracle and Goose integration verify precomposed/decomposed
-`bücher`, reordered combining marks for `ḉ`, and decomposed Hangul `각` resolve
-to the same A-label. Regenerate the tables from the pinned `golang.org/x/text`
-dependency with `make -s generate-w2-idna-nfc-tables`. Other UTS #46 mappings
+to the same A-label. Lookup compatibility mappings are generated from the
+pinned `golang.org/x/text/unicode/norm` Unicode 15.0.0 NFKC data, then filtered
+by Go's local `net/http` transport oracle so a mapping is included only when the
+NFKC form and the original code point resolve to the same dial address. The
+generator stops at a custom `DialContext` and makes no network connection.
+Twenty paired cases cover the mapped compatibility examples, including
+ordinal letters, superscripts, Roman numerals, ligatures, and the telephone
+sign. The nontransitional deviations `ß` and Greek final sigma remain unchanged
+and resolve to their expected A-labels. NFC normalization uses generated
+canonical-decomposition, combining-class ordering, and composition tables, plus
+algorithmic Hangul handling. The paired Go transport oracle and Goose
+integration verify precomposed/decomposed `bücher`, reordered combining marks
+for `ḉ`, and decomposed Hangul `각` resolve to the same A-label. Regenerate the
+tables with `make -s generate-w2-idna-nfc-tables`. Other UTS #46 mapping statuses
 and complete IDNA validation remain unsupported. Unicode noncharacters and
 private-use code points are rejected by the lookup mapper; as in Go's
 `net/http`, the request path preserves the original host for transport
