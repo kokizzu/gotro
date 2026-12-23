@@ -4084,7 +4084,7 @@ fn w2_idna_lookup_map(host: const u8[:]) -> u8[>..], bool {
     while position < host.len {
         let codepoint, next_position, valid = w2_idna_decode_utf8(host, position);
         if !valid { return [], false; }
-        if w2_idna_noncharacter(codepoint) { return [], false; }
+        if w2_idna_lookup_disallowed_codepoint(codepoint) { return [], false; }
         if codepoint == 0x3002 || codepoint == 0xFF61 {
             mapped.push('.');
         } else if codepoint >= 0xFF01 && codepoint <= 0xFF5E {
@@ -4123,9 +4123,13 @@ fn w2_idna_lookup_map(host: const u8[:]) -> u8[>..], bool {
     return mapped, true;
 }
 
-fn w2_idna_noncharacter(codepoint: i64) -> bool {
-    return (codepoint >= 0xFDD0 && codepoint <= 0xFDEF) ||
+fn w2_idna_lookup_disallowed_codepoint(codepoint: i64) -> bool {
+    let noncharacter = (codepoint >= 0xFDD0 && codepoint <= 0xFDEF) ||
         codepoint % 0x10000 == 0xFFFE || codepoint % 0x10000 == 0xFFFF;
+    let private_use = (codepoint >= 0xE000 && codepoint <= 0xF8FF) ||
+        (codepoint >= 0xF0000 && codepoint <= 0xFFFFD) ||
+        (codepoint >= 0x100000 && codepoint <= 0x10FFFD);
+    return noncharacter || private_use;
 }
 
 fn w2_idna_ignored_codepoint(codepoint: i64) -> bool {
