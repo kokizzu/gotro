@@ -601,6 +601,9 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 		if _, ok := AsI(input); ok {
 			t.Errorf("AsI(%q) should reject malformed base-10 input", input)
 		}
+		if _, ok := AsU(input); ok {
+			t.Errorf("AsU(%q) should reject malformed base-10 input", input)
+		}
 		if _, ok := AsUint64(input); ok {
 			t.Errorf("AsUint64(%q) should reject malformed base-10 input", input)
 		}
@@ -625,6 +628,15 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 	}
 	if _, ok := AsI("x"); ok {
 		t.Fatalf("AsI invalid should fail")
+	}
+	if got, ok := AsI("-9223372036854775808"); !ok || got != -1<<63 {
+		t.Fatalf("AsI minimum boundary mismatch: %d %v", got, ok)
+	}
+	if got, ok := AsI("9223372036854775807"); !ok || got != 1<<63-1 {
+		t.Fatalf("AsI maximum boundary mismatch: %d %v", got, ok)
+	}
+	if got := ToU("18446744073709551615"); got != ^uint64(0) {
+		t.Fatalf("ToU maximum boundary mismatch: %d", got)
 	}
 	if ToF("12.5") != 12.5 {
 		t.Fatalf("ToF mismatch")
@@ -705,6 +717,24 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 	}
 	if got, ok := AsF("Inf"); !ok || !(got > 1e308) {
 		t.Fatalf("AsF infinity mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("+iNfInItY"); !ok || !math.IsInf(got, 1) {
+		t.Fatalf("AsF positive infinity spelling mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("-INFINITY"); !ok || !math.IsInf(got, -1) {
+		t.Fatalf("AsF negative infinity spelling mismatch: %g %v", got, ok)
+	}
+	if _, ok := AsF(" 1.5"); ok {
+		t.Fatalf("AsF should reject leading whitespace")
+	}
+	if _, ok := AsF("1.5\u00a0"); ok {
+		t.Fatalf("AsF should reject trailing Unicode whitespace")
+	}
+	if got, ok := AsF("1e-1000"); !ok || got != 0 {
+		t.Fatalf("AsF decimal underflow mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("5e-324"); !ok || got <= 0 {
+		t.Fatalf("AsF smallest decimal subnormal mismatch: %g %v", got, ok)
 	}
 	if got, ok := AsF("NaN"); !ok || got == got {
 		t.Fatalf("AsF NaN mismatch: %g %v", got, ok)

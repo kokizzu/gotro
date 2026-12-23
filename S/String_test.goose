@@ -87,12 +87,17 @@ fn main() {
     assert(negative_unsigned_zero_ok && negative_unsigned_zero == 0 && !negative_uint64_zero_ok);
     for invalid_integer in ["", "+", "-", " 1", "1 ", "1_0", "0x10", "١"] {
         let _, signed_integer_ok = S::AsI(invalid_integer);
+        let _, signed_unsigned_ok = S::AsU(invalid_integer);
         let _, unsigned_integer_ok = S::AsUint64(invalid_integer);
-        assert(!signed_integer_ok && !unsigned_integer_ok);
+        assert(!signed_integer_ok && !signed_unsigned_ok && !unsigned_integer_ok);
     }
     assert(S::ToI("9223372036854775808") == 9223372036854775807);
     let signed, signed_ok = S::AsI("922");
     assert(signed_ok && signed == 922);
+    let signed_minimum, signed_minimum_ok = S::AsI("-9223372036854775808");
+    assert(signed_minimum_ok && signed_minimum == -9223372036854775808);
+    let signed_maximum, signed_maximum_ok = S::AsI("9223372036854775807");
+    assert(signed_maximum_ok && signed_maximum == 9223372036854775807);
     let signed_overflow, signed_overflow_ok = S::AsI("9223372036854775808");
     assert(!signed_overflow_ok && signed_overflow == 9223372036854775807);
     assert(S::ToI("-9223372036854775809") == -9223372036854775808);
@@ -104,6 +109,7 @@ fn main() {
     assert(S::ToU("18446744073709551616") == 18446744073709551615);
     let uint64_max, uint64_max_ok = S::AsUint64("18446744073709551615");
     assert(uint64_max_ok && uint64_max == 18446744073709551615);
+    assert(S::ToU("18446744073709551615") == 18446744073709551615);
     let uint64_overflow, uint64_overflow_ok = S::AsUint64("18446744073709551616");
     assert(!uint64_overflow_ok && uint64_overflow == 18446744073709551615);
     let negative_uint64, negative_uint64_ok = S::AsUint64("-1");
@@ -149,6 +155,13 @@ fn main() {
     assert(!float_overflow_ok && float_overflow > 1e308);
     let positive_infinity, positive_infinity_ok = S::AsF("Inf");
     assert(positive_infinity_ok && positive_infinity > 1e308);
+    let positive_infinity_long, positive_infinity_long_ok = S::AsF("+iNfInItY");
+    assert(positive_infinity_long_ok && positive_infinity_long > 1e308);
+    let negative_infinity_long, negative_infinity_long_ok = S::AsF("-INFINITY");
+    assert(negative_infinity_long_ok && negative_infinity_long < -1e308);
+    let _, leading_space_float_ok = S::AsF(" 1.5");
+    let _, trailing_unicode_space_float_ok = S::AsF("1.5\xC2\xA0");
+    assert(!leading_space_float_ok && !trailing_unicode_space_float_ok);
     let not_a_number, not_a_number_ok = S::AsF("NaN");
     assert(not_a_number_ok && not_a_number != not_a_number);
     let lowercase_nan, lowercase_nan_ok = S::AsF("nan");
@@ -162,6 +175,8 @@ fn main() {
     assert(negative_infinity_ok && negative_infinity < -1e308);
     let float_underflow, float_underflow_ok = S::AsF("1e-1000");
     assert(float_underflow_ok && float_underflow == 0.0);
+    let decimal_subnormal, decimal_subnormal_ok = S::AsF("5e-324");
+    assert(decimal_subnormal_ok && decimal_subnormal > 0.0);
     let _, signed_nan_ok = S::AsF("+NaN");
     assert(!signed_nan_ok);
     let _, float_bad = S::AsF("1.2x");
