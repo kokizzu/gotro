@@ -176,6 +176,31 @@ func TestEpochAndUnixConverters(t *testing.T) {
 	if got := UnixToHumanStr(negativeOneAndHalf); got != time.Unix(int64(negativeOneAndHalf), 0).Format(HUMAN) {
 		t.Fatalf("UnixToHumanStr negative fraction mismatch: %q", got)
 	}
+
+	for _, extendedYear := range []struct {
+		name    string
+		seconds int64
+	}{
+		{name: "five-digit year", seconds: time.Date(10000, time.June, 1, 12, 0, 0, 0, time.UTC).Unix()},
+		{name: "negative year", seconds: time.Date(-1, time.June, 1, 12, 0, 0, 0, time.UTC).Unix()},
+	} {
+		formattedTime := time.Unix(extendedYear.seconds, 0)
+		for _, tc := range []struct {
+			name string
+			got  string
+			want string
+		}{
+			{name: "file", got: UnixToFile(extendedYear.seconds), want: formattedTime.Format(FILE)},
+			{name: "date-time", got: UnixToDateTimeStr(float64(extendedYear.seconds)), want: formattedTime.Format(YMD_HMS)},
+			{name: "date", got: UnixToDateStr(float64(extendedYear.seconds)), want: formattedTime.Format(YMD)},
+			{name: "human date", got: UnixToHumanDateStr(float64(extendedYear.seconds)), want: formattedTime.Format(HUMAN_DATE)},
+			{name: "human date-time", got: UnixToHumanStr(float64(extendedYear.seconds)), want: formattedTime.Format(HUMAN)},
+		} {
+			if tc.got != tc.want {
+				t.Errorf("Unix conversion %s %s mismatch: got %q, want %q", extendedYear.name, tc.name, tc.got, tc.want)
+			}
+		}
+	}
 }
 
 func TestNowBasedHelpers(t *testing.T) {

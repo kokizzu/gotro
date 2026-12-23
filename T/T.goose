@@ -776,15 +776,11 @@ fn ToHhmmssStr(timestamp: Timestamp) -> u8[>..] {
 
 fn UnixToFile(unix_seconds: i64) -> u8[>..] {
     let text = unix_datetime_str(local_unix_seconds(unix_seconds));
-    var result: u8[>..] = [];
-    result.append(text[0..4]);
-    result.append(text[5..7]);
-    result.append(text[8..10]);
-    result.push('_');
-    result.append(text[11..13]);
-    result.append(text[14..16]);
-    result.append(text[17..19]);
-    return result;
+    let space = find(text, " ");
+    assert(space > 0);
+    let year, month, day = unix_date_components(text[..space]);
+    let clock = text[space + 1..];
+    return str(year, month, day, "_", clock[0..2], clock[3..5], clock[6..8]);
 }
 
 fn UnixToDateTimeStr(unix_seconds: i64) -> u8[>..] {
@@ -805,16 +801,16 @@ fn UnixToDateStr(unix_seconds: f64) -> u8[>..] {
 
 fn UnixToHumanDateStr(unix_seconds: i64) -> u8[>..] {
     let text = unix_date_str(local_unix_seconds(unix_seconds));
-    let year, year_ok = parse_int(text[0..4]);
-    let month, month_ok = parse_int(text[5..7]);
-    let day, day_ok = parse_int(text[8..10]);
-    assert(year_ok && month_ok && day_ok);
+    let year, month_text, day_text = unix_date_components(text);
+    let month, month_ok = parse_int(month_text);
+    let day, day_ok = parse_int(day_text);
+    assert(month_ok && day_ok);
     var result: u8[>..] = [];
     format_int(result, day);
     result.push(' ');
     result.append(month_name(month));
     result.push(' ');
-    format_int(result, year, 10, 4, '0');
+    result.append(year);
     return result;
 }
 
@@ -831,20 +827,33 @@ fn UnixToHumanStr(unix_seconds: f64) -> u8[>..] {
 }
 
 fn unix_to_human_str(unix_seconds: i64) -> u8[>..] {
-    let date = unix_date_str(unix_seconds);
-    let year, year_ok = parse_int(date[0..4]);
-    let month, month_ok = parse_int(date[5..7]);
-    let day, day_ok = parse_int(date[8..10]);
-    assert(year_ok && month_ok && day_ok);
     let time = unix_datetime_str(unix_seconds);
+    let space = find(time, " ");
+    assert(space > 0);
+    let year, month_text, day_text = unix_date_components(time[..space]);
+    let month, month_ok = parse_int(month_text);
+    let day, day_ok = parse_int(day_text);
+    assert(month_ok && day_ok);
     var result: u8[>..] = [];
     format_int(result, day);
     result.push('-');
     result.append(month_name(month));
     result.push('-');
-    format_int(result, year, 10, 4, '0');
-    result.append(time[10..]);
+    result.append(year);
+    result.push(' ');
+    result.append(time[space + 1..]);
     return result;
+}
+
+fn unix_date_components(date: const u8[:]) -> const u8[:], const u8[:], const u8[:] {
+    assert(date.len > 0);
+    var year_end = find(date, "-");
+    if date[0] == '-' { year_end = find(date[1..], "-") + 1; }
+    assert(year_end > 0 && year_end + 1 < date.len);
+    let month_separator = find(date[year_end + 1..], "-");
+    assert(month_separator > 0);
+    let month_end = year_end + 1 + month_separator;
+    return date[..year_end], date[year_end + 1..month_end], date[month_end + 1..];
 }
 
 fn ToHumanStr(unix_seconds: i64) -> u8[>..] {
