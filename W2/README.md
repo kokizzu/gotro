@@ -144,6 +144,32 @@ so keep the figures as a local reference and repeat on an idle host before
 choosing a backend for production. Run `make -s benchmark-w2-breeze` to repeat
 the five-run comparison.
 
+#### Breeze v2 comparison
+
+The v2.5.4 fixture uses the same generated `GET /api/echo/:user` route and
+request as Fiber v2.52.14. Five one-second repetitions alternated which
+framework ran first. Go 1.27.4 used four client workers and four gnet event
+loops. Latency, CPU, and runtime memory are sampled in the same process as the
+client and server. At run time the host had 42 GiB available RAM, all 15 GiB of
+swap in use, and no current full-memory PSI stall; these are local results.
+
+| Backend | Median throughput (range) | Median ns/op | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fiber v2.52.14 | 51,812 req/s (51,164–53,453) | 19,301 | 64.162 µs | 185.065 µs | 267.797 µs |
+| Breeze v2.5.4 | 35,931 req/s (33,526–38,043) | 27,831 | 93.312 µs | 192.935 µs | 314.529 µs |
+
+| Backend | Median CPU/request | Peak heap | Peak runtime total | B/op | allocs/op |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fiber v2.52.14 | 81.052 µs | 2.891 MiB | 17.87 MiB | 7,103 | 98 |
+| Breeze v2.5.4 | 115.342 µs | 4.099 MiB | 18.12 MiB | 6,522 | 96 |
+
+All five pairs favored Fiber for this generated W2 handler: Breeze v2 median
+throughput was about 31% lower, despite using two fewer allocations and fewer
+bytes per operation. Keep Fiber as the default. Breeze v2 remains available as
+an opt-in backend for apps that want to evaluate its other features; this
+measurement does not establish it as a faster W2 replacement. Repeat with
+`make -s benchmark-w2-breeze-v2` on an idle host before comparing new changes.
+
 ### Generated JavaScript REST client
 
 Call `GenerateApiClient` from the domain directory to create
