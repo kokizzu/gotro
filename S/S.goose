@@ -6479,7 +6479,7 @@ fn MergeMailContactEmails(name: u8[:], addresses: u8[:]) -> A::StringList {
     let parts = Split(addresses, ",");
     var result = A::NewStringList();
     for address in parts {
-        let trimmed = trim(address);
+        let trimmed = Trim(address);
         if trimmed.len > 0 { A::StringListPush(result, str(safe_name, "<", trimmed, ">")); }
     }
     return result;

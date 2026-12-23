@@ -804,18 +804,30 @@ func TestSplitPadValidateAndBoundaries(t *testing.T) {
 	if got := MergeMailContactEmails("Foo,Bar", "a@x.com, b@y.com , "); !reflect.DeepEqual(got, []string{"Foo_Bar<a@x.com>", "Foo_Bar<b@y.com>"}) {
 		t.Fatalf("MergeMailContactEmails mismatch: %#v", got)
 	}
+	if got := MergeMailContactEmails("Unicode", "\u00a0one@example.com\u00a0,\u2003two@example.com\u3000"); !reflect.DeepEqual(got, []string{"Unicode<one@example.com>", "Unicode<two@example.com>"}) {
+		t.Fatalf("MergeMailContactEmails Unicode whitespace mismatch: %#v", got)
+	}
 
 	if ValidateIdent("ab-c_1!") != "abc_1" {
 		t.Fatalf("ValidateIdent mismatch")
 	}
+	if got := ValidateIdent("a𝟠_9"); got != "a_9" {
+		t.Fatalf("ValidateIdent Unicode mismatch: %q", got)
+	}
 	if ValidateEmail("a.b+1@example.com") == "" || ValidateEmail("bad@@example.com") != "" || ValidateEmail("a@exa^mple.com") != "" {
 		t.Fatalf("ValidateEmail mismatch")
+	}
+	if ValidateEmail("@") != "@" || ValidateEmail("a@b@c") != "" || ValidateEmail("a@b/c") != "" {
+		t.Fatalf("ValidateEmail boundary mismatch")
 	}
 	if ValidatePhone("+62 (812)-a3") != "+62 812-3" {
 		t.Fatalf("ValidatePhone mismatch")
 	}
 	if ValidatePhone("+62 (١٢٣)-a3") != "+62 ١٢٣-3" {
 		t.Fatalf("ValidatePhone Unicode digit mismatch")
+	}
+	if got := ValidatePhone("+１２３²٩"); got != "+１２３٩" {
+		t.Fatalf("ValidatePhone Unicode digit-category mismatch: %q", got)
 	}
 	if ValidateFilename("ab/c:d, e.txt") != "abcd, e.txt" {
 		t.Fatalf("ValidateFilename mismatch")
