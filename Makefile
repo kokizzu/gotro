@@ -408,9 +408,9 @@ test-x-any-json-pretty-parity:
 	go test -count=1 ./X -run '^Test(AnyJsonPrettyParityFixture|ToJsonPrettyTypedMapParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyJsonPrettyParity_test.goose
 
-# Go/Goose compact JSON serialization parity for X::Any and native typed maps.
+# Go/Goose compact JSON serialization parity for X::Any, native maps, and typed slices.
 test-x-any-json-parity:
-	go test -count=1 ./X -run '^Test(AnyJsonParityFixture|ToJsonTypedMapParity)$$'
+	go test -count=1 ./X -run '^Test(AnyJsonParityFixture|ToJsonTypedMapParity|ToJsonTypedSliceParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyJsonParity_test.goose
 
 # Go/Goose compact JSON, JSON5, and pretty JSON parity for typed-map arrays.

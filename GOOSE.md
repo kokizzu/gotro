@@ -591,6 +591,11 @@ compact JSON.
 Scalar `X::ToJson` overloads accept signed and unsigned integers through 64
 bits, Float32/Float64, booleans, and strings. Unsigned 64-bit values retain
 their full range, and Float32 uses Go's shortest Float32 JSON representation.
+Typed-slice overloads accept signed/unsigned integer widths, Float32/Float64,
+booleans, and string slices, plus `A::StringList`; empty slices encode as `[]`.
+Float64 non-finite elements return an empty result, while Float32 follows Go's
+current typed-slice fallback formatting. Goose cannot distinguish a nil slice
+from an empty slice, so use `X::AnyNull` when JSON `null` is required.
 `X::ToJson` also accepts native dictionaries with string, signed-integer, or
 unsigned-integer keys. Values can be supported scalars and strings, or nested
 slices/fixed arrays of those values. Byte slices use explicit `X::AnyBinary` to

@@ -224,16 +224,19 @@ interface decoding to `float64` may round; larger integer tokens are rejected.
 Scalar Goose overloads also cover signed and unsigned integers through 64 bits,
 Float32/Float64, booleans, and strings. They preserve the full `uint64` range
 and use Go's shortest Float32 JSON representation. `X::ToJson` overloads also
-accept native dictionaries with string, signed-integer, or unsigned-integer
-keys. Values can be supported scalars and strings, or nested slices/fixed
-arrays of those values; compact JSON, JSON5, and pretty JSON keep Go's array
-formatting and float widths. Byte slices use an explicit `X::AnyBinary` value
-to preserve Go's base64 JSON encoding, and nil typed slices use `X::AnyNull`
-because Goose slices do not distinguish nil from empty. Fixed byte arrays also
-use an explicit `X::Any` array because their native overload is ambiguous with
-a string slice. Integer keys are quoted as JSON and sorted by their rendered
-text; a non-finite float leaves an empty result, matching Go's marshal
-error-return path.
+accept primitive typed slices with Go-compatible JSON array formatting, plus
+`A::StringList`; empty slices encode as `[]`. Float64 non-finite values produce
+an empty result, while Float32 follows Go's current typed-slice fallback
+formatting. Goose cannot distinguish nil slices from empty slices, so use
+`X::AnyNull` when JSON `null` is required. Native dictionaries with string,
+signed-integer, or unsigned-integer keys accept supported scalar and string
+values or nested slices/fixed arrays; compact JSON, JSON5, and pretty JSON keep
+Go's array formatting and float widths. Byte slices use an explicit
+`X::AnyBinary` value to preserve Go's base64 JSON encoding. Fixed byte arrays
+also use an explicit `X::Any` array because their native overload is ambiguous
+with a string slice. Integer keys are quoted as JSON and sorted by their
+rendered text; non-finite dictionary values leave an empty result, matching
+Go's marshal error-return path.
 `X::ToJsonPretty` accepts the same scalar types and emits the same text for a
 scalar value, matching Go's `json.MarshalIndent` behavior. It also accepts the
 same native typed dictionaries and emits Go-compatible two-space indentation

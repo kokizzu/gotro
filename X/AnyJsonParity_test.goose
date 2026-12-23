@@ -162,4 +162,54 @@ fn main() {
     var unsigned_u32_key_map = dictionary<u32, const u8[:]> {};
     unsigned_u32_key_map.insert(0xFFFFFFFF, "max32");
     assert(X::ToJson(unsigned_u32_key_map) == "{\"4294967295\":\"max32\"}");
+
+    var int8_values: i8[>..] = [-7, 2];
+    assert(X::ToJson(int8_values[..]) == "[-7,2]");
+
+    var int16_values: i16[>..] = [-256, 3];
+    assert(X::ToJson(int16_values[..]) == "[-256,3]");
+
+    var int32_values: i32[>..] = [-257, 4];
+    assert(X::ToJson(int32_values[..]) == "[-257,4]");
+
+    var int64_values: i64[>..] = [1, -2];
+    assert(X::ToJson(int64_values[..]) == "[1,-2]");
+
+    var uint16_values: u16[>..] = [256, 6];
+    assert(X::ToJson(uint16_values[..]) == "[256,6]");
+
+    var uint32_values: u32[>..] = [65536, 7];
+    assert(X::ToJson(uint32_values[..]) == "[65536,7]");
+
+    var uint64_values: u64[>..] = [0, 18446744073709551615];
+    assert(X::ToJson(uint64_values[..]) == "[0,18446744073709551615]");
+
+    var float32_values: f32[>..] = [0.1, 12.0];
+    assert(X::ToJson(float32_values[..]) == "[0.1,12]");
+    var non_finite_float32_values: f32[>..] = [NAN];
+    assert(X::ToJson(non_finite_float32_values[..]) == "[NaN]");
+
+    var float64_values: f64[>..] = [1.5, -2.25];
+    assert(X::ToJson(float64_values[..]) == "[1.5,-2.25]");
+    var non_finite_float64_values: f64[>..] = [NAN];
+    assert(X::ToJson(non_finite_float64_values[..]) == "");
+
+    var bool_values: bool[>..] = [true, false];
+    assert(X::ToJson(bool_values[..]) == "[true,false]");
+
+    var string_values: const u8[:][>..] = [];
+    string_values.push("quote\"");
+    string_values.push("line\n");
+    string_values.push("<tag>&\xE2\x80\xA8");
+    string_values.push("\xFF");
+    let expected_strings = "[\"quote\\\"\",\"line\\n\",\"\\u003ctag\\u003e\\u0026\\u2028\",\"\\ufffd\"]";
+    assert(X::ToJson(string_values[..]) == expected_strings);
+    var string_list = A::StringListFrom(string_values[..]);
+    assert(X::ToJson(string_list) == expected_strings);
+
+    var empty_values: i64[>..] = [];
+    assert(X::ToJson(empty_values[..]) == "[]");
+
+    let binary_value = X::AnyBinary("hi");
+    assert(X::ToJson(binary_value) == "\"aGk=\"");
 }

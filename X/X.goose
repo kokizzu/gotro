@@ -2983,6 +2983,28 @@ fn ToJson5(values: A::StringList&) -> u8[>..], bool {
     return A::ToJson(values), true;
 }
 
+fn x_json_typed_slice_to_json<T>(values: const T[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    if !x_json_append_typed_slice_values(output, values) { return []; }
+    return output;
+}
+
+fn ToJson(values: i8[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: i16[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: i32[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: i64[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: u16[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: u32[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: u64[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: f32[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: f64[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: bool[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+fn ToJson(values: const u8[:][:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
+
+fn ToJson(values: A::StringList&) -> u8[>..] {
+    return A::ToJson(values);
+}
+
 fn x_json_string_dictionary<V>(values: dictionary<const u8[:], V>&) -> u8[>..], bool {
     var keys: const u8[:][>..] = [];
     values.each() { key, _ => keys.push(key); };
