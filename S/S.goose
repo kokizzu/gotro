@@ -8205,8 +8205,8 @@ fn InitCB63Generator(generator: CB63Generator&) {
     generator.counter = time_ns();
 }
 
-// InitCB63Generator accepts an explicit positive seed for deterministic
-// callers and tests.
+// InitCB63Generator accepts an explicit seed for deterministic callers and
+// tests; negative seeds are clamped to zero like Go.
 fn InitCB63Generator(generator: CB63Generator&, initial_counter: i64) {
     generator.counter = max(initial_counter, 0);
 }

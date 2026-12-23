@@ -67,5 +67,10 @@ fn main() {
     assert(max_counter_ok && max_counter_suffix == 9223372036854775807);
     let wrapped_counter_id = S::RandomCB63WithGenerator(overflow_generator, 2);
     assert(wrapped_counter_id[S::MaxStrLenCB63..] == "-----------");
+    var negative_seed_generator = S::CB63Generator { .. };
+    S::InitCB63Generator(negative_seed_generator, -7);
+    let negative_seed_id = S::RandomCB63WithGenerator(negative_seed_generator, 0);
+    let negative_seed_suffix, negative_seed_ok = S::DecodeCB63(negative_seed_id);
+    assert(negative_seed_ok && negative_seed_suffix == 1);
     print("Gotro Goose S CB63 tests: ok");
 }
