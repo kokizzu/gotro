@@ -4746,6 +4746,14 @@ func TestW2NetHTTPClientIDNAUTS46CompatibilityMapping(t *testing.T) {
 		{input: "\u00B5.example", want: "\u03BC.example"},
 		{input: "\u2160.example", want: "i.example"},
 		{input: "\uFB01.example", want: "fi.example"},
+		{input: "\u00B2.example", want: "2.example"},
+		{input: "\u00B3.example", want: "3.example"},
+		{input: "\u00B9.example", want: "1.example"},
+		{input: "\u207F.example", want: "n.example"},
+		{input: "\uFB02.example", want: "fl.example"},
+		{input: "\uFB03.example", want: "ffi.example"},
+		{input: "\u2163.example", want: "iv.example"},
+		{input: "\u2121.example", want: "tel.example"},
 	}
 	for _, test := range cases {
 		if got, want := dialAddressForHost(test.input), dialAddressForHost(test.want); got != want {

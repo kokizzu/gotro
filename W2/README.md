@@ -1183,11 +1183,12 @@ fullwidth ASCII, Unicode dot separators, and the UTS #46 ignored code points
 U+00AD, U+034F, U+200B, U+2060, U+FE00–U+FE0F, and U+FEFF. The local Go
 transport oracle and Goose integration verify those ignored characters resolve
 to the same A-label. Selected compatibility mappings U+00AA→`a`, U+00BA→`o`,
-U+00B5→`μ`, U+2160→`i`, and U+FB01→`fi` are also verified against Go's
-local transport lookup. NFC normalization uses generated canonical-decomposition,
-combining-class ordering, and composition tables from Unicode 15.0.0, plus
-algorithmic Hangul handling. The paired Go transport oracle and Goose
-integration verify precomposed/decomposed
+U+00B5→`μ`, U+2160→`i`, U+FB01→`fi`, U+00B2→`2`, U+00B3→`3`, U+00B9→`1`,
+U+207F→`n`, U+FB02→`fl`, U+FB03→`ffi`, U+2163→`iv`, and U+2121→`tel` are
+also verified against Go's local transport lookup. NFC normalization uses
+generated Unicode 15.0.0 canonical-decomposition, combining-class ordering, and
+composition tables, plus algorithmic Hangul handling. The paired Go transport
+oracle and Goose integration verify precomposed/decomposed
 `bücher`, reordered combining marks for `ḉ`, and decomposed Hangul `각` resolve
 to the same A-label. Regenerate the tables from the pinned `golang.org/x/text`
 dependency with `make -s generate-w2-idna-nfc-tables`. Other UTS #46 mappings
