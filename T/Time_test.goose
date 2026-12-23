@@ -7,6 +7,18 @@ import os;
 import S from "../S";
 import T from "../T";
 
+fn human_date_from_datetime(human_datetime: const u8[:]) -> u8[>..] {
+    let first_dash = find(human_datetime, "-");
+    if first_dash < 0 { return []; }
+    let after_day = first_dash + 1;
+    let second_dash_relative = find(human_datetime[after_day..], "-");
+    if second_dash_relative < 0 { return []; }
+    let second_dash = after_day + second_dash_relative;
+    let space = find(human_datetime, " ");
+    if space <= second_dash { return []; }
+    return str(human_datetime[..first_dash], " ", human_datetime[after_day..second_dash], " ", human_datetime[second_dash + 1..space]);
+}
+
 fn assert_local_offset_matches(unix_seconds: i64, local: T::Location&) {
     let system_offset, system_ok = T::LocalOffsetAt(unix_seconds);
     let tzif_offset, tzif_ok = T::LocationOffsetAt(unix_seconds, local);
@@ -186,6 +198,55 @@ fn main() {
     assert(T::UnixToFile(negative_year_epoch) == str("-00010601_", negative_year_file_clock));
     assert(T::UnixToHumanDateStr(negative_year_epoch as! f64) == "1 Jun -0001");
     assert(T::UnixToHumanStr(negative_year_epoch as! f64) == str("1-Jun--0001 ", negative_year_clock));
+    let max_safe_epoch: i64 = 9223372036853726208;
+    let max_safe_epoch_float = max_safe_epoch as! f64;
+    let max_safe_date, max_safe_date_ok = T::ToDateStrAtLocation(max_safe_epoch, local);
+    let max_safe_datetime, max_safe_datetime_ok = T::ToDateTimeStrAtLocation(max_safe_epoch, local);
+    let max_safe_human, max_safe_human_ok = T::ToHumanStrAtLocation(max_safe_epoch, local);
+    assert(max_safe_date_ok && T::UnixToDateStr(max_safe_epoch_float) == max_safe_date);
+    assert(max_safe_datetime_ok && T::UnixToDateTimeStr(max_safe_epoch_float) == max_safe_datetime);
+    assert(max_safe_human_ok && T::UnixToHumanStr(max_safe_epoch_float) == max_safe_human);
+    assert(T::UnixToHumanDateStr(max_safe_epoch_float) == human_date_from_datetime(max_safe_human));
+    let max_representable_epoch: i64 = 9223372036854774784;
+    let max_representable_float = max_representable_epoch as! f64;
+    let max_representable_offset, max_representable_offset_ok = T::LocationOffsetAt(max_representable_epoch, local);
+    let max_representable_local = T::unix_offset_wrapped(max_representable_epoch, max_representable_offset);
+    let max_representable_datetime = T::ToDateTimeStr(max_representable_local);
+    let max_representable_human = T::ToHumanStr(max_representable_local);
+    assert(max_representable_offset_ok && T::UnixToDateTimeStr(max_representable_float) == max_representable_datetime);
+    assert(T::UnixToDateStr(max_representable_float) == T::ToDateStr(max_representable_local));
+    assert(T::UnixToHumanStr(max_representable_float) == max_representable_human);
+    assert(T::UnixToHumanDateStr(max_representable_float) == human_date_from_datetime(max_representable_human));
+    let min_safe_epoch: i64 = -9223372026854775808;
+    let min_safe_epoch_float = min_safe_epoch as! f64;
+    let min_safe_date, min_safe_date_ok = T::ToDateStrAtLocation(min_safe_epoch, local);
+    let min_safe_datetime, min_safe_datetime_ok = T::ToDateTimeStrAtLocation(min_safe_epoch, local);
+    let min_safe_human, min_safe_human_ok = T::ToHumanStrAtLocation(min_safe_epoch, local);
+    assert(min_safe_date_ok && T::UnixToDateStr(min_safe_epoch_float) == min_safe_date);
+    assert(min_safe_datetime_ok && T::UnixToDateTimeStr(min_safe_epoch_float) == min_safe_datetime);
+    assert(min_safe_human_ok && T::UnixToHumanStr(min_safe_epoch_float) == min_safe_human);
+    assert(T::UnixToHumanDateStr(min_safe_epoch_float) == human_date_from_datetime(min_safe_human));
+    let min_unix_seconds: i64 = -9223372036854775808;
+    let min_epoch_float = min_unix_seconds as! f64;
+    let min_local_date, min_local_date_ok = T::ToDateStrAtLocation(min_unix_seconds, local);
+    let min_local_datetime, min_local_datetime_ok = T::ToDateTimeStrAtLocation(min_unix_seconds, local);
+    let min_local_human, min_local_human_ok = T::ToHumanStrAtLocation(min_unix_seconds, local);
+    assert(min_local_date_ok && T::UnixToDateStr(min_epoch_float) == min_local_date);
+    assert(min_local_datetime_ok && T::UnixToDateTimeStr(min_epoch_float) == min_local_datetime);
+    assert(min_local_human_ok && T::UnixToHumanStr(min_epoch_float) == min_local_human);
+    assert(T::UnixToHumanDateStr(min_epoch_float) == human_date_from_datetime(min_local_human));
+
+    let max_unix_seconds: i64 = 9223372036854775807;
+    assert(T::ToDateStr(min_unix_seconds) == "292277026596-12-04");
+    assert(T::ToDateTimeStr(min_unix_seconds) == "292277026596-12-04 15:30:08");
+    assert(T::ToDateHourStr(min_unix_seconds) == "292277026596-12-04 15:30");
+    assert(T::ToHhmmssStr(min_unix_seconds) == "153008");
+    assert(T::ToIsoStr(min_unix_seconds) == "292277026596-12-04T15:30:08");
+    assert(T::ToHumanStr(min_unix_seconds) == "4-Dec-292277026596 15:30:08");
+    let min_timestamp = T::Timestamp { UnixSeconds: min_unix_seconds, Nanoseconds: 999999999 };
+    assert(T::ToIsoStr(min_timestamp) == "292277026596-12-04T15:30:08.999999");
+    assert(T::ToDateHourStr(min_timestamp) == "292277026596-12-04 15:30");
+    assert(T::ToDateTimeStr(max_unix_seconds) == "292277026596-12-04 15:30:07");
     assert(T::ToHumanStr(0) == "1-Jan-1970 00:00:00");
     assert(T::ToHumanStr(86400) == "2-Jan-1970 00:00:00");
     assert(T::ToHumanStr(9 * 86400) == "10-Jan-1970 00:00:00");

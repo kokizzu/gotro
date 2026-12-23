@@ -18,6 +18,8 @@ let YMDHM:      const u8[:] = "20060102.1504";
 let HMS:        const u8[:] = "150405";
 // Go's zero time.Time represented as UTC Unix seconds.
 let EMPTY: i64 = -62135596800;
+// Go's time.Time absSec shift: unixToInternal + internalToAbsolute.
+const UNIX_TO_ABSOLUTE_SECONDS: u64 = 9223372028741760000;
 
 // Timestamp is an absolute Unix instant with a normalized nanosecond part.
 // It preserves the sub-second precision needed by Go's time.Duration ages.
@@ -341,17 +343,36 @@ fn LocalOffsetAt(unix_seconds: i64) -> i64, bool {
     return offset, true;
 }
 
+fn local_offset_for_formatting(unix_seconds: i64) -> i64, bool {
+    let offset, system_ok = LocalOffsetAt(unix_seconds);
+    if system_ok { return offset, true; }
+
+    // libc's tm year is too narrow for the full int64 Unix range. Fall back
+    // to the TZif footer already supported by Location when localtime_r fails.
+    var local: Location = Location {};
+    if !LoadLocation("Local", local) { return 0, false; }
+    return LocationOffsetAt(unix_seconds, local);
+}
+
 // UnixAtLocal converts Unix seconds to local wall-clock seconds, matching
 // time.Unix(...).In(time.Local). Feed the result to UTC formatters.
 fn UnixAtLocal(unix_seconds: i64) -> i64, bool {
-    let offset, ok = LocalOffsetAt(unix_seconds);
+    let offset, ok = local_offset_for_formatting(unix_seconds);
     if !ok { return 0, false; }
     return UnixAtOffset(unix_seconds, offset);
 }
 
 fn local_unix_seconds(unix_seconds: i64) -> i64 {
-    let local_seconds, ok = UnixAtLocal(unix_seconds);
-    return if ok { local_seconds } else { unix_seconds };
+    let offset, ok = local_offset_for_formatting(unix_seconds);
+    if !ok { return unix_seconds; }
+    let local_seconds, fits = UnixAtOffset(unix_seconds, offset);
+    if fits { return local_seconds; }
+    return unix_offset_wrapped(unix_seconds, offset);
+}
+
+fn unix_offset_wrapped(unix_seconds: i64, offset: i64) -> i64 {
+    if offset >= 0 { return ((unix_seconds as! u64) + (offset as! u64)) as! i64; }
+    return ((unix_seconds as! u64) - ((-offset) as! u64)) as! i64;
 }
 
 // The Go time.Time formatters use the time value's location. These variants
@@ -701,15 +722,18 @@ fn ToDateStr(timestamp: Timestamp) -> u8[>..] {
 fn ToIsoStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
     let date_time = ToDateTimeStr(unix_seconds);
-    return str(date_time[0..10], "T", date_time[11..]);
+    let separator = find(date_time, " ");
+    if separator < 0 { return []; }
+    return str(date_time[..separator], "T", date_time[separator + 1..]);
 }
 
 // ToIsoStr preserves Go's six-digit fractional precision for a UTC Timestamp.
 fn ToIsoStr(timestamp: Timestamp) -> u8[>..] {
     if timestamp_is_zero(timestamp) || !timestamp_has_valid_nanoseconds(timestamp) { return []; }
     let date_time = unix_datetime_str(timestamp.UnixSeconds);
-    if date_time.len < 19 { return []; }
-    var result = str(date_time[0..10], "T", date_time[11..]);
+    let separator = find(date_time, " ");
+    if separator < 0 { return []; }
+    var result = str(date_time[..separator], "T", date_time[separator + 1..]);
     append_iso_fraction(result, timestamp.Nanoseconds);
     return result;
 }
@@ -726,45 +750,77 @@ fn ToDateTimeStr(timestamp: Timestamp) -> u8[>..] {
 }
 
 fn unix_date_str(unix_seconds: i64) -> u8[>..] {
-    return F::ToDateStr(unix_seconds);
+    // Go's March-based absolute calendar preserves its int64 edge behavior;
+    // the unsigned day arithmetic also avoids floor-day multiplication overflow.
+    let absolute_days = unix_absolute_seconds(unix_seconds) / 86400;
+    let d = absolute_days * 4 + 3;
+    let century = d / 146097;
+    let century_day = (d % 146097) | 3;
+    let year_of_century = century_day / 1461;
+    let absolute_day_of_year = (century_day % 1461) / 4;
+    let month_day = 5 * absolute_day_of_year + 461;
+    let absolute_month = month_day / 153;
+    let day = (month_day % 153) / 5 + 1;
+    let jan_feb = if absolute_day_of_year >= 306 { 1 } else { 0 };
+    let year = (century * 100) as! i64 - 292277022400 + year_of_century as! i64 + jan_feb;
+    let month = absolute_month as! i64 - jan_feb * 12;
+    let year_width = if year < 0 { 5 } else { 4 };
+    var result: u8[>..] = [];
+    format_int(result, year, 10, year_width, '0');
+    result.push('-');
+    format_int(result, month, 10, 2, '0');
+    result.push('-');
+    format_int(result, day as! i64, 10, 2, '0');
+    return result;
 }
 
 fn unix_datetime_str(unix_seconds: i64) -> u8[>..] {
     let date = unix_date_str(unix_seconds);
-    let day_start = floor_div(unix_seconds, 86400) * 86400;
-    let second_of_day = unix_seconds - day_start;
+    let second_of_day = unix_absolute_seconds(unix_seconds) % 86400;
     var result: u8[>..] = [];
     result.append(date);
     result.push(' ');
-    format_int(result, second_of_day / 3600, 10, 2, '0');
+    format_int(result, (second_of_day / 3600) as! i64, 10, 2, '0');
     result.push(':');
-    format_int(result, (second_of_day / 60) % 60, 10, 2, '0');
+    format_int(result, ((second_of_day / 60) % 60) as! i64, 10, 2, '0');
     result.push(':');
-    format_int(result, second_of_day % 60, 10, 2, '0');
+    format_int(result, (second_of_day % 60) as! i64, 10, 2, '0');
     return result;
+}
+
+fn unix_absolute_seconds(unix_seconds: i64) -> u64 {
+    if unix_seconds >= 0 { return (unix_seconds as! u64) + UNIX_TO_ABSOLUTE_SECONDS; }
+    // Avoid negating MinInt64 while producing Go's modulo-2^64 absolute value.
+    let magnitude = ((-(unix_seconds + 1)) as! u64) + 1;
+    if magnitude <= UNIX_TO_ABSOLUTE_SECONDS { return UNIX_TO_ABSOLUTE_SECONDS - magnitude; }
+    let wrapped_magnitude = magnitude - UNIX_TO_ABSOLUTE_SECONDS;
+    return 0xFFFFFFFFFFFFFFFF - wrapped_magnitude + 1;
 }
 
 fn ToDateHourStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
     let text = ToDateTimeStr(unix_seconds);
-    return str(text[0..16]);
+    let separator = find(text, " ");
+    if separator < 0 { return []; }
+    return str(text[..separator + 6]);
 }
 
 // ToDateHourStr formats a UTC Timestamp, ignoring sub-second precision.
 fn ToDateHourStr(timestamp: Timestamp) -> u8[>..] {
     if timestamp_is_zero(timestamp) || !timestamp_has_valid_nanoseconds(timestamp) { return []; }
     let text = unix_datetime_str(timestamp.UnixSeconds);
-    return str(text[0..16]);
+    let separator = find(text, " ");
+    if separator < 0 { return []; }
+    return str(text[..separator + 6]);
 }
 
 fn ToHhmmssStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
-    let day_start = floor_div(unix_seconds, 86400) * 86400;
-    let second_of_day = unix_seconds - day_start;
+    let second_of_day = unix_absolute_seconds(unix_seconds) % 86400;
     var result: u8[>..] = [];
-    format_int(result, second_of_day / 3600, 10, 2, '0');
-    format_int(result, (second_of_day / 60) % 60, 10, 2, '0');
-    format_int(result, second_of_day % 60, 10, 2, '0');
+    format_int(result, (second_of_day / 3600) as! i64, 10, 2, '0');
+    format_int(result, ((second_of_day / 60) % 60) as! i64, 10, 2, '0');
+    format_int(result, (second_of_day % 60) as! i64, 10, 2, '0');
     return result;
 }
 

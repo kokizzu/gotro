@@ -1,6 +1,7 @@
 package T
 
 import (
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -200,6 +201,56 @@ func TestEpochAndUnixConverters(t *testing.T) {
 				t.Errorf("Unix conversion %s %s mismatch: got %q, want %q", extendedYear.name, tc.name, tc.got, tc.want)
 			}
 		}
+	}
+}
+
+func TestUnixFloatExtremeBoundaryParity(t *testing.T) {
+	cases := []struct {
+		name  string
+		epoch float64
+	}{
+		{name: "nearest representable maximum", epoch: math.Nextafter(0x1p63, 0)},
+		{name: "near maximum with timezone headroom", epoch: math.Nextafter(0x1p63, 0) - 0x1p20},
+		{name: "near minimum inside Go absolute-date range", epoch: -0x1p63 + 10_000_000_000},
+		{name: "exact minimum", epoch: -0x1p63},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			seconds := int64(tc.epoch)
+			if float64(seconds) != tc.epoch {
+				t.Fatalf("boundary epoch %.0f is not exactly representable as int64", tc.epoch)
+			}
+			formatted := time.Unix(seconds, 0)
+			for _, check := range []struct {
+				name string
+				got  string
+				want string
+			}{
+				{name: "file", got: UnixToFile(seconds), want: formatted.Format(FILE)},
+				{name: "date-time", got: UnixToDateTimeStr(tc.epoch), want: formatted.Format(YMD_HMS)},
+				{name: "date", got: UnixToDateStr(tc.epoch), want: formatted.Format(YMD)},
+				{name: "human date", got: UnixToHumanDateStr(tc.epoch), want: formatted.Format(HUMAN_DATE)},
+				{name: "human date-time", got: UnixToHumanStr(tc.epoch), want: formatted.Format(HUMAN)},
+			} {
+				if check.got != check.want {
+					t.Errorf("Unix conversion %s mismatch: got %q, want %q", check.name, check.got, check.want)
+				}
+			}
+		})
+	}
+}
+
+func TestUnixMinimumUTCFormattingOracle(t *testing.T) {
+	minimum := time.Unix(int64(-0x1p63), 0).UTC()
+	if got, want := minimum.Format(YMD_HMS), `292277026596-12-04 15:30:08`; got != want {
+		t.Fatalf("Go minimum Unix time datetime = %q, want %q", got, want)
+	}
+	if got, want := time.Unix(int64(-0x1p63), 999999999).UTC().Format(ISO), `292277026596-12-04T15:30:08.999999`; got != want {
+		t.Fatalf("Go minimum Unix time ISO = %q, want %q", got, want)
+	}
+	maximum := time.Unix(int64(0x1p63-1), 0).UTC()
+	if got, want := maximum.Format(YMD_HMS), `292277026596-12-04 15:30:07`; got != want {
+		t.Fatalf("Go maximum Unix time datetime = %q, want %q", got, want)
 	}
 }
 
