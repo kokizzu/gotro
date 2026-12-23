@@ -4403,8 +4403,8 @@ fn append_cookie_value(field: const u8[:], name: const u8[:], output: u8[>..]&) 
         while end < field.len && field[end] != ';' { end++; }
         var pair_start = start;
         var pair_end = end;
-        while pair_start < pair_end && (field[pair_start] == ' ' || field[pair_start] == '\t') { pair_start++; }
-        while pair_end > pair_start && (field[pair_end - 1] == ' ' || field[pair_end - 1] == '\t') { pair_end--; }
+        while pair_start < pair_end && field[pair_start] == ' ' { pair_start++; }
+        while pair_end > pair_start && field[pair_end - 1] == ' ' { pair_end--; }
         let equals = find(field[pair_start..pair_end], "=");
         if equals > 0 {
             let key_end = pair_start + equals;
@@ -4413,8 +4413,8 @@ fn append_cookie_value(field: const u8[:], name: const u8[:], output: u8[>..]&) 
             if field[pair_start..key_stop] == name {
                 var value_start = key_end + 1;
                 var value_end = pair_end;
-                while value_start < value_end && (field[value_start] == ' ' || field[value_start] == '\t') { value_start++; }
-                while value_end > value_start && (field[value_end - 1] == ' ' || field[value_end - 1] == '\t') { value_end--; }
+                while value_start < value_end && field[value_start] == ' ' { value_start++; }
+                while value_end > value_start && field[value_end - 1] == ' ' { value_end--; }
                 if value_end - value_start >= 2 && field[value_start] == '"' && field[value_end - 1] == '"' {
                     value_start++;
                     value_end--;
@@ -4429,6 +4429,8 @@ fn append_cookie_value(field: const u8[:], name: const u8[:], output: u8[>..]&) 
     return false;
 }
 
+// RequestCookie matches fasthttp's named-cookie lookup, including space-only
+// trimming and first-duplicate selection.
 fn RequestCookie(req: const http::Request&, name: const u8[:]) -> u8[>..], bool {
     var output: u8[>..] = [];
     var found = false;

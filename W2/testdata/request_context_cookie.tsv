@@ -1,0 +1,6 @@
+# case<TAB>raw request with escaped CRLF/TAB<TAB>cookie name<TAB>expected value (@none if absent, @TAB denotes a tab byte)
+plain	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid=plain\r\n\r\n	sid	plain
+duplicate-name-first-wins	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid=first; sid=second\r\n\r\n	sid	first
+quoted-value	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid="two words"\r\n\r\n	sid	two words
+tab-in-value	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid=@TABvalue\r\n\r\n	sid	@TABvalue
+missing	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: other=value\r\n\r\n	sid	@none

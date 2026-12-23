@@ -359,6 +359,35 @@ func TestW2GotroRequestHeadersParity(t *testing.T) {
 	})
 }
 
+func TestW2RequestContextCookieParity(t *testing.T) {
+	for line, fields := range readParityRows(t, "request_context_cookie.tsv", 4) {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			raw := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
+			raw = strings.ReplaceAll(raw, `\t`, "\t")
+			raw = strings.ReplaceAll(raw, "@TAB", "\t")
+			req := fasthttp.AcquireRequest()
+			t.Cleanup(func() { fasthttp.ReleaseRequest(req) })
+			if err := req.Read(bufio.NewReader(strings.NewReader(raw))); err != nil {
+				t.Fatalf("parse fasthttp request: %v", err)
+			}
+			requestCtx := &fasthttp.RequestCtx{}
+			requestCtx.Init(req, nil, nil)
+			ctx := &W.Context{RequestCtx: requestCtx}
+			got := ctx.Request.Header.Cookie(fields[2])
+			if fields[3] == "@none" {
+				if got != nil {
+					t.Errorf("fasthttp RequestHeader.Cookie(%q) = %q, want absent", fields[2], got)
+				}
+				return
+			}
+			want := strings.ReplaceAll(fields[3], "@TAB", "\t")
+			if string(got) != want {
+				t.Errorf("fasthttp RequestHeader.Cookie(%q) = %q, want %q", fields[2], got, want)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 	file, err := os.Open("testdata/net_http_request_parity.txt")
 	if err != nil {
