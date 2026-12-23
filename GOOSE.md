@@ -1325,7 +1325,7 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   Goose parent helpers can receive an explicit source location when the caller
   knows it. Runtime caller-chain and stack-trace introspection remain unavailable
   because Goose does not expose a runtime stack walk. Process execution lives
-  under `L::Process`; `RunCmdWithOptions` and `PipeRunCmdWithOptions` mirror
+  under `LProcess`; `RunCmdWithOptions` and `PipeRunCmdWithOptions` mirror
   Go's entry-point names and accept either Goose `process::Options` or a
   caller-owned `LProcess::CommandOptions` with millisecond timeout, directory,
   and environment settings. Goose returns process status and code, while the
