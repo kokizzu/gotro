@@ -438,8 +438,11 @@ func MsgpToIntArr(str []byte) (res []int64) {
 	return
 }
 
-// repeat string
+// Repeat returns count copies of str. Negative counts return an empty string.
 func Repeat(str string, count int) string {
+	if count <= 0 || str == "" {
+		return ""
+	}
 	return strings.Repeat(str, count)
 }
 

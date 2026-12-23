@@ -569,6 +569,15 @@ func TestBasicStringHelpers(t *testing.T) {
 	}
 }
 
+func TestRepeatNegativeCount(t *testing.T) {
+	if got := Repeat("ab", -2); got != "" {
+		t.Fatalf("Repeat with negative count = %q, want empty string", got)
+	}
+	if got := Repeat("", 1_000_000); got != "" {
+		t.Fatalf("Repeat with an empty input = %q, want empty string", got)
+	}
+}
+
 func TestNumericAndJsonHelpers(t *testing.T) {
 	if ToU("123") != 123 || ToI("123") != 123 || ToInt("123") != 123 {
 		t.Fatalf("ToU/ToI/ToInt mismatch")

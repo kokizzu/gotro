@@ -3674,6 +3674,7 @@ fn parse_strconv_float(value: u8[:]) -> f64, bool {
 
 fn Repeat(value: u8[:], count: i64) -> u8[>..] {
     var result: u8[>..] = [];
+    if count <= 0 || value.len == 0 { return result; }
     for _ in count { result.append(value); }
     return result;
 }

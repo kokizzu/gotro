@@ -184,6 +184,8 @@ fn main() {
 
     assert(S::Repeat("ab", 3) == "ababab");
     assert(S::Repeat("x", 0) == "");
+    assert(S::Repeat("ab", -2) == "");
+    assert(S::Repeat("", 1000) == "");
     assert(S::PadLeft("x", "0", 4) == "000x");
     assert(S::PadRight("x", "ab", 3) == "xabab");
     assert(S::LeftOf("foo/bar/baz", "/") == "foo");
