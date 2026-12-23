@@ -126,6 +126,38 @@ fn main() {
     assert_any_array_item(mutated, 3, mutation_binary);
     assert_any_array_item(mutated, 4, mutation_four);
 
+    var scalar_set = X::AnyArray { .. };
+    let scalar_set_left = X::AnyString("left payload");
+    let scalar_set_null = X::AnyNull();
+    let scalar_set_right = X::AnyBinary("right\x00payload");
+    assert(X::AnyArrayPush(scalar_set, scalar_set_left));
+    assert(X::AnyArrayPush(scalar_set, scalar_set_null));
+    assert(X::AnyArrayPush(scalar_set, scalar_set_right));
+    let scalar_set_replacement = X::AnyFloat(7.5);
+    assert(X::AnyArraySet(scalar_set, 1, scalar_set_replacement));
+    assert(X::AnyArrayLen(scalar_set) == 3);
+    assert_any_array_item(scalar_set, 0, scalar_set_left);
+    assert_any_array_item(scalar_set, 1, scalar_set_replacement);
+    assert_any_array_item(scalar_set, 2, scalar_set_right);
+
+    var scalar_only = X::AnyArray { .. };
+    let scalar_only_null = X::AnyNull();
+    let scalar_only_bool = X::AnyBool(true);
+    let scalar_only_int = X::AnyInt(-9);
+    assert(X::AnyArrayPush(scalar_only, scalar_only_null));
+    assert(X::AnyArrayPush(scalar_only, scalar_only_bool));
+    assert(X::AnyArrayPush(scalar_only, scalar_only_int));
+    let scalar_only_uint = X::AnyUInt(18446744073709551615);
+    let scalar_only_float = X::AnyFloat(-2.5);
+    let scalar_only_replacement_null = X::AnyNull();
+    assert(X::AnyArraySet(scalar_only, 0, scalar_only_uint));
+    assert(X::AnyArraySet(scalar_only, 1, scalar_only_float));
+    assert(X::AnyArraySet(scalar_only, 2, scalar_only_replacement_null));
+    assert(X::AnyArrayLen(scalar_only) == 3 && scalar_only.payloads.len == 0);
+    assert_any_array_item(scalar_only, 0, scalar_only_uint);
+    assert_any_array_item(scalar_only, 1, scalar_only_float);
+    assert_any_array_item(scalar_only, 2, scalar_only_replacement_null);
+
     let removed_binary, removed_binary_ok = X::AnyArrayRemove(mutated, 3);
     assert(removed_binary_ok && X::AnyMessagePack(removed_binary) == X::AnyMessagePack(mutation_binary));
     let popped_four, popped_four_ok = X::AnyArrayPop(mutated);
@@ -216,6 +248,17 @@ fn main() {
     malformed.items[0] = A::XItem.MessagePack { start: 0, end: 1 };
     let _, malformed_raw_msgp_valid = X::AnyArrayToMsgpChecked(malformed);
     assert(!malformed_raw_msgp_valid);
+
+    var malformed_sibling = X::AnyArray { .. };
+    malformed_sibling.items.push(A::XItem.String { start: 1, end: 0 });
+    malformed_sibling.items.push(A::XItem.Int { value: 1 });
+    let malformed_sibling_replacement = X::AnyInt(2);
+    assert(X::AnyArraySet(malformed_sibling, 1, malformed_sibling_replacement));
+    let _, malformed_sibling_valid = X::AnyArrayAt(malformed_sibling, 0);
+    let updated_sibling, updated_sibling_valid = X::AnyArrayAt(malformed_sibling, 1);
+    let _, malformed_sibling_encoded_valid = X::AnyArrayToMsgpChecked(malformed_sibling);
+    assert(!malformed_sibling_valid && updated_sibling_valid
+        && X::ToI(updated_sibling) == 2 && !malformed_sibling_encoded_valid);
 
     var first_map_builder = X::AnyMapBegin();
     let first_map_id = X::AnyInt(7);

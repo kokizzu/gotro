@@ -8629,6 +8629,25 @@ if (operation === 'version') {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+} else if (operation === 'check-any-array-set-benchmark') {
+  invoke(['check', 'X/Any_array_set_benchmark.goose']);
+} else if (operation === 'benchmark-any-array-set') {
+  const file = 'X/Any_array_set_benchmark.goose';
+  for (let repetition = 1; repetition <= 3; repetition += 1) {
+    console.log(`=== Goose JIT AnyArray scalar-set repetition ${repetition}/3 ===`);
+    invoke(['run', file]);
+  }
+  const { executable, directory } = buildGooseProgram(file, 'gotro-any-array-set-bench-');
+  try {
+    for (let repetition = 1; repetition <= 3; repetition += 1) {
+      console.log(`=== Goose compiled AnyArray scalar-set repetition ${repetition}/3 ===`);
+      const result = spawnSync(executable, [], { cwd: root, stdio: 'inherit' });
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw new Error(`Compiled Goose AnyArray scalar-set benchmark failed (${result.status})`);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 } else if (operation === 'test-clickhouse-native-integration') {
   await runClickHouseIntegration();
 } else if (operation === 'test-clickhouse-http-migration') {

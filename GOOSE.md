@@ -657,9 +657,14 @@ existing encoded-array APIs. This is separate from `AnyArrayBegin`,
 `X::AnyArray` is an alias of `A::X`; the lower-level `A::XPush*`, `XLen`,
 `XItemAt`, `XPayloadAt`, and `ToMsgp` helpers operate on the same storage.
 `AnyArraySet`, `AnyArrayInsert`, `AnyArrayRemove`, and `AnyArrayPop` provide
-indexed edits. These rebuild and compact the shared payload buffer so all
-remaining string, binary, and MessagePack offsets stay valid; edits take O(n)
-time. `A::XToMsgpChecked` checks packed payload offsets, while
+indexed edits. Scalar-to-scalar `AnyArraySet` uses a direct slot update when the
+array has no payload bytes, matching Go slice assignment without rebuilding the
+array. The direct path updates only its target slot; whole-array serializers
+still validate every entry. Other replacements and structural edits rebuild
+and compact the shared payload buffer so all remaining string, binary, and
+MessagePack offsets stay valid; their cost is O(n + p), where `p` is the number
+of stored payload bytes.
+`A::XToMsgpChecked` checks packed payload offsets, while
 `X::AnyArrayToMsgpChecked` also validates each tagged value and its MessagePack
 payload. `A::XPushMessagePack` accepts only one complete valid MessagePack
 value, using the shared `A::MsgpValueEnd` scanner. The checked serializers
@@ -1440,6 +1445,24 @@ backing-array spare capacity, allocator metadata, and other runtime overhead.
 Go preallocates the outer slice; Goose `AnyArrayPush` grows its two backing
 arrays through the current public API, so construction timings include that
 API-level difference.
+
+A separate scalar-set benchmark starts with 100,000 `int64` values and times
+writes to distinct slots, validating all changed slots after timing. Setup and
+validation are excluded. Go and optimized Goose each time 65,536 writes; the
+pre-fast-path Goose rebuild baseline times 16 writes because each update
+reconstructs all 100,000 entries. Fifteen Goose samples per runtime were taken
+across three process repetitions; the Go result is the median of five
+65,536-operation runs. Median per-operation results on the same machine were:
+
+| Runtime | Previous full rebuild | Direct scalar assignment | Go allocations |
+| --- | ---: | ---: | ---: |
+| Go `[]any` | — | 11.21 ns/op | 8 B/op, 1 alloc/op |
+| Goose JIT | 5.86 ms/op | 36.7 ns/op | not reported by Goose |
+| Compiled Goose | 1.56 ms/op | 2.2 ns/op | not reported by Goose |
+
+Goose retains the rebuild path for arrays with payload bytes, so this result
+applies to payload-free scalar arrays. The old baseline is included in the
+benchmark source as the previous `AnyArraySet` rebuild loop.
 
 An experiment compared the enum tag with a `u8` tag. The table shows medians of
 three process medians, normalized per loop iteration, from adjacent 15-sample

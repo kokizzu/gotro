@@ -1023,9 +1023,41 @@ fn AnyArrayPush(values: AnyArray&, value: Any&) -> bool {
     return true;
 }
 
-// AnyArraySet replaces one item and compacts the shared payload buffer.
+fn any_array_scalar_item(value: Any&) -> A::XItem, bool {
+    if value.kind == AnyTag.Null { return A::XItem.Null, true; }
+    if value.kind == AnyTag.Bool { return A::XItem.Bool { value: value.scalar_value != 0 }, true; }
+    if value.kind == AnyTag.Int { return A::XItem.Int { value: value.scalar_value as! i64 }, true; }
+    if value.kind == AnyTag.UInt { return A::XItem.UInt { value: value.scalar_value }, true; }
+    if value.kind == AnyTag.Float { return A::XItem.Float { value: value.float_value }, true; }
+    return A::XItem.Null, false;
+}
+
+fn any_array_scalar_slot(item: A::XItem) -> bool {
+    match item {
+        Null => { return true; },
+        Bool _ => { return true; },
+        Int _ => { return true; },
+        UInt _ => { return true; },
+        Float _ => { return true; },
+        String _ => { return false; },
+        Binary _ => { return false; },
+        MessagePack _ => { return false; },
+    }
+}
+
+// AnyArraySet replaces one item; payload-free scalar arrays use a direct slot update.
 fn AnyArraySet(values: AnyArray&, index: i64, value: Any&) -> bool {
     if index < 0 || index >= values.items.len || !AnyIsValid(value) { return false; }
+    // With no payload bytes, scalar replacement cannot need offset repair or
+    // compaction, so update the packed slot directly like Go []any assignment.
+    if values.payloads.len == 0 {
+        let replacement, replacement_is_scalar = any_array_scalar_item(value);
+        if replacement_is_scalar && any_array_scalar_slot(values.items[index]) {
+            values.items[index] = replacement;
+            values.is_null = false;
+            return true;
+        }
+    }
     var updated = AnyArray { .. };
     for current in values.items.len {
         if current == index {
