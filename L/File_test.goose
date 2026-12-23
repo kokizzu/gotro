@@ -124,6 +124,12 @@ fn main() {
     assert(L::CreateDir(dir));
     assert(L::FileExists(dir));
     assert(!L::FileEmpty(dir));
+    var directory_read_callback_calls = 0;
+    assert(!L::ReadFileLines(dir) {
+        directory_read_callback_calls += 1;
+        false
+    });
+    assert(directory_read_callback_calls == 0);
     assert(delete_dir(dir));
 
     assert(!L::IsError(false, "ignored"));
