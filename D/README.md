@@ -19,7 +19,7 @@ into separate packages.
 - Ms = MeiliSearch (search-engine)
 - My = MySQL (row-based)
 - Pg = PostgreSQL (row-based)
-- Ql = QLDB (ledger)
+- Ql = QLDB (retired ledger; the Go adapter is historical because AWS fully shut down QLDB on 2025-07-31; [AWS shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html))
 - Ra = RabbitMQ (queue)
 - Rd = Redis (key-value)
 - Rp = RedPanda (message-queue)
