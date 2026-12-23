@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,24 @@ func TestReadFileLinesReportsReadErrors(t *testing.T) {
 func TestFileEmptyInvalidPath(t *testing.T) {
 	if !FileEmpty(t.TempDir() + "\x00") {
 		t.Fatal("FileEmpty should treat a failed stat as empty")
+	}
+}
+
+func TestCreateDirTreatsBackslashAsLiteralOnUnix(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("backslash is a path separator on Windows")
+	}
+
+	root := t.TempDir()
+	path := filepath.Join(root, "section", `one\two`, "three")
+	if !CreateDir(path) {
+		t.Fatalf("CreateDir(%q) failed", path)
+	}
+	if stat, err := os.Stat(path); err != nil || !stat.IsDir() {
+		t.Fatalf("CreateDir(%q) did not create the literal path: stat=%v err=%v", path, stat, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "section", "one")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("CreateDir created a directory for a backslash component: err=%v", err)
 	}
 }
 

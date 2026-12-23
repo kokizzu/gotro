@@ -59,10 +59,18 @@ fn CreateFile(path: u8[:], content: u8[:]) -> bool {
     return write_file(path, content);
 }
 
-fn path_parent(path: u8[:]) -> const u8[:] {
+fn path_uses_backslash_separator() -> bool {
+    var program_dir: u8[>..] = [];
+    // Goose's path helpers accept backslashes everywhere; Go follows the host OS.
+    // Keep the former behavior only when the runtime cannot reveal its path style.
+    if !resource_dir(program_dir) || program_dir.len == 0 { return true; }
+    return program_dir[0] == '\\' || (program_dir.len >= 2 && program_dir[1] == ':');
+}
+
+fn path_parent(path: u8[:], backslash_is_separator: bool) -> const u8[:] {
     var separator = -1;
     for index in path.len {
-        if path[index] == '/' || path[index] == '\\' { separator = index; }
+        if path[index] == '/' || (backslash_is_separator && path[index] == '\\') { separator = index; }
     }
     if separator < 0 { return path[..0]; }
     if separator == 0 { return path[..1]; }
@@ -70,15 +78,19 @@ fn path_parent(path: u8[:]) -> const u8[:] {
     return path[..separator];
 }
 
-recursive fn CreateDir(path: u8[:]) -> bool {
+recursive fn create_dir_recursive(path: u8[:], backslash_is_separator: bool) -> bool {
     if path.len == 0 { return false; }
     if is_dir(path) { return true; }
     if make_dir(path) { return true; }
 
-    let parent = path_parent(path);
+    let parent = path_parent(path, backslash_is_separator);
     if parent.len == 0 || parent == path { return false; }
-    if !CreateDir(parent) { return false; }
+    if !create_dir_recursive(parent, backslash_is_separator) { return false; }
     return make_dir(path) || is_dir(path);
+}
+
+fn CreateDir(path: u8[:]) -> bool {
+    return create_dir_recursive(path, path_uses_backslash_separator());
 }
 
 fn ReadFile(path: u8[:]) -> u8[>..] {

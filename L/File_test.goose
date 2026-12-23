@@ -132,6 +132,21 @@ fn main() {
     assert(directory_read_callback_calls == 0);
     assert(delete_dir(dir));
 
+    let backslash_root = str("/tmp/gotro-goose-backslash-", suffix);
+    if resource_dir()[0] == '/' {
+        assert(L::CreateDir(backslash_root));
+        let literal_backslash_dir = str(backslash_root, "/section/one\\two/three");
+        assert(L::CreateDir(literal_backslash_dir));
+        assert(is_dir(literal_backslash_dir));
+        let extra_backslash_parent = is_dir(str(backslash_root, "/section/one"));
+        assert(delete_dir(literal_backslash_dir));
+        assert(delete_dir(str(backslash_root, "/section/one\\two")));
+        if extra_backslash_parent { assert(delete_dir(str(backslash_root, "/section/one"))); }
+        assert(delete_dir(str(backslash_root, "/section")));
+        assert(delete_dir(backslash_root));
+        assert(!extra_backslash_parent);
+    }
+
     assert(!L::IsError(false, "ignored"));
     assert(!L::CheckIf(false, "ignored"));
     assert(!L::DefaultIsError(false, "ignored"));
