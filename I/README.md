@@ -100,7 +100,7 @@ func Roman(num int64) string
 ```
 Roman convert int64 to roman number
 
-    I.ToRoman(16)) // output "XVI"
+    I.Roman(16) // output "XVI"
 
 This preserves Go's current symbol table exactly. Its 100,000-place fifth
 symbol is missing, so values with digit 4 in that place include a NUL rune.
@@ -112,9 +112,9 @@ func ToEnglishNum(num int64) string
 ```
 ToEnglishNum format ordinal number suffix such as st, nd, rd, and th.
 
-    I.ToEnglishNum(241)) // `241st`
-    I.ToEnglishNum(242)) // `242nd`
-    I.ToEnglishNum(244)) // `244th`
+    I.ToEnglishNum(241) // `241st`
+    I.ToEnglishNum(242) // `242nd`
+    I.ToEnglishNum(244) // `244th`
 
 #### func  ToS
 
@@ -142,8 +142,8 @@ func UIf(b bool, yes uint64) uint64
 UIf simplified ternary operator (bool ? val : 0), returns second argument, if
 the condition (first arg) is true, returns 0 if not
 
-    UI.UIf(true,3) // 3
-    UI.UIf(false,3) // 0
+    I.UIf(true,3) // 3
+    I.UIf(false,3) // 0
 
 #### func  UIfElse
 
@@ -153,8 +153,8 @@ func UIfElse(b bool, yes, no uint64) uint64
 UIfElse ternary operator (bool ? val1 : val2), returns second argument if the
 condition (first arg) is true, third argument if not
 
-    UI.UIfElse(true,3,4) // 3
-    UI.UIfElse(false,3,4) // 4
+    I.UIfElse(true,3,4) // 3
+    I.UIfElse(false,3,4) // 4
 
 #### func  UIfZero
 
@@ -164,8 +164,8 @@ func UIfZero(val1, val2 uint64) uint64
 UIfZero simplified ternary operator (bool ? val1==0 : val2), returns second
 argument, if val1 (first arg) is zero, returns val2 if not
 
-    UI.UIfZero(0,3) // 3
-    UI.UIfZero(4,3) // 4
+    I.UIfZero(0,3) // 3
+    I.UIfZero(4,3) // 4
 
 #### func  UIsZero
 
@@ -194,7 +194,7 @@ func UMaxOf(a, b uint) uint
 ```
 UMaxOf uint max of two values
 
-    I.MaxOf(3,4) // 4
+    I.UMaxOf(3,4) // 4
 
 #### func  UMin
 
@@ -212,7 +212,7 @@ func UMinOf(a, b uint) uint
 ```
 UMinOf uint min of two values
 
-    I.MinOf(3,4) // 3
+    I.UMinOf(3,4) // 3
 
 #### func  UToS
 
@@ -228,6 +228,6 @@ UToS convert uint64 to string
 ```go
 func UToStr(num uint) string
 ```
-UToStr convert int to string
+UToStr convert uint to string
 
     I.UToStr(uint(1234)) // `1234`
