@@ -1182,7 +1182,9 @@ Goose's HTTP/2 branch of Go's test is not covered. Lookup mapping covers case,
 fullwidth ASCII, Unicode dot separators, and the UTS #46 ignored code points
 U+00AD, U+034F, U+200B, U+2060, U+FE00–U+FE0F, and U+FEFF. The local Go
 transport oracle and Goose integration verify those ignored characters resolve
-to the same A-label. NFC normalization uses generated canonical-decomposition,
+to the same A-label. Selected compatibility mappings U+00AA→`a`, U+00BA→`o`,
+U+00B5→`μ`, U+2160→`i`, and U+FB01→`fi` are also verified against Go's
+local transport lookup. NFC normalization uses generated canonical-decomposition,
 combining-class ordering, and composition tables from Unicode 15.0.0, plus
 algorithmic Hangul handling. The paired Go transport oracle and Goose
 integration verify precomposed/decomposed

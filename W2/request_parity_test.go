@@ -4701,6 +4701,59 @@ func TestW2NetHTTPClientIDNACanonicalNormalization(t *testing.T) {
 	}
 }
 
+func TestW2NetHTTPClientIDNAUTS46CompatibilityMapping(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "idna-mapping-ok")
+	}))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("server listener address: %v", err)
+	}
+	dialAddressForHost := func(host string) string {
+		t.Helper()
+		var dialAddress string
+		transport := &http.Transport{
+			DisableKeepAlives: true,
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				dialAddress = address
+				conn, err := (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+				return conn, err
+			},
+		}
+		defer transport.CloseIdleConnections()
+		request, err := http.NewRequest(http.MethodGet, "http://"+host+":"+port+"/", nil)
+		if err != nil {
+			t.Fatalf("make request for %q: %v", host, err)
+		}
+		response, err := (&http.Client{Transport: transport}).Do(request)
+		if err != nil {
+			t.Fatalf("Do for %q: %v", host, err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "idna-mapping-ok" {
+			t.Fatalf("response for %q = %d %q, %v", host, response.StatusCode, body, readErr)
+		}
+		return dialAddress
+	}
+	cases := []struct {
+		input string
+		want  string
+	}{
+		{input: "\u00AA.example", want: "a.example"},
+		{input: "\u00BA.example", want: "o.example"},
+		{input: "\u00B5.example", want: "\u03BC.example"},
+		{input: "\u2160.example", want: "i.example"},
+		{input: "\uFB01.example", want: "fi.example"},
+	}
+	for _, test := range cases {
+		if got, want := dialAddressForHost(test.input), dialAddressForHost(test.want); got != want {
+			t.Errorf("lookup host for %q = %q, mapped host %q = %q", test.input, got, test.want, want)
+		}
+	}
+}
+
 func TestW2SharedNetHTTPClientHostSanitizationParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_host_sanitization.tsv", 3, "|")
 	if len(rows) != 2 {

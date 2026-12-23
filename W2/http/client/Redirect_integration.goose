@@ -1582,6 +1582,22 @@ fn verify_idna_cases(port: i64) {
     let decomposed_hangul_host, decomposed_hangul_ok = W2HttpClient::IDNALookupToASCII("\xE1\x84\x80\xE1\x85\xA1\xE1\x86\xA8.example");
     assert(precomposed_hangul_ok && decomposed_hangul_ok && decomposed_hangul_host == precomposed_hangul_host);
 
+    let ascii_ordinal_host, ascii_ordinal_ok = W2HttpClient::IDNALookupToASCII("a.example");
+    let feminine_ordinal_host, feminine_ordinal_ok = W2HttpClient::IDNALookupToASCII("ª.example");
+    assert(ascii_ordinal_ok && feminine_ordinal_ok && feminine_ordinal_host == ascii_ordinal_host);
+    let ascii_masculine_host, ascii_masculine_ok = W2HttpClient::IDNALookupToASCII("o.example");
+    let masculine_ordinal_host, masculine_ordinal_ok = W2HttpClient::IDNALookupToASCII("º.example");
+    assert(ascii_masculine_ok && masculine_ordinal_ok && masculine_ordinal_host == ascii_masculine_host);
+    let greek_mu_host, greek_mu_ok = W2HttpClient::IDNALookupToASCII("μ.example");
+    let micro_sign_host, micro_sign_ok = W2HttpClient::IDNALookupToASCII("µ.example");
+    assert(greek_mu_ok && micro_sign_ok && micro_sign_host == greek_mu_host);
+    let ascii_roman_host, ascii_roman_ok = W2HttpClient::IDNALookupToASCII("i.example");
+    let roman_numeral_host, roman_numeral_ok = W2HttpClient::IDNALookupToASCII("Ⅰ.example");
+    assert(ascii_roman_ok && roman_numeral_ok && roman_numeral_host == ascii_roman_host);
+    let ascii_ligature_host, ascii_ligature_ok = W2HttpClient::IDNALookupToASCII("fi.example");
+    let ligature_host, ligature_ok = W2HttpClient::IDNALookupToASCII("ﬁ.example");
+    assert(ascii_ligature_ok && ligature_ok && ligature_host == ascii_ligature_host);
+
     let _, invalid_leading_hyphen = W2HttpClient::IDNAToASCII("-invalid.example");
     let _, invalid_empty_label = W2HttpClient::IDNAToASCII("example..test");
     assert(!invalid_leading_hyphen && !invalid_empty_label);

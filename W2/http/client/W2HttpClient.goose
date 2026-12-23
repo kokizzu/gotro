@@ -4064,9 +4064,9 @@ fn IDNAPunycodeToASCII(host: const u8[:]) -> u8[>..], bool {
     return w2_idna_host_to_ascii(host, false);
 }
 
-// IDNALookupToASCII applies Go's lowercase, width, and separator mappings before
-// encoding. Other UTS #46 mappings, NFC normalization, and complete IDNA
-// validation remain unsupported.
+// IDNALookupToASCII applies Go's lowercase, width, separator, ignored-codepoint,
+// selected compatibility, and NFC mappings before encoding. Other UTS #46
+// mappings and complete IDNA validation remain unsupported.
 fn IDNALookupToASCII(host: const u8[:]) -> u8[>..], bool {
     let mapped_host, mapping_ok = w2_idna_lookup_map(host);
     if !mapping_ok { return [], false; }
@@ -4087,6 +4087,16 @@ fn w2_idna_lookup_map(host: const u8[:]) -> u8[>..], bool {
             mapped.push('.');
         } else if codepoint >= 0xFF01 && codepoint <= 0xFF5E {
             mapped.push((codepoint - 0xFEE0) as! u8);
+        } else if codepoint == 0x00AA {
+            mapped.append("a");
+        } else if codepoint == 0x00BA {
+            mapped.append("o");
+        } else if codepoint == 0x00B5 {
+            mapped.append("μ");
+        } else if codepoint == 0x2160 {
+            mapped.append("i");
+        } else if codepoint == 0xFB01 {
+            mapped.append("fi");
         } else if !w2_idna_ignored_codepoint(codepoint) {
             mapped.append(host[position..next_position]);
         }
