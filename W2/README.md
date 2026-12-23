@@ -1179,11 +1179,13 @@ same-host and subdomain handling. Goose does not expose Go's per-host resolver
 callback or `DNSStart`/`DNSDone` trace events. A separate TLS 1.3 integration
 verifies Punycode SNI and certificate name against a local trusted certificate;
 Goose's HTTP/2 branch of Go's test is not covered. Lookup mapping covers case,
-fullwidth ASCII, and Unicode dot separators, but not all UTS #46 mappings, NFC
-normalization, or complete IDNA validation. `Do` derives Basic
-authorization from destination
-URL userinfo when no non-empty explicit Authorization is supplied. Nine
-shared cases cover escaped and empty credentials, explicit-header precedence,
+fullwidth ASCII, Unicode dot separators, and the UTS #46 ignored code points
+U+00AD, U+034F, U+200B, U+2060, U+FE00–U+FE0F, and U+FEFF. The local Go
+transport oracle and Goose integration verify those ignored characters resolve
+to the same A-label. Other UTS #46 mappings, NFC normalization, and complete
+IDNA validation remain unsupported. `Do` derives Basic authorization from
+destination URL userinfo when no non-empty explicit Authorization is supplied.
+Nine shared cases cover escaped and empty credentials, explicit-header precedence,
 HTTP and HTTPS requests, and credential derivation across redirects. The
 W2-owned exchange honors caller-selected
 `Host` values while retaining the URL peer and TLS authority. The separate

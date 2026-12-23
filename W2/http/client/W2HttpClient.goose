@@ -4084,12 +4084,18 @@ fn w2_idna_lookup_map(host: const u8[:]) -> u8[>..], bool {
             mapped.push('.');
         } else if codepoint >= 0xFF01 && codepoint <= 0xFF5E {
             mapped.push((codepoint - 0xFEE0) as! u8);
-        } else {
+        } else if !w2_idna_ignored_codepoint(codepoint) {
             mapped.append(host[position..next_position]);
         }
         position = next_position;
     }
     return mapped, true;
+}
+
+fn w2_idna_ignored_codepoint(codepoint: i64) -> bool {
+    return codepoint == 0x00AD || codepoint == 0x034F || codepoint == 0x200B ||
+        codepoint == 0x2060 || (codepoint >= 0xFE00 && codepoint <= 0xFE0F) ||
+        codepoint == 0xFEFF;
 }
 
 fn w2_idna_host_to_ascii(host: const u8[:], lowercase_ascii: bool) -> u8[>..], bool {

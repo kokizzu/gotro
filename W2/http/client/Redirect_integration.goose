@@ -1550,6 +1550,23 @@ fn verify_idna_cases(port: i64) {
     assert(width_host_ok && width_host == "example.com");
     assert(separator_host_ok && separator_host == "example.com");
 
+    let soft_hyphen_host, soft_hyphen_ok = W2HttpClient::IDNALookupToASCII("soft\xC2\xADhyphen.example");
+    let grapheme_joiner_host, grapheme_joiner_ok = W2HttpClient::IDNALookupToASCII("soft\xCD\x8Fhyphen.example");
+    let zero_width_space_host, zero_width_space_ok = W2HttpClient::IDNALookupToASCII("soft\xE2\x80\x8Bhyphen.example");
+    let word_joiner_host, word_joiner_ok = W2HttpClient::IDNALookupToASCII("soft\xE2\x81\xA0hyphen.example");
+    let variation_selector_start_host, variation_selector_start_ok = W2HttpClient::IDNALookupToASCII("soft\xEF\xB8\x80hyphen.example");
+    let variation_selector_host, variation_selector_ok = W2HttpClient::IDNALookupToASCII("soft\xEF\xB8\x8Fhyphen.example");
+    let bom_host, bom_ok = W2HttpClient::IDNALookupToASCII("soft\xEF\xBB\xBFhyphen.example");
+    assert(soft_hyphen_ok && soft_hyphen_host == "softhyphen.example");
+    assert(grapheme_joiner_ok && grapheme_joiner_host == "softhyphen.example");
+    assert(zero_width_space_ok && zero_width_space_host == "softhyphen.example");
+    assert(word_joiner_ok && word_joiner_host == "softhyphen.example");
+    assert(variation_selector_start_ok && variation_selector_start_host == "softhyphen.example");
+    assert(variation_selector_ok && variation_selector_host == "softhyphen.example");
+    assert(bom_ok && bom_host == "softhyphen.example");
+    let ignored_request_host, ignored_request_host_ok = W2HttpClient::IDNAPunycodeToASCII("soft\xC2\xADhyphen.example");
+    assert(ignored_request_host_ok && find(ignored_request_host, "xn--") >= 0);
+
     let _, invalid_leading_hyphen = W2HttpClient::IDNAToASCII("-invalid.example");
     let _, invalid_empty_label = W2HttpClient::IDNAToASCII("example..test");
     assert(!invalid_leading_hyphen && !invalid_empty_label);

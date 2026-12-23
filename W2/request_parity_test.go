@@ -4603,6 +4603,49 @@ func TestW2SharedNetHTTPClientIDNAParity(t *testing.T) {
 	}
 }
 
+func TestW2NetHTTPClientIDNAIgnoredCodepoints(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "idna-ignored-ok")
+	}))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("server listener address: %v", err)
+	}
+	ignored := []rune{0x00AD, 0x034F, 0x200B, 0x2060, 0xFE00, 0xFE0F, 0xFEFF}
+	for _, codepoint := range ignored {
+		t.Run(fmt.Sprintf("U+%04X", codepoint), func(t *testing.T) {
+			host := "soft" + string(codepoint) + "hyphen.example"
+			var dialAddress string
+			transport := &http.Transport{
+				DisableKeepAlives: true,
+				DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+					dialAddress = address
+					return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+				},
+			}
+			defer transport.CloseIdleConnections()
+			request, err := http.NewRequest(http.MethodGet, "http://"+host+":"+port+"/", nil)
+			if err != nil {
+				t.Fatalf("make Unicode-host request: %v", err)
+			}
+			response, err := (&http.Client{Transport: transport}).Do(request)
+			if err != nil {
+				t.Fatalf("Do: %v", err)
+			}
+			body, readErr := io.ReadAll(response.Body)
+			_ = response.Body.Close()
+			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "idna-ignored-ok" {
+				t.Fatalf("response = %d %q, %v", response.StatusCode, body, readErr)
+			}
+			wantAddress := net.JoinHostPort("softhyphen.example", port)
+			if dialAddress != wantAddress {
+				t.Fatalf("DialContext address = %q, want ignored-codepoint host %q", dialAddress, wantAddress)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPClientHostSanitizationParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_host_sanitization.tsv", 3, "|")
 	if len(rows) != 2 {

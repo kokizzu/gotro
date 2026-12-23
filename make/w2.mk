@@ -151,6 +151,7 @@ test-w2-net-http:
 
 # Exercise Gotro's buffered Goose HTTP client against an isolated local peer.
 test-w2-http-client-redirect: goose-fetch
+	go test -count=1 ./W2 -run '^TestW2NetHTTPClientIDNAIgnoredCodepoints$$'
 	node scripts/goose.mjs test-w2-http-client
 
 # Live Goose W2 SOCKS5 HTTP and HTTPS proxy integration.
