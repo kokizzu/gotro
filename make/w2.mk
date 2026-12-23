@@ -150,7 +150,7 @@ test-w2-net-http:
 	$(MAKE) -s test-w2-http-client-socks5
 	$(MAKE) -s goose-test-w2-http
 
-# Regenerate Goose NFC and Go-confirmed IDNA compatibility tables from pinned x/text data.
+# Regenerate Goose NFC and Go-compatible IDNA lookup tables from Unicode 15.0 data.
 generate-w2-idna-nfc-tables:
 	GOPROXY=off go run ./scripts/generate_goose_idna_nfc
 

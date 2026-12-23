@@ -1196,9 +1196,9 @@ algorithmic Hangul handling. The paired Go transport oracle and Goose
 integration verify precomposed/decomposed `bücher`, reordered combining marks
 for `ḉ`, and decomposed Hangul `각` resolve to the same A-label. Regenerate the
 tables with `make -s generate-w2-idna-nfc-tables`. Other UTS #46 mapping statuses
-and complete IDNA validation remain unsupported. Unicode noncharacters and
-private-use code points are rejected by the lookup mapper; as in Go's
-`net/http`, the request path preserves the original host for transport
+and complete IDNA validation remain unsupported. The lookup mapper rejects
+Unicode 15.0 unassigned code points, noncharacters, and private-use code points.
+As in Go's `net/http`, the request path preserves the original host for transport
 resolution when lookup fails, while the request `Host` continues to use the
 Punycode form. `Do` derives Basic
 authorization from destination URL userinfo when no non-empty explicit

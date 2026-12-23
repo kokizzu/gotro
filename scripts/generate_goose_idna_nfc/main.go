@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
@@ -34,6 +35,11 @@ type composition struct {
 	result  int
 }
 
+type codepointRange struct {
+	start int
+	end   int
+}
+
 type compatibilityMapping struct {
 	codepoint int
 	data      []int
@@ -47,10 +53,14 @@ type lookupOracle struct {
 var errStopLookupOracleDial = errors.New("stop after observing local IDNA transport lookup")
 
 func main() {
-	classRanges, decompositions, decompositionData, compositions, compatibilityMappings := collectTables()
+	if unicode.Version != norm.Version {
+		fatal(fmt.Errorf("Unicode table version mismatch: unicode=%s norm=%s", unicode.Version, norm.Version))
+	}
+	classRanges, unassignedRanges, decompositions, decompositionData, compositions, compatibilityMappings := collectTables()
 	compatibilityIndex, compatibilityData := flattenCompatibilityMappings(compatibilityMappings)
 	var generated strings.Builder
-	fmt.Fprintf(&generated, "// Generated from Unicode %s via golang.org/x/text/unicode/norm and Go net/http Lookup.\n", norm.Version)
+	fmt.Fprintf(&generated, "// Generated from Unicode %s via Go unicode and golang.org/x/text/unicode/norm; compatibility mappings are confirmed with net/http Lookup.\n", norm.Version)
+	writeArray(&generated, "IDNA_UNASSIGNED_RANGES", flattenRanges(unassignedRanges))
 	writeArray(&generated, "IDNA_NFC_CCC_RANGES", flattenClasses(classRanges))
 	writeArray(&generated, "IDNA_NFC_DECOMP_INDEX", decompositions)
 	writeArray(&generated, "IDNA_NFC_DECOMP_DATA", decompositionData)
@@ -60,12 +70,13 @@ func main() {
 	if err := replaceGeneratedRegion(targetPath, generated.String()); err != nil {
 		fatal(err)
 	}
-	fmt.Printf("Generated Goose IDNA tables from Unicode %s: %d CCC ranges, %d NFC decompositions, %d compositions, %d Go-confirmed NFKC lookup mappings.\n",
-		norm.Version, len(classRanges), len(decompositions)/3, len(compositions), len(compatibilityMappings))
+	fmt.Printf("Generated Goose IDNA tables from Unicode %s: %d unassigned ranges, %d CCC ranges, %d NFC decompositions, %d compositions, %d Go-confirmed NFKC lookup mappings.\n",
+		norm.Version, len(unassignedRanges), len(classRanges), len(decompositions)/3, len(compositions), len(compatibilityMappings))
 }
 
-func collectTables() ([]classRange, []int, []int, []composition, []compatibilityMapping) {
+func collectTables() ([]classRange, []codepointRange, []int, []int, []composition, []compatibilityMapping) {
 	var classRanges []classRange
+	var unassignedRanges []codepointRange
 	var decompositions []int
 	var decompositionData []int
 	var compositions []composition
@@ -74,10 +85,26 @@ func collectTables() ([]classRange, []int, []int, []composition, []compatibility
 	defer oracle.transport.CloseIdleConnections()
 	activeRange := classRange{}
 	hasActiveRange := false
+	activeUnassignedRange := codepointRange{}
+	hasActiveUnassignedRange := false
 
 	for codepoint := rune(0); codepoint <= utf8.MaxRune; codepoint++ {
 		if codepoint >= 0xD800 && codepoint <= 0xDFFF {
 			continue
+		}
+		if unicode.Is(unicode.Categories["Cn"], codepoint) {
+			if hasActiveUnassignedRange && activeUnassignedRange.end+1 == int(codepoint) {
+				activeUnassignedRange.end = int(codepoint)
+			} else {
+				if hasActiveUnassignedRange {
+					unassignedRanges = append(unassignedRanges, activeUnassignedRange)
+				}
+				activeUnassignedRange = codepointRange{start: int(codepoint), end: int(codepoint)}
+				hasActiveUnassignedRange = true
+			}
+		} else if hasActiveUnassignedRange {
+			unassignedRanges = append(unassignedRanges, activeUnassignedRange)
+			hasActiveUnassignedRange = false
 		}
 		var encoded [utf8.UTFMax]byte
 		size := utf8.EncodeRune(encoded[:], codepoint)
@@ -133,13 +160,16 @@ func collectTables() ([]classRange, []int, []int, []composition, []compatibility
 	if hasActiveRange {
 		classRanges = append(classRanges, activeRange)
 	}
+	if hasActiveUnassignedRange {
+		unassignedRanges = append(unassignedRanges, activeUnassignedRange)
+	}
 	sort.Slice(compositions, func(i, j int) bool {
 		if compositions[i].starter != compositions[j].starter {
 			return compositions[i].starter < compositions[j].starter
 		}
 		return compositions[i].mark < compositions[j].mark
 	})
-	return classRanges, decompositions, decompositionData, compositions, compatibilityMappings
+	return classRanges, unassignedRanges, decompositions, decompositionData, compositions, compatibilityMappings
 }
 
 func newLookupOracle() *lookupOracle {
@@ -179,6 +209,14 @@ func flattenClasses(ranges []classRange) []int {
 	values := make([]int, 0, len(ranges)*3)
 	for _, item := range ranges {
 		values = append(values, item.start, item.end, item.class)
+	}
+	return values
+}
+
+func flattenRanges(ranges []codepointRange) []int {
+	values := make([]int, 0, len(ranges)*2)
+	for _, item := range ranges {
+		values = append(values, item.start, item.end)
 	}
 	return values
 }

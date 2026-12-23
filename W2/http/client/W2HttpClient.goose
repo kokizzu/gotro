@@ -4105,7 +4105,7 @@ fn w2_idna_lookup_disallowed_codepoint(codepoint: i64) -> bool {
     let private_use = (codepoint >= 0xE000 && codepoint <= 0xF8FF) ||
         (codepoint >= 0xF0000 && codepoint <= 0xFFFFD) ||
         (codepoint >= 0x100000 && codepoint <= 0x10FFFD);
-    return noncharacter || private_use;
+    return IDNAUnicode::IsUnassigned(codepoint) || noncharacter || private_use;
 }
 
 fn w2_idna_ignored_codepoint(codepoint: i64) -> bool {

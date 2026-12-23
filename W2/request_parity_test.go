@@ -4770,6 +4770,9 @@ func TestW2NetHTTPClientIDNAUTS46CompatibilityMapping(t *testing.T) {
 
 func TestW2NetHTTPClientIDNALookupErrorFallback(t *testing.T) {
 	for _, host := range []string{
+		"\u0378.example",
+		"\u0380.example",
+		"\u2FE0.example",
 		"\uFDD0.example",
 		"\uE000.example", "\uF8FF.example",
 		"\U000F0000.example", "\U000FFFFD.example",

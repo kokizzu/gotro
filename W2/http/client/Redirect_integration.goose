@@ -1520,6 +1520,7 @@ fn verify_expect_continue_cases(port: i64) {
 
 fn assert_idna_lookup_error_fallback(host: const u8[:]) {
     let _, lookup_ok = W2HttpClient::IDNALookupToASCII(host);
+    if lookup_ok { print("IDNA lookup unexpectedly accepted ", host); }
     assert(!lookup_ok);
     let fallback_host = W2HttpClient::w2_http_client_idna_lookup_host(host);
     assert(fallback_host == host);
@@ -1650,6 +1651,9 @@ fn verify_idna_cases(port: i64) {
     assert(sharp_s_ok && sharp_s_alabel_ok && sharp_s_host == sharp_s_alabel);
     assert(final_sigma_ok && final_sigma_alabel_ok && final_sigma_host == final_sigma_alabel);
 
+    assert_idna_lookup_error_fallback("\xCD\xB8.example");
+    assert_idna_lookup_error_fallback("\xCE\x80.example");
+    assert_idna_lookup_error_fallback("\xE2\xBF\xA0.example");
     assert_idna_lookup_error_fallback("\xEF\xB7\x90.example");
     assert_idna_lookup_error_fallback("\xEE\x80\x80.example");
     assert_idna_lookup_error_fallback("\xEF\xA3\xBF.example");

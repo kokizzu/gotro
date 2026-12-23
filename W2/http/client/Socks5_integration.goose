@@ -15,6 +15,7 @@ import W2Http from "..";
 import W2HttpClient from ".";
 import W2HttpCookieJar from "../cookiejar";
 import W2HttpGzip from "../gzip";
+import IDNAUnicode from "./idnaunicode";
 
 fn port_from_env(name: const u8[:]) -> i64 {
     var text: u8[>..] = [];
