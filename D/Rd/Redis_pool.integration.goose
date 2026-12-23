@@ -78,12 +78,29 @@ fn redis_pool_http_route(
 }
 
 thread_fn redis_pool_http_worker(cfg: http::Config, worker_cfg: RedisPoolWorkerConfig) {
+    var database_host: u8[>..] = [];
+    assert(env("GOTRO_REDIS_POOL_DB_HOST", database_host));
     var pool = Rd::RedisEventPool { .. };
     let opened = Rd::RedisPoolOpen(
-        pool, "127.0.0.1", worker_cfg.database_port, "pool-pass", 3,
+        pool, database_host, worker_cfg.database_port, "pool-pass", 3,
         worker_cfg.pool_size, worker_cfg.max_waiters,
     );
     assert(opened);
+    assert(pool.resolved_count > 0 && pool.resolved_count <= Rd::RedisPoolResolvedMax);
+    var unreachable_address: u8[16] = [0; 16];
+    assert(http::net_resolve("127.0.0.2", unreachable_address) == 1);
+    let retained_addresses = if pool.resolved_count < Rd::RedisPoolResolvedMax {
+        pool.resolved_count
+    } else { Rd::RedisPoolResolvedMax - 1 };
+    var address_index = retained_addresses;
+    while address_index > 0 {
+        let source = (address_index - 1) * 16;
+        let destination = address_index * 16;
+        for byte in 16 { pool.resolved[destination + byte] = pool.resolved[source + byte]; }
+        address_index--;
+    }
+    for byte in 16 { pool.resolved[byte] = unreachable_address[byte]; }
+    if pool.resolved_count < Rd::RedisPoolResolvedMax { pool.resolved_count++; }
     let error = http::serve(cfg, RedisPoolHTTPState { .. }) { ev, state, out =>
         redis_pool_http_route(ev, state, out, pool);
     };

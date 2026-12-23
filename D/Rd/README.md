@@ -78,6 +78,11 @@ each new connection. It supports 1–128 connections and a bounded waiter queue
 of 1–65,536 tickets. Command and reply frames are each limited to 64 KiB to
 bound per-request memory. Use `RedisPoolReplyFrameEnd` to validate or locate
 one RESP2 frame. Call `RedisPoolClose` after the worker's HTTP loop exits.
+Hostname seeds are resolved once when each worker opens the pool. Cluster
+topology hostnames are resolved during worker startup, and a hostname first
+seen in a redirect is resolved when that node is added. Socket connects remain
+nonblocking and try the resolved addresses in order after a connect failure;
+IP literals keep the direct connect path. DNS lookup itself is synchronous.
 
 For a Cluster worker, open the same pool type with topology discovery. The
 single-key convenience call takes that key's argument index:

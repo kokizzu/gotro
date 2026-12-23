@@ -1113,6 +1113,12 @@ async function runRedisPoolIntegration() {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
+  let databaseHost = 'localhost.localdomain';
+  try {
+    await lookup(databaseHost, { family: 4 });
+  } catch {
+    databaseHost = 'localhost';
+  }
 
   let directory = null;
   let built = null;
@@ -1133,6 +1139,7 @@ async function runRedisPoolIntegration() {
       cwd: root,
       env: {
         ...process.env,
+        GOTRO_REDIS_POOL_DB_HOST: databaseHost,
         GOTRO_REDIS_POOL_DB_PORT: String(server.address().port),
         GOTRO_REDIS_POOL_HTTP_PORT: String(port),
         GOTRO_REDIS_POOL_SIZE: String(poolSize),
@@ -1502,7 +1509,13 @@ async function runRedisClusterIntegration() {
 
 async function runRedisClusterPoolIntegration() {
   const peers = new Map();
-  const endpoint = (name) => `127.0.0.1:${peers.get(name).server.address().port}`;
+  let clusterNodeHost = 'localhost.localdomain';
+  try {
+    await lookup(clusterNodeHost, { family: 4 });
+  } catch {
+    clusterNodeHost = 'localhost';
+  }
+  const endpoint = (name) => `${clusterNodeHost}:${peers.get(name).server.address().port}`;
   const bulk = (value) => {
     const bytes = Buffer.from(value);
     return Buffer.concat([Buffer.from(`$${bytes.length}\r\n`), bytes, Buffer.from('\r\n')]);
@@ -1533,7 +1546,7 @@ async function runRedisClusterPoolIntegration() {
       bulk('port'), integer(peers.get('seed').server.address().port),
       bulk('role'), bulk('master'),
       bulk('endpoint'), bulk(''),
-      bulk('ip'), bulk('127.0.0.1'),
+      bulk('ip'), bulk(clusterNodeHost),
       bulk('id'), bulk('seed-node-id'),
     )),
   ));

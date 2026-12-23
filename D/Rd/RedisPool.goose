@@ -77,6 +77,7 @@ fn redis_pool_line_end(data: const u8[:], start: i64) -> i64 {
 
 const RedisPoolMaxConnections: i64 = 128;
 const RedisPoolMaxWaiters:     i64 = 65536;
+const RedisPoolResolvedMax:    i64 = 8;
 
 let REDIS_POOL_CLOSED:     u8 = 0;
 let REDIS_POOL_CONNECTING: u8 = 1;
@@ -99,29 +100,45 @@ let REDIS_POOL_MAIL_TAG: i32 = 0x7264;
 const RedisPoolMaxRedirects: i64 = 8;
 
 struct RedisPoolSlot {
-    socket: http::Socket      = http::Socket { .. },
-    phase:  u8                = REDIS_POOL_CLOSED,
-    owner:  http::MailAddress = http::MailAddress { .. },
-    host:   u8[256]           = [0; 256],
-    length: i64               = 0,
-    port:   i64               = 0,
+    socket:         http::Socket      = http::Socket { .. },
+    phase:          u8                = REDIS_POOL_CLOSED,
+    address_index:  i64               = 0,
+    owner:          http::MailAddress = http::MailAddress { .. },
+    host:           u8[256]           = [0; 256],
+    length:         i64               = 0,
+    port:           i64               = 0,
+    resolved:       u8[16 * RedisPoolResolvedMax],
+    resolved_count: i64 = 0,
+    resolve_error:  i32 = 0,
+}
+
+struct RedisPoolNode {
+    port:           i64     = 0,
+    host:           u8[256] = [0; 256],
+    host_len:       i64     = 0,
+    resolved:       u8[16 * RedisPoolResolvedMax],
+    resolved_count: i64 = 0,
+    resolve_error:  i32 = 0,
 }
 
 // One pool belongs to one Goose HTTP worker. Each active command owns a
 // separate connection; requests beyond pool_size wait in a bounded FIFO.
 root struct RedisEventPool {
-    host:      u8[>..]                  = [],
-    port:      i64                      = 0,
-    password:  u8[>..]                  = [],
-    database:  i64                      = 0,
-    waiting:   i64                      = 0,
-    wait_head: i64                      = 0,
-    waiters:   http::MailAddress[>..]   = [],
-    slots:     RedisPoolSlot[>..]       = [],
-    cluster:   bool                     = false,
-    nodes:     RedisNodeConnection[>..] = [],
-    ranges:    RedisSlotRange[>..]      = [],
-    routes:    i64[>..]                 = [],
+    host:           u8[>..] = [],
+    port:           i64     = 0,
+    password:       u8[>..] = [],
+    database:       i64     = 0,
+    resolved:       u8[16 * RedisPoolResolvedMax],
+    resolved_count: i64                    = 0,
+    resolve_error:  i32                    = 0,
+    waiting:        i64                    = 0,
+    wait_head:      i64                    = 0,
+    waiters:        http::MailAddress[>..] = [],
+    slots:          RedisPoolSlot[>..]     = [],
+    cluster:        bool                   = false,
+    nodes:          RedisPoolNode[>..]     = [],
+    ranges:         RedisSlotRange[>..]    = [],
+    routes:         i64[>..]               = [],
 }
 
 // Keep this ticket in the request's HTTP state until it finishes. Its RESP
@@ -169,6 +186,12 @@ fn RedisPoolOpen(
     }
     pool.host.append(if host.len == 0 { RedisDefaultHost } else { host });
     pool.port = port;
+    let _, is_literal = http::literal(pool.host);
+    if !is_literal {
+        let count = http::net_resolve(pool.host, pool.resolved);
+        if count > 0 { pool.resolved_count = count; }
+        else { pool.resolve_error = -count; }
+    }
     pool.password.append(password);
     pool.database = database;
     pool.waiting = 0;
@@ -202,8 +225,9 @@ fn RedisClusterPoolOpen(
     pool.cluster = true;
     for index in topology.node_connections.len {
         let source = topology.node_connections[index];
-        var node = RedisNodeConnection { port: source.port, host_len: source.host_len, .. };
+        var node = RedisPoolNode { port: source.port, host_len: source.host_len, .. };
         for byte_index in source.host_len { node.host[byte_index] = source.host[byte_index]; }
+        redis_pool_resolve_node(node);
         pool.nodes.push(node);
     }
     pool.ranges = copy(topology.slot_ranges);
@@ -227,6 +251,8 @@ fn RedisPoolClose(pool: RedisEventPool&) {
     pool.password.clear();
     pool.port = 0;
     pool.database = 0;
+    pool.resolved_count = 0;
+    pool.resolve_error = 0;
 }
 
 // RedisPoolRequest starts on REQUEST and resumes on WAKE. It sends one RESP2
@@ -380,7 +406,7 @@ fn redis_pool_set_target(ticket: RedisPoolTicket&, host: const u8[:], port: i64)
     return true;
 }
 
-fn redis_pool_same_host(node: RedisNodeConnection, host: const u8[:], port: i64) -> bool {
+fn redis_pool_same_host(node: const RedisPoolNode&, host: const u8[:], port: i64) -> bool {
     if node.port != port || node.host_len != host.len { return false; }
     for index in host.len { if node.host[index] != host[index] { return false; } }
     return true;
@@ -388,14 +414,16 @@ fn redis_pool_same_host(node: RedisNodeConnection, host: const u8[:], port: i64)
 
 fn redis_pool_cluster_add_node(pool: RedisEventPool&, host: const u8[:], port: i64) -> i64 {
     for index in pool.nodes.len {
-        if redis_pool_same_host(pool.nodes[index], host, port) { return index; }
+        let node .= pool.nodes[index];
+        if redis_pool_same_host(node, host, port) { return index; }
     }
     if host.len == 0 || host.len > RedisMaxNodeHostBytes || port <= 0 || port >= 65536
         || pool.nodes.len >= RedisMaxKnownNodes {
         return -1;
     }
-    var node = RedisNodeConnection { port: port, host_len: host.len, .. };
+    var node = RedisPoolNode { port: port, host_len: host.len, .. };
     for index in host.len { node.host[index] = host[index]; }
+    redis_pool_resolve_node(node);
     pool.nodes.push(node);
     return pool.nodes.len - 1;
 }
@@ -538,7 +566,7 @@ fn redis_pool_hangup(slot: RedisPoolSlot&) {
     slot.phase = REDIS_POOL_CLOSED;
 }
 
-fn redis_pool_ensure_endpoint(slot: RedisPoolSlot&, ticket: RedisPoolTicket&) {
+fn redis_pool_ensure_endpoint(pool: RedisEventPool&, slot: RedisPoolSlot&, ticket: RedisPoolTicket&) {
     var same = slot.length == ticket.target_len && slot.port == ticket.target_port;
     if same {
         for index in ticket.target_len {
@@ -550,6 +578,47 @@ fn redis_pool_ensure_endpoint(slot: RedisPoolSlot&, ticket: RedisPoolTicket&) {
     for index in ticket.target_len { slot.host[index] = ticket.target_host[index]; }
     slot.length = ticket.target_len;
     slot.port = ticket.target_port;
+    slot.address_index = 0;
+    slot.resolved_count = 0;
+    slot.resolve_error = 0;
+    if slot.port == pool.port && slot.length == pool.host.len {
+        var same_seed = true;
+        for index in slot.length {
+            if slot.host[index] != pool.host[index] { same_seed = false; break; }
+        }
+        if same_seed {
+            for index in slot.resolved.len { slot.resolved[index] = pool.resolved[index]; }
+            slot.resolved_count = pool.resolved_count;
+            slot.resolve_error = pool.resolve_error;
+            return;
+        }
+    }
+    for index in pool.nodes.len {
+        let node .= pool.nodes[index];
+        if redis_pool_same_host(node, slot.host[..slot.length], slot.port) {
+            for byte_index in slot.resolved.len { slot.resolved[byte_index] = node.resolved[byte_index]; }
+            slot.resolved_count = node.resolved_count;
+            slot.resolve_error = node.resolve_error;
+            return;
+        }
+    }
+    redis_pool_resolve_slot(slot);
+}
+
+fn redis_pool_resolve_slot(slot: RedisPoolSlot&) {
+    let _, is_literal = http::literal(slot.host[..slot.length]);
+    if is_literal { return; }
+    let count = http::net_resolve(slot.host[..slot.length], slot.resolved);
+    if count > 0 { slot.resolved_count = count; }
+    else { slot.resolve_error = -count; }
+}
+
+fn redis_pool_resolve_node(node: RedisPoolNode&) {
+    let _, is_literal = http::literal(node.host[..node.host_len]);
+    if is_literal { return; }
+    let count = http::net_resolve(node.host[..node.host_len], node.resolved);
+    if count > 0 { node.resolved_count = count; }
+    else { node.resolve_error = -count; }
 }
 
 fn redis_pool_wait(
@@ -560,22 +629,56 @@ fn redis_pool_wait(
     return redis_pool_response(ticket);
 }
 
+fn redis_pool_connect_resolved(slot: RedisPoolSlot&, previous_error: i64) -> http::Error {
+    var code = previous_error;
+    while slot.address_index < slot.resolved_count {
+        let start = slot.address_index * 16;
+        let fd = http::net_connect(slot.resolved[start..start + 16], slot.port as i32, 0);
+        if fd < 0 {
+            code = -fd;
+            slot.address_index++;
+            continue;
+        }
+        slot.socket = http::Socket { fd: fd };
+        slot.phase = REDIS_POOL_CONNECTING;
+        return http::Error { call: "connect", code: 0 };
+    }
+    return http::Error { call: "connect", code: code };
+}
+
 fn redis_pool_drive(
     pool: RedisEventPool&, ticket: RedisPoolTicket&, out: http::Reply,
 ) -> RedisPoolResponse {
     loop {
         let slot .= pool.slots[ticket.connection];
-        redis_pool_ensure_endpoint(slot, ticket);
+        redis_pool_ensure_endpoint(pool, slot, ticket);
         if slot.phase == REDIS_POOL_CLOSED {
-            let socket, error = http::connect_start(slot.host[..slot.length], slot.port);
-            if error.code != 0 { return redis_pool_down(pool, ticket, "Redis pool connect failed", 502); }
-            slot.socket = socket;
-            slot.phase = REDIS_POOL_CONNECTING;
+            if slot.resolve_error != 0 {
+                return redis_pool_down(pool, ticket, "Redis pool hostname resolution failed", 502);
+            }
+            if slot.resolved_count > 0 {
+                slot.address_index = 0;
+                let error = redis_pool_connect_resolved(slot, http::ECONNREFUSED);
+                if error.code != 0 { return redis_pool_down(pool, ticket, "Redis pool connect failed", 502); }
+            } else {
+                let socket, error = http::connect_start(slot.host[..slot.length], slot.port);
+                if error.code != 0 { return redis_pool_down(pool, ticket, "Redis pool connect failed", 502); }
+                slot.socket = socket;
+                slot.phase = REDIS_POOL_CONNECTING;
+            }
         }
         if slot.phase == REDIS_POOL_CONNECTING {
             let error = http::connected(slot.socket);
             if error.code == http::EINPROGRESS {
                 return redis_pool_wait(pool, ticket, out, http::WRITABLE);
+            }
+            if error.code != 0 && slot.resolved_count > 0 {
+                http::hangup(slot.socket);
+                slot.phase = REDIS_POOL_CLOSED;
+                slot.address_index++;
+                let next = redis_pool_connect_resolved(slot, error.code);
+                if next.code != 0 { return redis_pool_down(pool, ticket, "Redis pool connect failed", 502); }
+                continue;
             }
             if error.code != 0 { return redis_pool_down(pool, ticket, "Redis pool connect failed", 502); }
             if pool.password.len > 0 {

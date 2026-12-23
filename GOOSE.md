@@ -1801,6 +1801,12 @@ ASK routing, keyless PING, same-slot MGET, and local CROSSSLOT rejection. The
 binary-safe values, prefixing, typed replies, Cluster topology discovery,
 endpoint reuse, and redirects.
 
+The event-loop pool resolves hostname seeds and startup-discovered Cluster
+nodes once per worker, and resolves new redirect nodes when added. Socket
+connect attempts remain nonblocking and advance through the resolved addresses
+after failure; IP literals use the existing direct path. Hostname lookup is
+synchronous.
+
 `D/README.md` is a service glossary; many additional entries have Docker test
 helpers but no Go client adapter API to port. The Go QLDB adapter in
 `D/Ql/Qldb_adapter.go` depends on AWS's QLDB Session client and Amazon Ion

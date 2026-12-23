@@ -134,6 +134,30 @@ thread_fn redis_cluster_pool_http_worker(cfg: http::Config, worker_cfg: RedisClu
         worker_cfg.pool_size, worker_cfg.max_waiters, 1000,
     );
     assert(open_error.code == 0 && pool.cluster && pool.nodes.len > 0 && pool.ranges.len > 0);
+    var retry_node_index: i64 = -1;
+    for index in pool.nodes.len {
+        let _, is_literal = http::literal(pool.nodes[index].host[..pool.nodes[index].host_len]);
+        if !is_literal && pool.nodes[index].resolved_count > 0 {
+            retry_node_index = index;
+            break;
+        }
+    }
+    assert(retry_node_index >= 0 && pool.nodes[retry_node_index].resolved_count <= Rd::RedisPoolResolvedMax);
+    var unreachable_address: u8[16] = [0; 16];
+    assert(http::net_resolve("127.0.0.2", unreachable_address) == 1);
+    let node .= pool.nodes[retry_node_index];
+    let retained_addresses = if node.resolved_count < Rd::RedisPoolResolvedMax {
+        node.resolved_count
+    } else { Rd::RedisPoolResolvedMax - 1 };
+    var address_index = retained_addresses;
+    while address_index > 0 {
+        let source = (address_index - 1) * 16;
+        let destination = address_index * 16;
+        for byte in 16 { node.resolved[destination + byte] = node.resolved[source + byte]; }
+        address_index--;
+    }
+    for byte in 16 { node.resolved[byte] = unreachable_address[byte]; }
+    if node.resolved_count < Rd::RedisPoolResolvedMax { node.resolved_count++; }
     let error = http::serve(cfg, RedisClusterPoolHTTPState { .. }) { ev, state, out =>
         redis_cluster_pool_http_route(ev, state, out, pool);
     };
