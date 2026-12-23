@@ -31,7 +31,7 @@ func IsIdentStart[T charOrRune](ch T) bool {
 
 // IsIdent check whether the character is a valid identifier suffix alphanumeric (letter/underscore/numeral)
 //
-//	C.IsIdent('9'))
+//	C.IsIdent('9')
 func IsIdent[T charOrRune](ch T) bool {
 	return IsDigit(ch) || IsIdentStart(ch)
 }

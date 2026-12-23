@@ -24,7 +24,7 @@ func IfElse(b bool, yes, no float64) float64
 IfElse ternary operator (bool ? val1 : val2), returns second argument if the
 condition (first arg) is true, third argument if not
 
-    F.IfElse(true,3.12,3.45))  // 3.12
+    F.IfElse(true,3.12,3.45)  // 3.12
 
 #### func  ToDateStr
 
@@ -49,7 +49,7 @@ func ToS(num float64) string
 ```
 ToS convert float64 to string
 
-    F.ToS(3.1284)) // `3.1284`
+    F.ToS(3.1284) // `3.1284`
 
 #### func  ToStr
 
@@ -58,4 +58,4 @@ func ToStr(num float64) string
 ```
 ToStr convert float64 to string with 2 digits behind the decimal point
 
-    F.ToStr(3.1284)) // `3.13`
+    F.ToStr(3.1284) // `3.13`
