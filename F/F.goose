@@ -71,24 +71,20 @@ fn ToStr(value: f64) -> u8[>..] {
     if value != value { return "NaN"; }
     if value > 0.0 && value / 2.0 == value { return "+Inf"; }
     if value < 0.0 && value / 2.0 == value { return "-Inf"; }
-    if value == 0.0 || value > 9.0e13 || value < -9.0e13 {
-        format_flt(result, value, 2);
-        return result;
-    }
-
+    if value == 0.0 { format_flt(result, value, 2); return result; }
     let magnitude = if value < 0.0 { -value } else { value };
-    let scaled = magnitude * 100.0;
-    let whole = floor(scaled);
-    if scaled - whole == 0.5 {
-        let eighths = magnitude * 8.0;
-        if eighths == floor(eighths) && (eighths as! i64) % 2 == 1 {
-            var cents = whole as! i64;
-            if cents % 2 != 0 { cents += 1; }
-            var rounded = (cents as! f64) / 100.0;
-            if value < 0.0 { rounded = -rounded; }
-            format_flt(result, rounded, 2);
-            return result;
-        }
+    let eighths = magnitude * 8.0;
+    // Exact binary values at a half-cent are odd multiples of 1/8. Keep the
+    // check below 2^53, where every integer eighth count is exactly represented.
+    if eighths < 9.007199254740992e15 && eighths == floor(eighths) && (eighths as! i64) % 2 == 1 {
+        let half_cent_numerator = (eighths as! i64) * 25;
+        var cents = half_cent_numerator / 2;
+        if cents % 2 != 0 { cents += 1; }
+        if value < 0.0 { result.push('-'); }
+        format_int(result, cents / 100, 10, 1, '0');
+        result.push('.');
+        format_int(result, cents % 100, 10, 2, '0');
+        return result;
     }
     format_flt(result, value, 2);
     return result;
