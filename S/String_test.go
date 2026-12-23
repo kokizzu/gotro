@@ -894,6 +894,11 @@ func TestSplitPadValidateAndBoundaries(t *testing.T) {
 	if LeftN("abcdef", 3) != "abc..." || LeftN("ab", 3) != "ab" {
 		t.Fatalf("LeftN mismatch")
 	}
+	for _, count := range []int{-3, -1, 0} {
+		if got := LeftN("abcdef", count); got != "..." {
+			t.Errorf("LeftN negative/zero count %d = %q, want %q", count, got, "...")
+		}
+	}
 	if Left("abcdef", 3) != "abc" || Left("abcdef", -1) != "" {
 		t.Fatalf("Left mismatch")
 	}

@@ -713,8 +713,12 @@ func RightOf(str, substr string) string {
 	return str[pos+len(substr):]
 }
 
-// LeftN substring at most n characters
+// LeftN returns at most n bytes followed by an ellipsis, unless the input is shorter.
+// Negative counts are treated as zero.
 func LeftN(str string, n int) string {
+	if n < 0 {
+		n = 0
+	}
 	if len(str) < n {
 		return str
 	}

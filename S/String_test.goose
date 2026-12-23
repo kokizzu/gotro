@@ -286,6 +286,8 @@ fn main() {
     assert(S::RemoveCharAt("Halo 世界", 6) == "Halo 世界");
     assert(S::LeftN("abcdef", 3) == "abc...");
     assert(S::LeftN("abc", 4) == "abc");
+    assert(S::LeftN("abcdef", -3) == "...");
+    assert(S::LeftN("abcdef", 0) == "...");
     assert(S::ToInt("123") == 123);
     let unsigned, unsigned_ok = S::AsU("123");
     assert(unsigned_ok && unsigned == 123);
