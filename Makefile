@@ -477,6 +477,14 @@ benchmark-go-any-array-set:
 benchmark-goose-any-array-set: goose-fetch
 	node scripts/goose.mjs benchmark-any-array-set
 
+# Compare pre-span-copy and current payload-backed AnyArray edits.
+.PHONY: goose-check-any-array-payload-edit-benchmark benchmark-goose-any-array-payload-edit
+goose-check-any-array-payload-edit-benchmark: goose-fetch
+	node scripts/goose.mjs check-any-array-payload-edit-benchmark
+
+benchmark-goose-any-array-payload-edit: goose-fetch
+	node scripts/goose.mjs benchmark-any-array-payload-edit
+
 benchmark-z-template: benchmark-z-go benchmark-z-goose
 
 goose-test-integration: goose-fetch

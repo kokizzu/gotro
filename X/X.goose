@@ -1023,6 +1023,69 @@ fn AnyArrayPush(values: AnyArray&, value: Any&) -> bool {
     return true;
 }
 
+fn any_array_append_payload(values: AnyArray&, payload: const u8[:], kind: AnyTag) -> bool {
+    if kind != AnyTag.String && kind != AnyTag.Binary && kind != AnyTag.MessagePack { return false; }
+    if values.payloads.len + payload.len > 4294967295 { return false; }
+    let start = values.payloads.len as! u32;
+    let end = (values.payloads.len + payload.len) as! u32;
+    values.payloads.append(payload);
+    if kind == AnyTag.String { values.items.push(A::XItem.String { start: start, end: end }); }
+    else if kind == AnyTag.Binary { values.items.push(A::XItem.Binary { start: start, end: end }); }
+    else if kind == AnyTag.MessagePack { values.items.push(A::XItem.MessagePack { start: start, end: end }); }
+    values.is_null = false;
+    return true;
+}
+
+// Copy one validated packed slot without materializing an owned intermediate Any.
+fn any_array_append_stored_item(target: AnyArray&, source: AnyArray&, index: i64) -> bool {
+    let item, item_valid = A::XItemAt(source, index);
+    if !item_valid { return false; }
+    match item {
+        Null => {
+            target.items.push(A::XItem.Null);
+            target.is_null = false;
+            return true;
+        },
+        Bool stored => {
+            target.items.push(A::XItem.Bool { value: stored.value });
+            target.is_null = false;
+            return true;
+        },
+        Int stored => {
+            target.items.push(A::XItem.Int { value: stored.value });
+            target.is_null = false;
+            return true;
+        },
+        UInt stored => {
+            target.items.push(A::XItem.UInt { value: stored.value });
+            target.is_null = false;
+            return true;
+        },
+        Float stored => {
+            target.items.push(A::XItem.Float { value: stored.value });
+            target.is_null = false;
+            return true;
+        },
+        String stored => {
+            let payload, payload_valid = A::XPayloadAt(source, stored.start, stored.end);
+            if !payload_valid { return false; }
+            return any_array_append_payload(target, payload, AnyTag.String);
+        },
+        Binary stored => {
+            let payload, payload_valid = A::XPayloadAt(source, stored.start, stored.end);
+            if !payload_valid { return false; }
+            return any_array_append_payload(target, payload, AnyTag.Binary);
+        },
+        MessagePack stored => {
+            let payload, payload_valid = A::XPayloadAt(source, stored.start, stored.end);
+            if !payload_valid { return false; }
+            let payload_end, messagepack_valid = S::MsgpValueEnd(payload, 0);
+            if !messagepack_valid || payload_end != payload.len { return false; }
+            return any_array_append_payload(target, payload, AnyTag.MessagePack);
+        },
+    }
+}
+
 fn any_array_scalar_item(value: Any&) -> A::XItem, bool {
     if value.kind == AnyTag.Null { return A::XItem.Null, true; }
     if value.kind == AnyTag.Bool { return A::XItem.Bool { value: value.scalar_value != 0 }, true; }
@@ -1063,8 +1126,7 @@ fn AnyArraySet(values: AnyArray&, index: i64, value: Any&) -> bool {
         if current == index {
             if !AnyArrayPush(updated, value) { return false; }
         } else {
-            let item, valid = AnyArrayAt(values, current);
-            if !valid || !AnyArrayPush(updated, item) { return false; }
+            if !any_array_append_stored_item(updated, values, current) { return false; }
         }
     }
     values.items = copy(updated.items);
@@ -1079,8 +1141,7 @@ fn AnyArrayInsert(values: AnyArray&, index: i64, value: Any&) -> bool {
     var updated = AnyArray { .. };
     for current in values.items.len {
         if current == index && !AnyArrayPush(updated, value) { return false; }
-        let item, valid = AnyArrayAt(values, current);
-        if !valid || !AnyArrayPush(updated, item) { return false; }
+        if !any_array_append_stored_item(updated, values, current) { return false; }
     }
     if index == values.items.len && !AnyArrayPush(updated, value) { return false; }
     values.items = copy(updated.items);
@@ -1097,8 +1158,7 @@ fn AnyArrayRemove(values: AnyArray&, index: i64) -> Any, bool {
     var updated = AnyArray { .. };
     for current in values.items.len {
         if current == index { continue; }
-        let item, valid = AnyArrayAt(values, current);
-        if !valid || !AnyArrayPush(updated, item) { return Any { .. }, false; }
+        if !any_array_append_stored_item(updated, values, current) { return Any { .. }, false; }
     }
     values.items = copy(updated.items);
     values.payloads = copy(updated.payloads);

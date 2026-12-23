@@ -660,10 +660,12 @@ existing encoded-array APIs. This is separate from `AnyArrayBegin`,
 indexed edits. Scalar-to-scalar `AnyArraySet` uses a direct slot update when the
 array has no payload bytes, matching Go slice assignment without rebuilding the
 array. The direct path updates only its target slot; whole-array serializers
-still validate every entry. Other replacements and structural edits rebuild
-and compact the shared payload buffer so all remaining string, binary, and
-MessagePack offsets stay valid; their cost is O(n + p), where `p` is the number
-of stored payload bytes.
+still validate every entry. Payload-backed replacements and structural edits
+rebuild and compact the shared payload buffer so all remaining string, binary,
+and MessagePack offsets stay valid; their cost is O(n + p), where `p` is the
+number of stored payload bytes. Rebuilds copy each validated packed payload
+span directly, avoiding an owned intermediate `Any`; MessagePack spans are
+checked to contain exactly one complete value before they are copied.
 `A::XToMsgpChecked` checks packed payload offsets, while
 `X::AnyArrayToMsgpChecked` also validates each tagged value and its MessagePack
 payload. `A::XPushMessagePack` accepts only one complete valid MessagePack
@@ -1463,6 +1465,21 @@ across three process repetitions; the Go result is the median of five
 Goose retains the rebuild path for arrays with payload bytes, so this result
 applies to payload-free scalar arrays. The old baseline is included in the
 benchmark source as the previous `AnyArraySet` rebuild loop.
+
+Payload-backed edits were measured separately with 20,000 mixed entries and
+about 480 KB of packed payload data. Each operation's setup and full-result
+verification are outside the timer. The table reports the median of 15 samples
+across three process runs on Goose v2026.5 / AMD Ryzen 9 5950X; the legacy mode
+uses the previous `AnyArrayAt` plus `AnyArrayPush` rebuild path in the same
+benchmark process.
+
+| Operation | JIT legacy | JIT packed-span copy | JIT faster | Compiled legacy | Compiled packed-span copy | Compiled faster |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Set | 2,062,256 ns/op | 1,583,273 ns/op | 23% | 359,869 ns/op | 244,826 ns/op | 32% |
+| Insert | 2,170,069 ns/op | 1,563,362 ns/op | 28% | 333,829 ns/op | 247,737 ns/op | 26% |
+| Remove | 2,012,574 ns/op | 1,383,658 ns/op | 31% | 362,479 ns/op | 227,776 ns/op | 37% |
+
+Run this comparison with `make benchmark-goose-any-array-payload-edit`.
 
 An experiment compared the enum tag with a `u8` tag. The table shows medians of
 three process medians, normalized per loop iteration, from adjacent 15-sample

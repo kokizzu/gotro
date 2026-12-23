@@ -8648,6 +8648,25 @@ if (operation === 'version') {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+} else if (operation === 'check-any-array-payload-edit-benchmark') {
+  invoke(['check', 'X/Any_array_payload_edit_benchmark.goose']);
+} else if (operation === 'benchmark-any-array-payload-edit') {
+  const file = 'X/Any_array_payload_edit_benchmark.goose';
+  for (let repetition = 1; repetition <= 3; repetition += 1) {
+    console.log(`=== Goose JIT AnyArray payload-edit repetition ${repetition}/3 ===`);
+    invoke(['run', file]);
+  }
+  const { executable, directory } = buildGooseProgram(file, 'gotro-any-array-payload-edit-bench-');
+  try {
+    for (let repetition = 1; repetition <= 3; repetition += 1) {
+      console.log(`=== Goose compiled AnyArray payload-edit repetition ${repetition}/3 ===`);
+      const result = spawnSync(executable, [], { cwd: root, stdio: 'inherit' });
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw new Error(`Compiled Goose AnyArray payload-edit benchmark failed (${result.status})`);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 } else if (operation === 'test-clickhouse-native-integration') {
   await runClickHouseIntegration();
 } else if (operation === 'test-clickhouse-http-migration') {

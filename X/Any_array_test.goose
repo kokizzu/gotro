@@ -167,6 +167,38 @@ fn main() {
     assert_any_array_item(mutated, 1, replacement_text);
     assert_any_array_item(mutated, 2, inserted_float);
 
+    var payload_edits = X::AnyArray { .. };
+    let payload_edit_first = X::AnyString("first payload");
+    let payload_edit_binary = X::AnyBinary("\x00binary payload");
+    let payload_edit_compound, payload_edit_compound_valid = X::AnyFromMsgp("\x92\x01\xC3");
+    let payload_edit_empty = X::AnyString("");
+    let payload_edit_last = X::AnyString("last payload");
+    assert(payload_edit_compound_valid);
+    assert(X::AnyArrayPush(payload_edits, payload_edit_first));
+    assert(X::AnyArrayPush(payload_edits, payload_edit_binary));
+    assert(X::AnyArrayPush(payload_edits, payload_edit_compound));
+    assert(X::AnyArrayPush(payload_edits, payload_edit_empty));
+    assert(X::AnyArrayPush(payload_edits, payload_edit_last));
+    let payload_edit_replacement = X::AnyBinary("replacement payload is longer");
+    assert(X::AnyArraySet(payload_edits, 0, payload_edit_replacement));
+    let payload_edit_inserted = X::AnyString("inserted payload");
+    assert(X::AnyArrayInsert(payload_edits, 2, payload_edit_inserted));
+    let payload_edit_removed, payload_edit_removed_ok = X::AnyArrayRemove(payload_edits, 3);
+    assert(payload_edit_removed_ok
+        && X::AnyMessagePack(payload_edit_removed) == X::AnyMessagePack(payload_edit_compound));
+    assert(X::AnyArrayLen(payload_edits) == 5);
+    assert_any_array_item(payload_edits, 0, payload_edit_replacement);
+    assert_any_array_item(payload_edits, 1, payload_edit_binary);
+    assert_any_array_item(payload_edits, 2, payload_edit_inserted);
+    assert_any_array_item(payload_edits, 3, payload_edit_empty);
+    assert_any_array_item(payload_edits, 4, payload_edit_last);
+    let payload_edit_appended = X::AnyBinary("appended payload");
+    assert(X::AnyArrayInsert(payload_edits, X::AnyArrayLen(payload_edits), payload_edit_appended));
+    assert(X::AnyArrayLen(payload_edits) == 6);
+    assert_any_array_item(payload_edits, 5, payload_edit_appended);
+    let removed_after_compaction, removed_after_compaction_ok = X::AnyArrayToMsgpChecked(payload_edits);
+    assert(removed_after_compaction_ok && removed_after_compaction.len > 0);
+
     assert(!X::AnyArraySet(mutated, 3, mutation_one));
     assert(!X::AnyArrayInsert(mutated, -1, mutation_one));
     let _, invalid_remove_ok = X::AnyArrayRemove(mutated, -1);
@@ -259,6 +291,27 @@ fn main() {
     let _, malformed_sibling_encoded_valid = X::AnyArrayToMsgpChecked(malformed_sibling);
     assert(!malformed_sibling_valid && updated_sibling_valid
         && X::ToI(updated_sibling) == 2 && !malformed_sibling_encoded_valid);
+
+    var malformed_payload_edit = X::AnyArray { .. };
+    malformed_payload_edit.payloads.append("bad span");
+    malformed_payload_edit.items.push(A::XItem.Int { value: 1 });
+    malformed_payload_edit.items.push(A::XItem.String { start: 0, end: 9 });
+    let malformed_payload_replacement = X::AnyString("replacement");
+    assert(!X::AnyArraySet(malformed_payload_edit, 0, malformed_payload_replacement));
+    assert(malformed_payload_edit.items.len == 2 && malformed_payload_edit.payloads.len == 8);
+    let malformed_payload_first, malformed_payload_first_ok = X::AnyArrayAt(malformed_payload_edit, 0);
+    assert(malformed_payload_first_ok && X::ToI(malformed_payload_first) == 1);
+    let _, malformed_payload_remove_ok = X::AnyArrayRemove(malformed_payload_edit, 0);
+    assert(!malformed_payload_remove_ok
+        && malformed_payload_edit.items.len == 2 && malformed_payload_edit.payloads.len == 8);
+
+    var malformed_msgp_edit = X::AnyArray { .. };
+    malformed_msgp_edit.payloads.push(0xC1);
+    malformed_msgp_edit.items.push(A::XItem.Int { value: 2 });
+    malformed_msgp_edit.items.push(A::XItem.MessagePack { start: 0, end: 1 });
+    let malformed_msgp_insert = X::AnyInt(3);
+    assert(!X::AnyArrayInsert(malformed_msgp_edit, 0, malformed_msgp_insert));
+    assert(malformed_msgp_edit.items.len == 2 && malformed_msgp_edit.payloads.len == 1);
 
     var first_map_builder = X::AnyMapBegin();
     let first_map_id = X::AnyInt(7);
