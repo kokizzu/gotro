@@ -92,6 +92,9 @@ str := FromString(`i like #{char}`).Str(M.SX{
 str == `i like Rem`
 ```
 
+`FromString` creates an in-memory chain, so `Reload` and auto-refresh keep using
+the supplied template source instead of treating it as a filename.
+
 ### Goose writer callback
 
 Goose also provides `RenderTo(chain, values) { piece => ... }`, the streaming

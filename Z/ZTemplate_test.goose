@@ -238,6 +238,8 @@ fn main() {
     assert(Z::Render("literal {name} and broken {/*name*/x}", values) == "literal {name} and broken {/*name*/x}");
     var memory_chain = Z::FromString("hello #{name}");
     assert(Z::Str(memory_chain, values) == "hello Tzuyu");
+    Z::SetAutoRefresh(memory_chain, true);
+    assert(Z::Render(memory_chain, values) == "hello Tzuyu");
     let updated_memory_chain = Z::ParseTemplate(memory_chain, "updated #{name}");
     assert(Z::Str(updated_memory_chain, values) == "updated Tzuyu");
     assert(Z::Str(memory_chain, values) == "updated Tzuyu");

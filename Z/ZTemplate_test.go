@@ -264,6 +264,17 @@ func TestTemplateValueConversionEdges(t *testing.T) {
 	}
 }
 
+func TestFromStringIsInMemory(t *testing.T) {
+	chain := Z.FromString(`hello #{name}`)
+	assert.True(t, chain.InMemory)
+	chain.AutoRefresh = true
+	assert.Equal(t, `hello A`, chain.Str(M.SX{`name`: `A`}))
+
+	reloaded, err := chain.Reload()
+	assert.NoError(t, err)
+	assert.Equal(t, `hello A`, reloaded.Str(M.SX{`name`: `A`}))
+}
+
 func Test_ReloadBranches(t *testing.T) {
 	t.Run(`in memory`, func(t *testing.T) {
 		tc := Z.FromString(`x #{a}`)

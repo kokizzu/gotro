@@ -348,6 +348,8 @@ func ParseFile(autoReload, printDebug bool, filename string) (*TemplateChain, er
 	return res.Reload()
 }
 
+// FromString parses template source into an in-memory chain. Reload and auto-refresh
+// leave this source unchanged instead of treating the template text as a filename.
 func FromString(template string, debugFlags ...bool) *TemplateChain {
 	printDebug := false
 	if len(debugFlags) == 1 {
@@ -358,6 +360,7 @@ func FromString(template string, debugFlags ...bool) *TemplateChain {
 		Keys:        []string{},
 		AutoRefresh: false,
 		PrintDebug:  printDebug,
+		InMemory:    true,
 		ModTime:     fastime.Now(),
 	}
 	if printDebug {
