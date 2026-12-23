@@ -96,4 +96,57 @@ fn main() {
     let alias_msgp_empty = X::MsgpToArr("\x92\x01");
     let alias_msgp_empty_len, alias_msgp_empty_ok = X::AnyArrayLen(alias_msgp_empty);
     assert(alias_msgp_empty_ok && alias_msgp_empty_len == 0);
+
+    var packed_nil_json = X::AnyArray { .. };
+    assert(X::AnyArrayFromJson(packed_nil_json, "null"));
+    let packed_nil_json_text, packed_nil_json_ok = X::AnyArrayToJson(packed_nil_json);
+    assert(packed_nil_json_ok && packed_nil_json_text == "null");
+    let packed_nil_msgp, packed_nil_msgp_ok = X::AnyArrayToMsgpChecked(packed_nil_json);
+    assert(packed_nil_msgp_ok && packed_nil_msgp == "\xC0");
+    let nil_as_any, nil_as_any_ok = X::AnyFromMsgp(packed_nil_msgp);
+    assert(nil_as_any_ok && X::AnyKind(nil_as_any) == X::AnyKindNil);
+    let nil_pretty, nil_pretty_ok = X::AnyArrayToJsonPretty(packed_nil_json);
+    let expected_nil_pretty, expected_nil_pretty_ok = X::AnyToJsonPretty(nil_as_any);
+    assert(nil_pretty_ok && expected_nil_pretty_ok && nil_pretty == expected_nil_pretty);
+    let nil_yaml, nil_yaml_ok = X::ToYaml(packed_nil_json);
+    let expected_nil_yaml, expected_nil_yaml_ok = X::AnyToYaml(nil_as_any);
+    assert(nil_yaml_ok && expected_nil_yaml_ok && nil_yaml == expected_nil_yaml);
+
+    var packed_nil_msgp_roundtrip = X::AnyArray { .. };
+    assert(X::AnyArrayFromMsgp(packed_nil_msgp_roundtrip, packed_nil_msgp));
+    let packed_nil_roundtrip_json, packed_nil_roundtrip_ok = X::AnyArrayToJson(packed_nil_msgp_roundtrip);
+    assert(packed_nil_roundtrip_ok && packed_nil_roundtrip_json == "null");
+    let appended_after_nil = X::AnyInt(7);
+    assert(X::AnyArrayPush(packed_nil_msgp_roundtrip, appended_after_nil));
+    let appended_after_nil_json, appended_after_nil_ok = X::AnyArrayToJson(packed_nil_msgp_roundtrip);
+    assert(appended_after_nil_ok && appended_after_nil_json == "[7]");
+
+    var inserted_after_nil = X::AnyArray { .. };
+    assert(X::AnyArrayFromMsgp(inserted_after_nil, "\xC0"));
+    assert(X::AnyArrayInsert(inserted_after_nil, 0, appended_after_nil));
+    let inserted_after_nil_json, inserted_after_nil_ok = X::AnyArrayToJson(inserted_after_nil);
+    assert(inserted_after_nil_ok && inserted_after_nil_json == "[7]");
+
+    var packed_empty_json = X::AnyArray { .. };
+    assert(X::AnyArrayFromJson(packed_empty_json, "[]"));
+    let packed_empty_json_text, packed_empty_json_ok = X::AnyArrayToJson(packed_empty_json);
+    assert(packed_empty_json_ok && packed_empty_json_text == "[]");
+    let packed_empty_msgp, packed_empty_msgp_ok = X::AnyArrayToMsgpChecked(packed_empty_json);
+    assert(packed_empty_msgp_ok && packed_empty_msgp == "\x90");
+    var packed_empty_msgp_roundtrip = X::AnyArray { .. };
+    assert(X::AnyArrayFromMsgp(packed_empty_msgp_roundtrip, packed_empty_msgp));
+    let packed_empty_roundtrip_json, packed_empty_roundtrip_ok = X::AnyArrayToJson(packed_empty_msgp_roundtrip);
+    assert(packed_empty_roundtrip_ok && packed_empty_roundtrip_json == "[]");
+
+    var invalid_packed_null = X::AnyArray { .. };
+    assert(X::AnyArrayPush(invalid_packed_null, appended_after_nil));
+    invalid_packed_null.is_null = true;
+    let _, invalid_packed_null_msgp_ok = X::AnyArrayToMsgpChecked(invalid_packed_null);
+    let _, invalid_packed_null_json_ok = X::AnyArrayToJson(invalid_packed_null);
+    assert(!invalid_packed_null_msgp_ok && !invalid_packed_null_json_ok);
+
+    var legacy_toax_array = X::AnyArray { .. };
+    assert(X::ToAX(nil_as_any, legacy_toax_array));
+    let legacy_toax_json, legacy_toax_json_ok = X::AnyArrayToJson(legacy_toax_array);
+    assert(legacy_toax_json_ok && legacy_toax_json == "[]");
 }

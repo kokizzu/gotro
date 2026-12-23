@@ -24,6 +24,7 @@ enum XItem {
 root struct X {
     items:    XItem[>..] = [],
     payloads: u8[>..]    = [],
+    is_null:  bool       = false,
 }
 
 // MSX is a separate packed array for string-keyed dynamic map values.
@@ -36,6 +37,17 @@ root struct MSX {
 fn XClear(values: X&) {
     values.items = [];
     values.payloads = [];
+    values.is_null = false;
+}
+
+fn XSetNull(values: X&) {
+    values.items = [];
+    values.payloads = [];
+    values.is_null = true;
+}
+
+fn XIsNull(values: X&) -> bool {
+    return values.is_null;
 }
 
 fn MSXClear(values: MSX&) {
@@ -70,26 +82,31 @@ fn XPayloadAt(values: X&, start: u32, end: u32) -> const u8[:], bool {
 }
 
 fn XPushNull(values: X&) -> bool {
+    values.is_null = false;
     values.items.push(XItem.Null);
     return true;
 }
 
 fn XPushBool(values: X&, value: bool) -> bool {
+    values.is_null = false;
     values.items.push(XItem.Bool { value: value });
     return true;
 }
 
 fn XPushInt(values: X&, value: i64) -> bool {
+    values.is_null = false;
     values.items.push(XItem.Int { value: value });
     return true;
 }
 
 fn XPushUInt(values: X&, value: u64) -> bool {
+    values.is_null = false;
     values.items.push(XItem.UInt { value: value });
     return true;
 }
 
 fn XPushFloat(values: X&, value: f64) -> bool {
+    values.is_null = false;
     values.items.push(XItem.Float { value: value });
     return true;
 }
@@ -98,6 +115,7 @@ fn XPushString(values: X&, value: const u8[:]) -> bool {
     if values.payloads.len + value.len > 4294967295 { return false; }
     let start = values.payloads.len as! u32;
     let end = (values.payloads.len + value.len) as! u32;
+    values.is_null = false;
     values.payloads.append(value);
     values.items.push(XItem.String { start: start, end: end });
     return true;
@@ -107,6 +125,7 @@ fn XPushBinary(values: X&, value: const u8[:]) -> bool {
     if values.payloads.len + value.len > 4294967295 { return false; }
     let start = values.payloads.len as! u32;
     let end = (values.payloads.len + value.len) as! u32;
+    values.is_null = false;
     values.payloads.append(value);
     values.items.push(XItem.Binary { start: start, end: end });
     return true;
@@ -119,6 +138,7 @@ fn XPushMessagePack(values: X&, value: const u8[:]) -> bool {
     if !valid || value_end != value.len { return false; }
     let start = values.payloads.len as! u32;
     let end = (values.payloads.len + value.len) as! u32;
+    values.is_null = false;
     values.payloads.append(value);
     values.items.push(XItem.MessagePack { start: start, end: end });
     return true;
@@ -133,6 +153,11 @@ fn XToMsgp(values: X&) -> u8[>..] {
 // still encodes as the one-byte empty-array MessagePack value.
 fn XToMsgpChecked(values: X&) -> u8[>..], bool {
     var encoded: u8[>..] = [];
+    if values.is_null {
+        if values.items.len != 0 || values.payloads.len != 0 { return [], false; }
+        encoded.push(0xC0);
+        return encoded, true;
+    }
     msgpack_array_header(encoded, values.items.len);
     for index in values.items.len {
         match values.items[index] {
@@ -1378,6 +1403,11 @@ fn a_json_append_msgp(source: const u8[:], offset: i64, output: u8[>..]&) -> i64
 // return valid=false without exposing partial output.
 fn XToJsonChecked(values: X&) -> u8[>..], bool {
     var output: u8[>..] = [];
+    if values.is_null {
+        if values.items.len != 0 || values.payloads.len != 0 { return [], false; }
+        output.append("null");
+        return output, true;
+    }
     output.push('[');
     for index in values.items.len {
         if index > 0 { output.push(','); }

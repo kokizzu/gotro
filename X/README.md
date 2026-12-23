@@ -115,8 +115,13 @@ MessagePack-tag mappers keep exact lookup.
 JSON numbers become `Float64`, matching Go's `[]any` JSON decoder. The
 MessagePack decoder accepts nil roots and ignores bytes after the first value.
 It uses the MessagePack tree's 64-level and one-million-node bounds. The packed
-`X::AnyArrayFromJson/Msgp` APIs remain unchanged and retain their exact integer
-and strict full-input behavior.
+`X::AnyArrayFromJson/Msgp` APIs preserve exact integer values and require the
+complete input, and now accept JSON `null` and MessagePack `nil` as a nil packed
+array. `A::XSetNull` and `A::XIsNull` expose that state; `A::XClear` resets it to
+a non-nil empty array, and pushing an item also makes the array non-nil. The
+packed encoder emits `null`/`nil` for that state and `[]`/an empty-array marker
+for an empty array. `X::ToAX(AnyNull())` keeps Go's existing empty-result
+behavior.
 
 #### Goose checked map decoding
 

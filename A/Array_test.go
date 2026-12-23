@@ -17,6 +17,24 @@ func TestToMsgp(t *testing.T) {
 	}
 }
 
+func TestToJsonAndToMsgpPreserveNilAndEmptyDynamicArrayRoots(t *testing.T) {
+	var nilValues []any
+	if got := ToJson(nilValues); got != `null` {
+		t.Fatalf("ToJson(nil []any) = %q, want null", got)
+	}
+	if got := string(ToMsgp(nilValues)); got != "\xC0" {
+		t.Fatalf("ToMsgp(nil []any) = % X, want C0", []byte(got))
+	}
+
+	emptyValues := []any{}
+	if got := ToJson(emptyValues); got != `[]` {
+		t.Fatalf("ToJson(empty []any) = %q, want []", got)
+	}
+	if got := string(ToMsgp(emptyValues)); got != "\x90" {
+		t.Fatalf("ToMsgp(empty []any) = % X, want 90", []byte(got))
+	}
+}
+
 func TestToJsonAcceptsFiniteFloatAbove1e308(t *testing.T) {
 	cases := []struct {
 		value float64

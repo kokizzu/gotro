@@ -88,6 +88,28 @@ fn main() {
     let _, malformed_json_any_ok = A::XToJsonChecked(malformed_json_any);
     assert(!malformed_json_any_ok);
 
+    var nil_dynamic_array = A::X { .. };
+    A::XSetNull(nil_dynamic_array);
+    assert(A::XIsNull(nil_dynamic_array));
+    assert(A::ToJson(nil_dynamic_array) == "null");
+    let nil_dynamic_msgp, nil_dynamic_msgp_ok = A::XToMsgpChecked(nil_dynamic_array);
+    assert(nil_dynamic_msgp_ok && nil_dynamic_msgp == "\xC0");
+    A::XClear(nil_dynamic_array);
+    assert(!A::XIsNull(nil_dynamic_array));
+    assert(A::ToJson(nil_dynamic_array) == "[]");
+    let empty_dynamic_msgp, empty_dynamic_msgp_ok = A::XToMsgpChecked(nil_dynamic_array);
+    assert(empty_dynamic_msgp_ok && empty_dynamic_msgp == "\x90");
+    A::XSetNull(nil_dynamic_array);
+    assert(A::XPushInt(nil_dynamic_array, 7));
+    assert(!A::XIsNull(nil_dynamic_array) && A::ToJson(nil_dynamic_array) == "[7]");
+
+    var invalid_null_dynamic_array = A::X { .. };
+    assert(A::XPushInt(invalid_null_dynamic_array, 7));
+    invalid_null_dynamic_array.is_null = true;
+    let _, invalid_null_dynamic_msgp_ok = A::XToMsgpChecked(invalid_null_dynamic_array);
+    let _, invalid_null_dynamic_json_ok = A::XToJsonChecked(invalid_null_dynamic_array);
+    assert(!invalid_null_dynamic_msgp_ok && !invalid_null_dynamic_json_ok);
+
     var typed_any = A::X { .. };
     assert(A::XPushNull(typed_any));
     assert(A::XPushBool(typed_any, true));

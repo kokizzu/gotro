@@ -167,3 +167,7 @@ X array (slice) of anything
 
     v := A.X{}
     v = append(v, any_value)
+
+Goose stores the same dynamic array in packed `A::X`. `XSetNull` and `XIsNull`
+preserve a nil root separately from an empty array; `XClear` and the push helpers
+produce a non-nil array. JSON and MessagePack encoders retain the distinction.

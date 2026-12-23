@@ -1004,6 +1004,7 @@ fn AnyArrayPush(values: AnyArray&, value: Any&) -> bool {
     if payload_length < 0 || values.payloads.len + payload_length > 4294967295 { return false; }
     let start = values.payloads.len as! u32;
     let end = (values.payloads.len + payload_length) as! u32;
+    values.is_null = false;
     if value.kind == AnyTag.Null { values.items.push(A::XItem.Null); }
     else if value.kind == AnyTag.Bool { values.items.push(A::XItem.Bool { value: value.scalar_value != 0 }); }
     else if value.kind == AnyTag.Int { values.items.push(A::XItem.Int { value: value.scalar_value as! i64 }); }
@@ -1036,6 +1037,7 @@ fn AnyArraySet(values: AnyArray&, index: i64, value: Any&) -> bool {
     }
     values.items = copy(updated.items);
     values.payloads = copy(updated.payloads);
+    values.is_null = updated.is_null;
     return true;
 }
 
@@ -1051,6 +1053,7 @@ fn AnyArrayInsert(values: AnyArray&, index: i64, value: Any&) -> bool {
     if index == values.items.len && !AnyArrayPush(updated, value) { return false; }
     values.items = copy(updated.items);
     values.payloads = copy(updated.payloads);
+    values.is_null = updated.is_null;
     return true;
 }
 
@@ -1067,6 +1070,7 @@ fn AnyArrayRemove(values: AnyArray&, index: i64) -> Any, bool {
     }
     values.items = copy(updated.items);
     values.payloads = copy(updated.payloads);
+    values.is_null = updated.is_null;
     return removed, true;
 }
 
@@ -1120,6 +1124,10 @@ fn AnyArrayToMsgp(values: AnyArray&) -> u8[>..] {
 
 // AnyArrayToMsgpChecked distinguishes invalid stored data from a valid empty array.
 fn AnyArrayToMsgpChecked(values: AnyArray&) -> u8[>..], bool {
+    if A::XIsNull(values) {
+        if values.items.len != 0 || values.payloads.len != 0 { return [], false; }
+        return "\xC0", true;
+    }
     var encoded: u8[>..] = [];
     S::MsgpAppendArrayHeader(encoded, values.items.len);
     for index in values.items.len {
@@ -1133,13 +1141,16 @@ fn AnyArrayToJson(values: AnyArray&) -> u8[>..], bool {
     let encoded, encoded_valid = AnyArrayToMsgpChecked(values);
     if !encoded_valid { return [], false; }
     let value, valid = AnyFromMsgp(encoded);
-    if !valid || AnyKind(value) != AnyKindArray { return [], false; }
+    if !valid { return [], false; }
     return AnyToJson(value);
 }
 
 fn AnyArrayFromJson(values: AnyArray&, source: const u8[:]) -> bool {
     let value, valid = AnyFromJson(source);
-    if !valid || AnyKind(value) != AnyKindArray { return false; }
+    if !valid { return false; }
+    let kind = AnyKind(value);
+    if kind == AnyKindNil { A::XSetNull(values); return true; }
+    if kind != AnyKindArray { return false; }
     return AnyArrayFromMsgp(values, AnyToMsgp(value));
 }
 
@@ -1147,7 +1158,9 @@ fn AnyArrayFromMsgp(values: AnyArray&, source: const u8[:]) -> bool {
     let source_end, source_valid = S::MsgpValueEnd(source, 0);
     if !source_valid || source_end != source.len { return false; }
     let source_value, source_value_valid = S::MsgpReadValue(source, 0);
-    if !source_value_valid || source_value.kind != AnyKindArray { return false; }
+    if !source_value_valid { return false; }
+    if source_value.kind == AnyKindNil { A::XSetNull(values); return true; }
+    if source_value.kind != AnyKindArray { return false; }
     let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
     if !header_valid { return false; }
 
@@ -1163,6 +1176,7 @@ fn AnyArrayFromMsgp(values: AnyArray&, source: const u8[:]) -> bool {
     if cursor != source.len { return false; }
     values.items = copy(updated.items);
     values.payloads = copy(updated.payloads);
+    values.is_null = false;
     return true;
 }
 
@@ -2559,7 +2573,7 @@ fn AnyArrayToJsonPretty(values: AnyArray&) -> u8[>..], bool {
     let encoded, encoded_valid = AnyArrayToMsgpChecked(values);
     if !encoded_valid { return [], false; }
     let value, valid = AnyFromMsgp(encoded);
-    if !valid || AnyKind(value) != AnyKindArray { return [], false; }
+    if !valid { return [], false; }
     return AnyToJsonPretty(value);
 }
 
