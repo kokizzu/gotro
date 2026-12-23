@@ -1808,51 +1808,83 @@ async function runRedisClusterPoolIntegration() {
     });
   });
   const startGoose = async (poolSize = '2') => {
-    const port = await reservePort();
-    let closeChild;
-    const closed = new Promise((resolve) => { closeChild = resolve; });
-    const child = spawn(built.executable, [], {
-      cwd: root,
-      env: {
-        ...process.env,
-        GOTRO_REDIS_CLUSTER_POOL_SEED_PORT: String(peers.get('seed').server.address().port),
-        GOTRO_REDIS_CLUSTER_POOL_HTTP_PORT: String(port),
-        GOTRO_REDIS_CLUSTER_POOL_SIZE: poolSize,
-        GOTRO_REDIS_CLUSTER_POOL_WAITERS: '1',
-      },
-      stdio: 'inherit',
-    });
-    child.once('error', (error) => { serverError ??= error; closeChild(1); });
-    child.once('close', (code) => closeChild(code ?? 1));
-    const instance = {
-      child,
-      closed,
-      port,
-      stopped: false,
-      request: (pathname) => new Promise((resolve, reject) => {
-        const req = httpServer.request({ hostname: '127.0.0.1', port, path: pathname, method: 'GET' }, (res) => {
-          const chunks = [];
-          res.on('data', (chunk) => chunks.push(chunk));
-          res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
-        });
-        req.setTimeout(5000, () => req.destroy(new Error('Redis Cluster pool HTTP request timed out')));
-        req.once('error', reject);
-        req.end();
-      }),
-    };
-    const deadline = Date.now() + 10000;
-    let ready = false;
-    while (!ready && Date.now() < deadline) {
-      try {
-        const health = await instance.request('/health');
-        ready = health.status === 200 && health.body.toString('utf8') === 'ready';
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 40));
+    let lastStartError = '';
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const port = await reservePort();
+      let closeChild;
+      const closed = new Promise((resolve) => { closeChild = resolve; });
+      let childOutput = '';
+      const child = spawn(built.executable, [], {
+        cwd: root,
+        env: {
+          ...process.env,
+          GOTRO_REDIS_CLUSTER_POOL_SEED_PORT: String(peers.get('seed').server.address().port),
+          GOTRO_REDIS_CLUSTER_POOL_HTTP_PORT: String(port),
+          GOTRO_REDIS_CLUSTER_POOL_SIZE: poolSize,
+          GOTRO_REDIS_CLUSTER_POOL_WAITERS: '1',
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        childOutput = (childOutput + chunk).slice(-2048);
+        process.stdout.write(chunk);
+      });
+      child.stderr.on('data', (chunk) => {
+        childOutput = (childOutput + chunk).slice(-2048);
+        process.stderr.write(chunk);
+      });
+      child.once('error', (error) => { serverError ??= error; closeChild(1); });
+      child.once('close', (code) => closeChild(code ?? 1));
+      const instance = {
+        child,
+        closed,
+        port,
+        stopped: false,
+        request: (pathname) => new Promise((resolve, reject) => {
+          const req = httpServer.request({ hostname: '127.0.0.1', port, path: pathname, method: 'GET' }, (res) => {
+            const chunks = [];
+            res.on('data', (chunk) => chunks.push(chunk));
+            res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
+          });
+          req.setTimeout(5000, () => req.destroy(new Error('Redis Cluster pool HTTP request timed out')));
+          req.once('error', reject);
+          req.end();
+        }),
+      };
+      const deadline = Date.now() + 10000;
+      let ready = false;
+      while (!ready && Date.now() < deadline) {
+        try {
+          const health = await instance.request('/health');
+          ready = health.status === 200 && health.body.toString('utf8') === 'ready';
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 40));
+        }
+        if (child.exitCode !== null || child.signalCode !== null) break;
       }
-      if (child.exitCode !== null) break;
+      if (ready) return instance;
+
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGTERM');
+        const result = await Promise.race([
+          closed,
+          new Promise((resolve) => setTimeout(() => resolve(null), 2000)),
+        ]);
+        if (result === null) {
+          child.kill('SIGKILL');
+          await closed;
+        }
+      } else {
+        await closed;
+      }
+      lastStartError = `port ${port}: ${childOutput || `child exited ${child.exitCode ?? child.signalCode}`}`;
+      if (!/address already in use/i.test(childOutput)) {
+        throw new Error(`Redis Cluster pool HTTP test server did not become ready (${lastStartError})`);
+      }
     }
-    if (!ready) throw new Error('Redis Cluster pool HTTP test server did not become ready');
-    return instance;
+    throw new Error(`Redis Cluster pool HTTP test server could not acquire a free port after 10 attempts (${lastStartError})`);
   };
   const stopGoose = async () => {
     if (!app || app.stopped) return;
@@ -7793,68 +7825,79 @@ async function runPostgresPoolIntegration() {
       request.end();
     });
     const failureCheck = async (targetDbPort, caPath, expectedText, sslMode = 'require', host = '127.0.0.1') => {
-      let httpPortForCheck = 0;
-      for (let allocation = 0; allocation < 10; allocation++) {
-        await new Promise((resolve, reject) => {
-          probe.once('error', reject);
-          probe.listen(0, '127.0.0.1', resolve);
+      for (let attempt = 0; attempt < 10; attempt++) {
+        let httpPortForCheck = 0;
+        for (let allocation = 0; allocation < 10; allocation++) {
+          await new Promise((resolve, reject) => {
+            probe.once('error', reject);
+            probe.listen(0, '127.0.0.1', resolve);
+          });
+          const candidate = probe.address().port;
+          await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
+          if (!usedHttpPorts.has(candidate)) {
+            httpPortForCheck = candidate;
+            usedHttpPorts.add(candidate);
+            break;
+          }
+        }
+        if (httpPortForCheck === 0) throw new Error('Could not allocate a fresh PostgreSQL pool HTTP test port');
+        childOutput = '';
+        child = spawn(executable, [], {
+          cwd: root,
+          env: {
+            ...process.env,
+            GOTRO_PG_POOL_URL: `postgres://gotro@${host}:${targetDbPort}/gotro?sslmode=disable`,
+            GOTRO_PG_POOL_SSLMODE: sslMode,
+            GOTRO_PG_POOL_CA: caPath,
+            GOTRO_PG_POOL_HTTP_PORT: String(httpPortForCheck),
+          },
+          stdio: ['ignore', 'pipe', 'pipe'],
         });
-        const candidate = probe.address().port;
-        await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
-        if (!usedHttpPorts.has(candidate)) {
-          httpPortForCheck = candidate;
-          usedHttpPorts.add(candidate);
-          break;
+        child.stdout.setEncoding('utf8');
+        child.stderr.setEncoding('utf8');
+        child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+        child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+        closeChild = new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
+        const readyBy = Date.now() + 10000;
+        let ready = null;
+        let exitedBeforeReady = false;
+        while (Date.now() < readyBy) {
+          if (child.exitCode !== null || child.signalCode !== null) {
+            exitedBeforeReady = true;
+            break;
+          }
+          try {
+            ready = await requestPath(httpPortForCheck, '/health');
+            break;
+          } catch {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
         }
-      }
-      if (httpPortForCheck === 0) throw new Error('Could not allocate a fresh PostgreSQL pool HTTP test port');
-      childOutput = '';
-      child = spawn(executable, [], {
-        cwd: root,
-        env: {
-          ...process.env,
-          GOTRO_PG_POOL_URL: `postgres://gotro@${host}:${targetDbPort}/gotro?sslmode=disable`,
-          GOTRO_PG_POOL_SSLMODE: sslMode,
-          GOTRO_PG_POOL_CA: caPath,
-          GOTRO_PG_POOL_HTTP_PORT: String(httpPortForCheck),
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      child.stdout.setEncoding('utf8');
-      child.stderr.setEncoding('utf8');
-      child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
-      child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
-      closeChild = new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
-      const readyBy = Date.now() + 10000;
-      let ready = null;
-      while (Date.now() < readyBy) {
-        if (child.exitCode !== null || child.signalCode !== null) {
-          throw new Error(`PostgreSQL TLS failure-check server exited before accepting requests: ${childOutput}`);
+        if (exitedBeforeReady) {
+          await closeChild;
+          if (/address already in use/i.test(childOutput)) continue;
+          throw new Error(`PostgreSQL TLS failure-check server exited before accepting requests on port ${httpPortForCheck}: ${childOutput}`);
         }
-        try {
-          ready = await requestPath(httpPortForCheck, '/health');
-          break;
-        } catch {
-          await new Promise((resolve) => setTimeout(resolve, 50));
+        if (ready === null || ready.status !== 200 || ready.body !== 'ready') {
+          throw new Error(`PostgreSQL TLS failure-check server did not become ready on port ${httpPortForCheck}: ${JSON.stringify(ready)}; ${childOutput}`);
         }
+        const response = await requestPath(httpPortForCheck, '/db');
+        if (response.status !== 503 || !response.body.includes(expectedText)) {
+          throw new Error(`PostgreSQL TLS failure path returned an unexpected response: ${JSON.stringify(response)}; ${childOutput}`);
+        }
+        child.kill('SIGTERM');
+        const result = await Promise.race([
+          closeChild,
+          new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+        ]);
+        if (result === null) {
+          child.kill('SIGKILL');
+          throw new Error(`PostgreSQL TLS failure-check server did not stop cleanly: ${childOutput}`);
+        }
+        if (result.code !== 0) throw new Error(`PostgreSQL TLS failure-check server exited ${result.code}: ${childOutput}`);
+        return;
       }
-      if (ready === null || ready.status !== 200 || ready.body !== 'ready') {
-        throw new Error(`PostgreSQL TLS failure-check server did not become ready: ${JSON.stringify(ready)}; ${childOutput}`);
-      }
-      const response = await requestPath(httpPortForCheck, '/db');
-      if (response.status !== 503 || !response.body.includes(expectedText)) {
-        throw new Error(`PostgreSQL TLS failure path returned an unexpected response: ${JSON.stringify(response)}; ${childOutput}`);
-      }
-      child.kill('SIGTERM');
-      const result = await Promise.race([
-        closeChild,
-        new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
-      ]);
-      if (result === null) {
-        child.kill('SIGKILL');
-        throw new Error(`PostgreSQL TLS failure-check server did not stop cleanly: ${childOutput}`);
-      }
-      if (result.code !== 0) throw new Error(`PostgreSQL TLS failure-check server exited ${result.code}: ${childOutput}`);
+      throw new Error('PostgreSQL TLS failure-check server could not acquire a free HTTP port after 10 attempts');
     };
     const deadline = Date.now() + 10000;
     let health = null;
