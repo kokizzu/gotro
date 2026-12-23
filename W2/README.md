@@ -67,7 +67,24 @@ The emitter accepts static paths and standalone `:name` parameters. It returns
 an error for wildcard, optional, constrained, embedded, or otherwise ambiguous
 Fiber patterns so an opt-in migration cannot silently change matching.
 
-Breeze has its own `*breeze.Context` and no Fiber-style returned handler errors.
+### Optional Breeze v2 route generation
+
+`GenerateBreezeV2Routes` is a separate opt-in generator for Breeze v2. It emits
+`func(*breeze.Context) error` handlers and uses `HandleBlocking` by default;
+only route names listed in `InlineRoutes` use inline `Handle`. It applies the
+same exact-method and route-pattern checks as the v1 emitter. The generated
+code expects versioned Breeze v2 adapters such as
+`webApiParseBreezeV2Input`, `webApiHandleBreezeV2Error`, and
+`RequestCommon.FromBreezeV2Ctx`.
+
+Breeze v2.5.4 requires Go 1.27.4, so its comparison fixture is isolated at
+[`W2/breeze/v2`](breeze/v2/go.mod). Gotro's root module remains on Go 1.26.10;
+Fiber and Breeze v1 users do not inherit the newer toolchain requirement. Run
+`make -s test-w2-breeze-v2-integration` for route and lifecycle parity checks,
+or `make -s benchmark-w2-breeze-v2` for five matched repetitions with
+alternating framework order.
+
+Breeze v1 has its own `*breeze.Context` and no Fiber-style returned handler errors.
 The generated file therefore requires project adapters named
 `webApiBreezeTraceContext`, `webApiParseBreezeInput`, and
 `webApiHandleBreezeError`, plus `RequestCommon.FromBreezeCtx`,
@@ -77,15 +94,16 @@ formatting, and error mapping. Middleware, static files, and server lifecycle
 remain app-level Breeze setup. The route emitter alone does not make an existing
 Fiber app a Breeze app.
 
-The runnable side-by-side fixture lives in [`W2/breeze`](breeze/README.md).
-It keeps both framework dependencies in a nested module. The root Gotro module
-does not acquire Breeze, and existing `GenerateFiberAndCli` callers continue to
-emit the same Fiber output.
+The runnable side-by-side fixtures live in [`W2/breeze`](breeze/README.md) and
+[`W2/breeze/v2`](breeze/v2/go.mod), each in a nested module. The root Gotro
+module does not acquire either Breeze version, and existing
+`GenerateFiberAndCli` callers continue to emit the same Fiber output.
 
 | W2 backend | Handler and error contract | Route coverage | Runtime setup |
 | --- | --- | --- | --- |
 | Fiber v2 | `*fiber.Ctx` handler returns an error; Fiber owns the error handler | `app.All` uses Fiber's configured request methods and supports Fiber path syntax | Fiber middleware, static files, and shutdown APIs |
 | Breeze v1 | `*breeze.Context` handler returns no error; generated code calls app-owned error adapters | Exact method registration; by default W2 emits Fiber's default method list; only static paths and standalone `:name` parameters are accepted | Breeze middleware, static routes, and gnet lifecycle are app-owned |
+| Breeze v2 | `*breeze.Context` handler returns an error; W2 emits app-owned parse and response adapters | Exact method registration; blocking by default, with explicitly selected inline routes; only static paths and standalone `:name` parameters are accepted | Breeze middleware, static routes, `Stop(context.Context)`, and caller-owned worker-pool shutdown |
 
 Treat Breeze as an explicit Go application migration. A project must add
 Breeze in its own module, implement the W2 request/response/context adapters,

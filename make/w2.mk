@@ -3,6 +3,7 @@
 .PHONY: test-w2-breeze-codegen
 .PHONY: test-w2-breeze-fiber-compat
 .PHONY: generate-w2-breeze-integration test-w2-breeze-integration benchmark-w2-breeze
+.PHONY: generate-w2-breeze-v2-integration test-w2-breeze-v2-integration benchmark-w2-breeze-v2
 
 # Build the opt-in Breeze/Fiber fixture without adding Breeze to the root module.
 generate-w2-breeze-integration:
@@ -16,9 +17,20 @@ test-w2-breeze-integration:
 benchmark-w2-breeze:
 	bash scripts/w2-breeze-integration.sh benchmark
 
+# Keep the Go 1.27 Breeze v2 fixture isolated from the root Go 1.26 module and the v1 fixture.
+generate-w2-breeze-v2-integration:
+	bash scripts/w2-breeze-integration.sh generate-v2
+
+test-w2-breeze-v2-integration: generate-w2-breeze-v2-integration
+	bash scripts/w2-breeze-integration.sh test-v2
+
+# Five matched repetitions alternate framework order to reduce warm-up/order bias.
+benchmark-w2-breeze-v2: generate-w2-breeze-v2-integration
+	bash scripts/w2-breeze-integration.sh benchmark-v2
+
 # Focused checks for the additive Breeze emitter, method coverage, and route compatibility gate.
 test-w2-breeze-codegen:
-	go test -count=1 ./W2 -run '^(TestGenerateBreezeRoutes(UsesConfiguredMethodsAndBlockingHandlers|DefaultsToFiberMethodsAndRejectsUnsupportedRoutes|RejectsDuplicateMethods|AllowsOnlyNamedInlineRoutes)|TestBreezeWriterDoesNotChangeFiberOutput)$$'
+	go test -count=1 ./W2 -run '^(TestGenerateBreezeRoutes(UsesConfiguredMethodsAndBlockingHandlers|DefaultsToFiberMethodsAndRejectsUnsupportedRoutes|RejectsDuplicateMethods|AllowsOnlyNamedInlineRoutes)|TestGenerateBreezeV2Routes(UsesErrorHandlersAndVersionedImport|DefaultsToBlockingAndRejectsUnsupportedRoutes|RejectsUnknownInlineRoute)|TestBreezeWriterDoesNotChangeFiberOutput)$$'
 
 # Existing Fiber codegen characterization. This can surface unrelated older W2 test drift.
 test-w2-breeze-fiber-compat:
