@@ -13,6 +13,7 @@ import X from "../X";
 import W2Http from "./http";
 import W2HttpCookieJar from "./http/cookiejar";
 import W2HttpClient from "./http/client";
+import IDNAUnicode from "./http/client/idnaunicode";
 import W2HttpGzip from "./http/gzip";
 
 fn main() {

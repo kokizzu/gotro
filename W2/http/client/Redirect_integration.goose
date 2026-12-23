@@ -15,6 +15,7 @@ import W2Http from "..";
 import W2HttpClient from ".";
 import W2HttpCookieJar from "../cookiejar";
 import W2HttpGzip from "../gzip";
+import IDNAUnicode from "./idnaunicode";
 
 fn verify_tls_case(
     session:         http::Session&,
@@ -1566,6 +1567,20 @@ fn verify_idna_cases(port: i64) {
     assert(bom_ok && bom_host == "softhyphen.example");
     let ignored_request_host, ignored_request_host_ok = W2HttpClient::IDNAPunycodeToASCII("soft\xC2\xADhyphen.example");
     assert(ignored_request_host_ok && find(ignored_request_host, "xn--") >= 0);
+
+    let precomposed_bucher_host, precomposed_bucher_ok = W2HttpClient::IDNALookupToASCII("bücher.example");
+    let decomposed_bucher_host, decomposed_bucher_ok = W2HttpClient::IDNALookupToASCII("bu\xCC\x88cher.example");
+    assert(precomposed_bucher_ok && decomposed_bucher_ok);
+    assert(precomposed_bucher_host == "xn--bcher-kva.example");
+    assert(decomposed_bucher_host == precomposed_bucher_host);
+
+    let precomposed_mark_host, precomposed_mark_ok = W2HttpClient::IDNALookupToASCII("ḉ.example");
+    let reordered_mark_host, reordered_mark_ok = W2HttpClient::IDNALookupToASCII("c\xCC\x81\xCC\xA7.example");
+    assert(precomposed_mark_ok && reordered_mark_ok && reordered_mark_host == precomposed_mark_host);
+
+    let precomposed_hangul_host, precomposed_hangul_ok = W2HttpClient::IDNALookupToASCII("각.example");
+    let decomposed_hangul_host, decomposed_hangul_ok = W2HttpClient::IDNALookupToASCII("\xE1\x84\x80\xE1\x85\xA1\xE1\x86\xA8.example");
+    assert(precomposed_hangul_ok && decomposed_hangul_ok && decomposed_hangul_host == precomposed_hangul_host);
 
     let _, invalid_leading_hyphen = W2HttpClient::IDNAToASCII("-invalid.example");
     let _, invalid_empty_label = W2HttpClient::IDNAToASCII("example..test");

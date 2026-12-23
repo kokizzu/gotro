@@ -4646,6 +4646,61 @@ func TestW2NetHTTPClientIDNAIgnoredCodepoints(t *testing.T) {
 	}
 }
 
+func TestW2NetHTTPClientIDNACanonicalNormalization(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "idna-normalization-ok")
+	}))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("server listener address: %v", err)
+	}
+	dialAddressForHost := func(t *testing.T, host string) string {
+		t.Helper()
+		var dialAddress string
+		transport := &http.Transport{
+			DisableKeepAlives: true,
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				dialAddress = address
+				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+			},
+		}
+		defer transport.CloseIdleConnections()
+		request, err := http.NewRequest(http.MethodGet, "http://"+host+":"+port+"/", nil)
+		if err != nil {
+			t.Fatalf("make Unicode-host request for %q: %v", host, err)
+		}
+		response, err := (&http.Client{Transport: transport}).Do(request)
+		if err != nil {
+			t.Fatalf("Do for %q: %v", host, err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "idna-normalization-ok" {
+			t.Fatalf("response for %q = %d %q, %v", host, response.StatusCode, body, readErr)
+		}
+		return dialAddress
+	}
+	cases := []struct {
+		name        string
+		precomposed string
+		decomposed  string
+	}{
+		{name: "Latin composition", precomposed: "bücher.example", decomposed: "bu\u0308cher.example"},
+		{name: "canonical mark ordering", precomposed: "ḉ.example", decomposed: "c\u0301\u0327.example"},
+		{name: "Hangul composition", precomposed: "각.example", decomposed: "\u1100\u1161\u11A8.example"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			want := dialAddressForHost(t, test.precomposed)
+			got := dialAddressForHost(t, test.decomposed)
+			if got != want {
+				t.Fatalf("decomposed DialContext address = %q, precomposed address = %q", got, want)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPClientHostSanitizationParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_host_sanitization.tsv", 3, "|")
 	if len(rows) != 2 {

@@ -1182,9 +1182,16 @@ Goose's HTTP/2 branch of Go's test is not covered. Lookup mapping covers case,
 fullwidth ASCII, Unicode dot separators, and the UTS #46 ignored code points
 U+00AD, U+034F, U+200B, U+2060, U+FE00–U+FE0F, and U+FEFF. The local Go
 transport oracle and Goose integration verify those ignored characters resolve
-to the same A-label. Other UTS #46 mappings, NFC normalization, and complete
-IDNA validation remain unsupported. `Do` derives Basic authorization from
-destination URL userinfo when no non-empty explicit Authorization is supplied.
+to the same A-label. NFC normalization uses generated canonical-decomposition,
+combining-class ordering, and composition tables from Unicode 15.0.0, plus
+algorithmic Hangul handling. The paired Go transport oracle and Goose
+integration verify precomposed/decomposed
+`bücher`, reordered combining marks for `ḉ`, and decomposed Hangul `각` resolve
+to the same A-label. Regenerate the tables from the pinned `golang.org/x/text`
+dependency with `make -s generate-w2-idna-nfc-tables`. Other UTS #46 mappings
+and complete IDNA validation remain unsupported. `Do` derives Basic
+authorization from destination URL userinfo when no non-empty explicit
+Authorization is supplied.
 Nine shared cases cover escaped and empty credentials, explicit-header precedence,
 HTTP and HTTPS requests, and credential derivation across redirects. The
 W2-owned exchange honors caller-selected

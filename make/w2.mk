@@ -1,6 +1,7 @@
 .PHONY: test-w2-cookie-limit test-w2-cookiejar-psl test-w2-diagnostics-parity test-w2-context-upload-parity
 .PHONY: test-w2-goose-input-bindings
 .PHONY: test-w2-breeze-codegen
+.PHONY: generate-w2-idna-nfc-tables
 .PHONY: test-w2-breeze-fiber-compat
 .PHONY: generate-w2-breeze-integration test-w2-breeze-integration benchmark-w2-breeze
 .PHONY: generate-w2-breeze-v2-integration test-w2-breeze-v2-integration benchmark-w2-breeze-v2
@@ -149,9 +150,13 @@ test-w2-net-http:
 	$(MAKE) -s test-w2-http-client-socks5
 	$(MAKE) -s goose-test-w2-http
 
+# Regenerate the Goose NFC normalization tables from the pinned x/text dependency.
+generate-w2-idna-nfc-tables:
+	GOPROXY=off go run ./scripts/generate_goose_idna_nfc
+
 # Exercise Gotro's buffered Goose HTTP client against an isolated local peer.
 test-w2-http-client-redirect: goose-fetch
-	go test -count=1 ./W2 -run '^TestW2NetHTTPClientIDNAIgnoredCodepoints$$'
+	go test -count=1 ./W2 -run '^TestW2NetHTTPClientIDNA(IgnoredCodepoints|CanonicalNormalization)$$'
 	node scripts/goose.mjs test-w2-http-client
 
 # Live Goose W2 SOCKS5 HTTP and HTTPS proxy integration.

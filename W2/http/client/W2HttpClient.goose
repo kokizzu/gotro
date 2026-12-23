@@ -5,6 +5,7 @@ import S from "../../../S";
 import W2Http from "..";
 import W2HttpCookieJar from "../cookiejar";
 import W2HttpGzip from "../gzip";
+import IDNAUnicode from "./idnaunicode";
 
 namespace W2HttpClient;
 
@@ -4069,7 +4070,9 @@ fn IDNAPunycodeToASCII(host: const u8[:]) -> u8[>..], bool {
 fn IDNALookupToASCII(host: const u8[:]) -> u8[>..], bool {
     let mapped_host, mapping_ok = w2_idna_lookup_map(host);
     if !mapping_ok { return [], false; }
-    let lower_host = S::ToLower(mapped_host);
+    let normalized_host, normalization_ok = IDNAUnicode::NormalizeNFC(mapped_host);
+    if !normalization_ok { return [], false; }
+    let lower_host = S::ToLower(normalized_host);
     return IDNAToASCII(lower_host);
 }
 

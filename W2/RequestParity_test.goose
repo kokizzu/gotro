@@ -17,6 +17,7 @@ import W2 from "../W2";
 import W2Http from "./http";
 import W2HttpCookieJar from "./http/cookiejar";
 import W2HttpClient from "./http/client";
+import IDNAUnicode from "./http/client/idnaunicode";
 import W2HttpGzip from "./http/gzip";
 import W2HttpServer from "./http/server";
 import W2HttpServeContent from "./http/server/servecontent";
