@@ -47,6 +47,7 @@ func TestEqualsIgnoreCaseUnicodeParity(t *testing.T) {
 		want  bool
 	}{
 		{name: "final sigma is not lowered to sigma", left: "Σ", right: "ς", want: false},
+		{name: "word-final sigma remains distinct under simple lowercase", left: "ΟΣ", right: "ος", want: false},
 		{name: "kelvin sign lowers to k", left: "K", right: "k", want: true},
 		{name: "long s stays distinct", left: "ſ", right: "s", want: false},
 		{name: "supplementary cased rune", left: "𐐀", right: "𐐨", want: true},

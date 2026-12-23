@@ -26,6 +26,7 @@ fn main() {
     assert(S::Equals("same", "same") && !S::Equals("same", "Same"));
     assert(S::EqualsIgnoreCase("GoTro", "gotro"));
     assert(!S::EqualsIgnoreCase("Σ", "ς"));
+    assert(!S::EqualsIgnoreCase("ΟΣ", "ος"));
     assert(S::EqualsIgnoreCase("K", "k"));
     assert(!S::EqualsIgnoreCase("ſ", "s"));
     assert(S::EqualsIgnoreCase("𐐀", "𐐨"));
