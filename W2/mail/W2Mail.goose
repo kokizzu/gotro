@@ -1,5 +1,6 @@
 import A from "../../A";
 import base64;
+import .CRAM;
 import L from "../../L";
 import S from "../../S";
 import T from "../../T";
@@ -620,6 +621,10 @@ fn mail_append_base64(output: u8[>..]&, content: const u8[:]) {
 // STARTTLS when advertised, then uses AUTH PLAIN if credentials were supplied.
 // There is no background scheduler in Goose; this call is synchronous.
 fn SendMessage(config: const SMTPConfig&, message: const Message&) -> u8[>..] {
+    return smtp_send_message(config, message, false);
+}
+
+fn smtp_send_message(config: const SMTPConfig&, message: const Message&, prefer_cram_md5: bool) -> u8[>..] {
     if config.Hostname.len == 0 || config.Port <= 0 || config.Port >= 65536 {
         return "invalid SMTP host or port";
     }
@@ -698,13 +703,19 @@ fn SendMessage(config: const SMTPConfig&, message: const Message&) -> u8[>..] {
         }
         if !transport.TLSActive && !smtp_loopback_host(config.Hostname) {
             smtp_close(transport);
-            return "refusing SMTP AUTH PLAIN without TLS on a non-loopback host";
+            return "refusing SMTP authentication without TLS on a non-loopback host";
         }
-        if !smtp_has_auth_plain(capabilities) {
+        var auth_error: u8[>..] = "";
+        if prefer_cram_md5 && smtp_has_auth_mechanism(capabilities, "CRAM-MD5") {
+            auth_error = smtp_auth_cram_md5(transport, config.Username, config.Password);
+        } else if smtp_has_auth_plain(capabilities) {
+            auth_error = smtp_auth_plain(transport, config.Username, config.Password);
+        } else {
             smtp_close(transport);
-            return "SMTP server does not advertise AUTH PLAIN";
+            return if prefer_cram_md5 { "SMTP server does not advertise AUTH CRAM-MD5 or AUTH PLAIN" } else {
+                "SMTP server does not advertise AUTH PLAIN"
+            };
         }
-        let auth_error = smtp_auth_plain(transport, config.Username, config.Password);
         if auth_error.len > 0 {
             smtp_close(transport);
             return auth_error;
@@ -935,9 +946,11 @@ fn SendAttachBCC(
 
 // SendRaw sends a caller-built message without imposing W's signature or To
 // field. It defaults an empty From to the configured username, matching W.
+// When the server offers CRAM-MD5 it uses that challenge-response mechanism;
+// otherwise it falls back to PLAIN over the verified TLS connection.
 fn SendRaw(config: const SMTPConfig&, message: Message&) -> u8[>..] {
     if message.From.len == 0 { message.From = str(config.Username); }
-    return SendMessage(config, message);
+    return smtp_send_message(config, message, true);
 }
 
 fn smtp_ehlo(transport: SMTPTransport&) -> i64, u8[>..], bool {
@@ -1070,6 +1083,21 @@ fn smtp_auth_plain(transport: SMTPTransport&, username: const u8[:], password: c
     return "SMTP AUTH PLAIN failed";
 }
 
+fn smtp_auth_cram_md5(transport: SMTPTransport&, username: const u8[:], password: const u8[:]) -> u8[>..] {
+    if !smtp_send_line(transport, "AUTH CRAM-MD5") { return "SMTP AUTH CRAM-MD5 command could not be sent"; }
+    let code, challenge_encoded, read_ok = smtp_read_reply(transport);
+    if !read_ok || code != 334 { return "SMTP AUTH CRAM-MD5 challenge failed"; }
+    var challenge: u8[>..] = [];
+    if !base64::decode(challenge, challenge_encoded) { return "SMTP AUTH CRAM-MD5 challenge was invalid base64"; }
+    let response = mail_cram_md5_response(username, password, challenge);
+    var encoded: u8[>..] = [];
+    base64::encode(encoded, response);
+    if !smtp_send_line(transport, encoded) { return "SMTP AUTH CRAM-MD5 response could not be sent"; }
+    let response_code, _, response_ok = smtp_read_reply(transport);
+    if response_ok && response_code == 235 { return ""; }
+    return "SMTP AUTH CRAM-MD5 failed";
+}
+
 fn smtp_has_extension(capabilities: const u8[:], wanted: const u8[:]) -> bool {
     var start = 0;
     while start < capabilities.len {
@@ -1086,6 +1114,10 @@ fn smtp_has_extension(capabilities: const u8[:], wanted: const u8[:]) -> bool {
 }
 
 fn smtp_has_auth_plain(capabilities: const u8[:]) -> bool {
+    return smtp_has_auth_mechanism(capabilities, "PLAIN");
+}
+
+fn smtp_has_auth_mechanism(capabilities: const u8[:], wanted: const u8[:]) -> bool {
     var start = 0;
     while start < capabilities.len {
         let relative_end = find(capabilities[start..], "\n");
@@ -1100,7 +1132,7 @@ fn smtp_has_auth_plain(capabilities: const u8[:]) -> bool {
                 while method_start < methods.len && (methods[method_start] == ' ' || methods[method_start] == '\t') { method_start++; }
                 var method_end = method_start;
                 while method_end < methods.len && methods[method_end] != ' ' && methods[method_end] != '\t' { method_end++; }
-                if method_end > method_start && smtp_equal_ascii(methods[method_start..method_end], "PLAIN") { return true; }
+                if method_end > method_start && smtp_equal_ascii(methods[method_start..method_end], wanted) { return true; }
                 method_start = method_end + 1;
             }
         }

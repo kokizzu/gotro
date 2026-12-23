@@ -10,6 +10,12 @@ import T from "../../T";
 import W2Mail from ".";
 
 fn main() {
+    assert(W2Mail::mail_cram_md5_response("user", "pass", "<123456.1322876914@testserver>") ==
+           "user 287eb355114cf5c471c26a875f1ca4ae");
+    var long_hmac_key: u8[>..] = [];
+    for _ in 80 { long_hmac_key.push(0xAA); }
+    assert(W2Mail::mail_hmac_md5_hex(long_hmac_key, "Test Using Larger Than Block-Size Key - Hash Key First") ==
+           "6b1ab7fe4bd7bf8f0b62e6ce61b9d0cd");
     assert_mail_file_content_type("song.MP3", "audio/mpeg");
     assert_mail_file_content_type("notes.TXT", "text/plain; charset=utf-8");
     assert_mail_file_content_type("page.HTML", "text/html; charset=utf-8");

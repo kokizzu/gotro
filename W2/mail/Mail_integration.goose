@@ -19,6 +19,7 @@ fn port_from_env(name: const u8[:]) -> i64 {
 
 fn main() {
     let smtp_port = port_from_env("GOTRO_W2_MAIL_PORT");
+    let cram_port = port_from_env("GOTRO_W2_MAIL_CRAM_PORT");
     let mismatch_port = port_from_env("GOTRO_W2_MAIL_MISMATCH_PORT");
     var ca_path: u8[>..] = [];
     assert(env("GOTRO_W2_MAIL_CA_PATH", ca_path));
@@ -71,6 +72,17 @@ fn main() {
     let raw_send_error = W2Mail::SendRaw(config, raw_message);
     assert(raw_send_error.len == 0);
     assert(raw_message.From == config.Username);
+
+    var cram_config = W2Mail::NewMailer("sender@example.test", "fixture-password", "localhost", cram_port);
+    cram_config.TrustedCAPEM = ca_pem;
+    cram_config.TimeoutMs = 5000;
+    var cram_message = W2Mail::Message { .. };
+    cram_message.From = "sender@example.test";
+    A::StringListPush(cram_message.To, "recipient@example.test");
+    cram_message.Subject = "CRAM-MD5 integration";
+    cram_message.HTML = "<p>CRAM-MD5 body</p>";
+    let cram_send_error = W2Mail::SendRaw(cram_config, cram_message);
+    assert(cram_send_error.len == 0);
 
     var typed_files = A::NewStringList();
     A::StringListPush(typed_files, audio_path);

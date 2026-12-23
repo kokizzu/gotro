@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { accessSync, constants, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import httpServer from 'node:http';
@@ -8053,7 +8054,7 @@ async function runW2MailIntegration() {
   writeFileSync(zipPath, 'zip-data');
   const peers = [];
 
-  function createPeer(certificate) {
+  function createPeer(certificate, authMechanism = 'PLAIN') {
     const commands = [];
     const recipients = [];
     const messages = [];
@@ -8075,6 +8076,7 @@ async function runW2MailIntegration() {
       let pending = Buffer.alloc(0);
       let state = 'command';
       let message = [];
+      const cramChallenge = '<1896.697170952@postoffice.reston.mci.net>';
       const write = (text) => active.write(text);
       const onData = (chunk) => {
         pending = Buffer.concat([pending, chunk]);
@@ -8083,6 +8085,19 @@ async function runW2MailIntegration() {
           if (end < 0) return;
           const line = pending.subarray(0, end).toString('utf8');
           pending = pending.subarray(end + 2);
+          if (state === 'cram-response') {
+            const response = Buffer.from(line, 'base64').toString('utf8');
+            const digest = createHmac('md5', 'fixture-password').update(cramChallenge).digest('hex');
+            const expected = `sender@example.test ${digest}`;
+            if (response !== expected) {
+              errors.push(`client CRAM-MD5 response mismatch: ${response}`);
+              write('535 5.7.8 invalid CRAM-MD5 response\r\n');
+            } else {
+              write('235 2.7.0 authenticated\r\n');
+            }
+            state = 'command';
+            continue;
+          }
           if (state === 'data') {
             if (line === '.') {
               messages.push(message.join('\r\n') + '\r\n');
@@ -8097,8 +8112,8 @@ async function runW2MailIntegration() {
           commands.push(line);
           if (line.startsWith('EHLO ')) {
             write(active === socket
-              ? '250-localhost\r\n250-STARTTLS\r\n250 AUTH PLAIN\r\n'
-              : '250-localhost\r\n250 AUTH PLAIN\r\n');
+              ? `250-localhost\r\n250-STARTTLS\r\n250 AUTH ${authMechanism}\r\n`
+              : `250-localhost\r\n250 AUTH ${authMechanism}\r\n`);
           } else if (line === 'STARTTLS') {
             if (active !== socket) {
               errors.push('client requested STARTTLS more than once');
@@ -8127,6 +8142,9 @@ async function runW2MailIntegration() {
             } else {
               write('235 2.7.0 authenticated\r\n');
             }
+          } else if (line === 'AUTH CRAM-MD5' && authMechanism === 'CRAM-MD5') {
+            state = 'cram-response';
+            write(`334 ${Buffer.from(cramChallenge).toString('base64')}\r\n`);
           } else if (line.startsWith('MAIL FROM:<')) {
             if (line !== 'MAIL FROM:<sender@example.test>') errors.push(`unexpected envelope sender ${line}`);
             write('250 2.1.0 sender accepted\r\n');
@@ -8153,6 +8171,7 @@ async function runW2MailIntegration() {
   }
 
   const trustedPeer = createPeer(trustedCertificate);
+  const cramPeer = createPeer(trustedCertificate, 'CRAM-MD5');
   const mismatchPeer = createPeer(mismatchedCertificate);
   let compiledProgram = null;
   let child = null;
@@ -8169,6 +8188,7 @@ async function runW2MailIntegration() {
       env: {
         ...process.env,
         GOTRO_W2_MAIL_PORT: String(trustedPeer.server.address().port),
+        GOTRO_W2_MAIL_CRAM_PORT: String(cramPeer.server.address().port),
         GOTRO_W2_MAIL_MISMATCH_PORT: String(mismatchPeer.server.address().port),
         GOTRO_W2_MAIL_CA_PATH: trustedCertificate.certificatePath,
         GOTRO_W2_MAIL_MISMATCH_CA_PATH: mismatchedCertificate.certificatePath,
@@ -8196,6 +8216,13 @@ async function runW2MailIntegration() {
       throw new Error(`Goose SMTP integration failed (${result.code ?? result.signal}): ${childOutput}`);
     }
     if (trustedPeer.errors.length > 0) throw new Error(`SMTP fixture errors: ${trustedPeer.errors.join('; ')}`);
+    if (cramPeer.errors.length > 0) throw new Error(`SMTP CRAM-MD5 fixture errors: ${cramPeer.errors.join('; ')}`);
+    if (cramPeer.messages.length !== 1 || cramPeer.recipients.join(',') !== 'recipient@example.test'
+      || !cramPeer.commands.includes('AUTH CRAM-MD5') || cramPeer.commands.some((command) => command.startsWith('AUTH PLAIN '))
+      || !cramPeer.messages[0].includes('Subject: CRAM-MD5 integration\r\n')
+      || !cramPeer.messages[0].includes(Buffer.from('<p>CRAM-MD5 body</p>').toString('base64'))) {
+      throw new Error(`Goose SendRaw CRAM-MD5 fixture mismatch: commands=${cramPeer.commands.join('|')}, recipients=${cramPeer.recipients.join('|')}, messages=${cramPeer.messages.length}`);
+    }
     if (trustedPeer.messages.length !== 6) throw new Error(`SMTP fixture received ${trustedPeer.messages.length} messages`);
     if (trustedPeer.recipients.join(',') !== 'sender@example.test,hidden@example.test,raw-recipient@example.test,sender@example.test,hidden@example.test,sender@example.test,hidden@example.test,sender@example.test,hidden@example.test,sender@example.test,hidden@example.test') {
       throw new Error(`SMTP envelope recipients = ${trustedPeer.recipients.join(',')}`);
@@ -8293,7 +8320,7 @@ async function runW2MailIntegration() {
     if (!mismatchPeer.commands.includes('STARTTLS') || mismatchPeer.commands.some((command) => command.startsWith('AUTH PLAIN '))) {
       throw new Error('Goose did not reject the mismatched TLS certificate before authentication');
     }
-    console.log('Goose SMTP/MIME local-peer integration: STARTTLS, auth, synchronous/background Bcc, owned background inputs, message/part headers, inline/ordinary attachments, and certificate verification passed');
+    console.log('Goose SMTP/MIME local-peer integration: STARTTLS, PLAIN and CRAM-MD5 auth, synchronous/background Bcc, owned background inputs, message/part headers, inline/ordinary attachments, and certificate verification passed');
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     if (compiledProgram) rmSync(compiledProgram.directory, { recursive: true, force: true });
