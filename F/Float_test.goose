@@ -53,6 +53,10 @@ fn main() {
     assert(F::ToDateStr(86400.0) == "1970-01-02");
     assert(F::ToDateStr(-1.0) == "1969-12-31");
     assert(F::ToDateStr(-86399.9) == "1969-12-31");
+    assert(F::ToIsoDateStr(-62167219200.0) == "0000-01-01T00:00:00Z");
+    assert(F::ToDateStr(-62167219200.0) == "0000-01-01");
+    assert(F::ToIsoDateStr(-62198755200.0) == "-0001-01-01T00:00:00Z");
+    assert(F::ToDateStr(-62198755200.0) == "-0001-01-01");
     let negative_zero = F::ToS(-0.0);
     assert(negative_zero == "-0");
     let smallest_subnormal = F::ToS(5e-324);

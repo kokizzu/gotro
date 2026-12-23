@@ -97,7 +97,8 @@ fn ToIsoDateStr(unix_seconds: f64) -> u8[>..] {
     let year, month, day = civil_from_days(days);
 
     var result: u8[>..] = [];
-    format_int(result, year, 10, 4, '0');
+    let year_width = if year < 0 { 5 } else { 4 };
+    format_int(result, year, 10, year_width, '0');
     result.push('-');
     format_int(result, month, 10, 2, '0');
     result.push('-');
@@ -116,7 +117,8 @@ fn ToDateStr(unix_seconds: f64) -> u8[>..] {
     let days = floor_div(unix_seconds as! i64, 86400);
     let year, month, day = civil_from_days(days);
     var result: u8[>..] = [];
-    format_int(result, year, 10, 4, '0');
+    let year_width = if year < 0 { 5 } else { 4 };
+    format_int(result, year, 10, year_width, '0');
     result.push('-');
     format_int(result, month, 10, 2, '0');
     result.push('-');

@@ -34,6 +34,21 @@ func TestStringAndDateConverters(t *testing.T) {
 	if got := ToDateStr(-86399.9); got != `1969-12-31` {
 		t.Fatalf("ToDateStr should truncate fractional seconds toward zero: %q", got)
 	}
+	for _, tc := range []struct {
+		seconds float64
+		iso     string
+		date    string
+	}{
+		{-62167219200, `0000-01-01T00:00:00Z`, `0000-01-01`},
+		{-62198755200, `-0001-01-01T00:00:00Z`, `-0001-01-01`},
+	} {
+		if got := ToIsoDateStr(tc.seconds); got != tc.iso {
+			t.Errorf("ToIsoDateStr(%g) = %q, want %q", tc.seconds, got, tc.iso)
+		}
+		if got := ToDateStr(tc.seconds); got != tc.date {
+			t.Errorf("ToDateStr(%g) = %q, want %q", tc.seconds, got, tc.date)
+		}
+	}
 }
 
 func TestFloatStringRounding(t *testing.T) {
