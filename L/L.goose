@@ -7,15 +7,18 @@ namespace L;
 let WebBR: const u8[:] = "\n<br/>";
 
 root struct CpuMeter {
-    previous_total:   i64 = -1,
-    previous_idle:    i64 = -1,
-    last_call_second: i64 = -1,
-    cached_percent:   f64 = 0.0,
+    previous_total:   i64  = -1,
+    previous_idle:    i64  = -1,
+    last_call_second: i64  = -1,
+    cached_percent:   f64  = 0.0,
+    has_baseline:     bool = false,
+    has_cached:       bool = false,
 }
 
 root struct RamMeter {
-    last_call_second: i64 = -1,
-    cached_percent:   f64 = 0.0,
+    last_call_second: i64  = -1,
+    cached_percent:   f64  = 0.0,
+    has_cached:       bool = false,
 }
 
 struct CallSiteInfo {
@@ -288,10 +291,14 @@ fn PercentCPUFromStat(meter: CpuMeter&, stat: const u8[:]) -> f64 {
         if index == 3 || index == 4 { idle += value; }
     }
 
-    if meter.previous_total < 0 {
-        meter.previous_total = total;
-        meter.previous_idle = idle;
-        return 0.0;
+    if !meter.has_baseline {
+        if meter.previous_total < 0 {
+            meter.previous_total = total;
+            meter.previous_idle = idle;
+            meter.has_baseline = true;
+            return 0.0;
+        }
+        meter.has_baseline = true;
     }
 
     let total_delta = total - meter.previous_total;
@@ -305,12 +312,16 @@ fn PercentCPUFromStat(meter: CpuMeter&, stat: const u8[:]) -> f64 {
     return busy_f * 100.0 / total_f;
 }
 
+fn meter_has_cached_sample(has_cached: bool, last_call_second: i64, cached_percent: f64) -> bool {
+    return has_cached || last_call_second != -1 || cached_percent != 0.0;
+}
+
 // PercentCPU samples aggregate Linux CPU counters. Keep one CpuMeter per
 // caller because Goose modules do not expose Go-style mutable package globals.
 // Like Gotro's helper, repeated calls in one wall-clock second return the cache.
 fn PercentCPU(meter: CpuMeter&) -> f64 {
     let now_second = time_ns() / 1000000000;
-    if now_second <= meter.last_call_second { return meter.cached_percent; }
+    if meter_has_cached_sample(meter.has_cached, meter.last_call_second, meter.cached_percent) && now_second <= meter.last_call_second { return meter.cached_percent; }
 
     var stat: u8[>..] = [];
     if !read_file("/proc/stat", stat) { return -1.0; }
@@ -318,6 +329,7 @@ fn PercentCPU(meter: CpuMeter&) -> f64 {
     if percent >= 0.0 {
         meter.last_call_second = now_second;
         meter.cached_percent = percent;
+        meter.has_cached = true;
     }
     return percent;
 }
@@ -338,7 +350,7 @@ fn PercentRAM() -> f64 {
 // package globals like Gotro's RAM_PERCENT and LAST_RAM_CALL.
 fn PercentRAMCached(meter: RamMeter&) -> f64 {
     let now_second = time_ns() / 1000000000;
-    if now_second <= meter.last_call_second { return meter.cached_percent; }
+    if meter_has_cached_sample(meter.has_cached, meter.last_call_second, meter.cached_percent) && now_second <= meter.last_call_second { return meter.cached_percent; }
 
     var meminfo: u8[>..] = [];
     if !read_file("/proc/meminfo", meminfo) { return -1.0; }
@@ -348,12 +360,13 @@ fn PercentRAMCached(meter: RamMeter&) -> f64 {
 // PercentRAMFromMemInfoCached makes the one-second cache deterministic for
 // tests and callers that already have a /proc/meminfo snapshot.
 fn PercentRAMFromMemInfoCached(meter: RamMeter&, now_second: i64, meminfo: u8[:]) -> f64 {
-    if now_second <= meter.last_call_second { return meter.cached_percent; }
+    if meter_has_cached_sample(meter.has_cached, meter.last_call_second, meter.cached_percent) && now_second <= meter.last_call_second { return meter.cached_percent; }
 
     let percent = PercentRAMFromMemInfo(meminfo);
     if percent >= 0.0 {
         meter.last_call_second = now_second;
         meter.cached_percent = percent;
+        meter.has_cached = true;
     }
     return percent;
 }

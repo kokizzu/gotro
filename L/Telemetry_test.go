@@ -18,6 +18,19 @@ func TestPercentCPUFromStatParity(t *testing.T) {
 	}
 }
 
+func TestPercentCPUFromStatKeepsBaselineAfterCounterWrap(t *testing.T) {
+	var meter CpuMeter
+	if got := PercentCPUFromStat(&meter, "cpu 9223372036854775807 0 0 0 0 0 0 0\n"); got != 0 {
+		t.Fatalf("first CPU sample = %v, want baseline 0", got)
+	}
+	if got := PercentCPUFromStat(&meter, "cpu 9223372036854775807 0 0 0 0 0 0 2\n"); got != 100 {
+		t.Fatalf("wrapped CPU sample = %v, want 100", got)
+	}
+	if got := PercentCPUFromStat(&meter, "cpu 9223372036854775807 0 0 0 0 0 0 4\n"); got != 100 {
+		t.Fatalf("sample after counter wrap = %v, want 100", got)
+	}
+}
+
 func TestLegacyPercentCPUFromStatParityAndState(t *testing.T) {
 	previousCPUStat2, previousCPUStat4, previousCPUStat5, previousLastStat7 := CPU_STAT2, CPU_STAT4, CPU_STAT5, LAST_STAT7
 	t.Cleanup(func() {
@@ -65,6 +78,19 @@ func TestPercentRAMFromMemInfoAndCacheParity(t *testing.T) {
 	}
 	if got := PercentRAMFromMemInfoCached(&meter, 12, "MemTotal: 200 kB\nMemAvailable: 100 kB\n"); got != 50 {
 		t.Fatalf("recovered cached RAM sample = %v, want 50", got)
+	}
+}
+
+func TestPercentRAMFromMemInfoCacheBeforeEpoch(t *testing.T) {
+	var meter RamMeter
+	if got := PercentRAMFromMemInfoCached(&meter, -2, "MemTotal: 100 kB\nMemAvailable: 25 kB\n"); got != 75 {
+		t.Fatalf("first pre-epoch RAM sample = %v, want 75", got)
+	}
+	if got := PercentRAMFromMemInfoCached(&meter, -2, "MemTotal: 100 kB\nMemAvailable: 50 kB\n"); got != 75 {
+		t.Fatalf("same-second pre-epoch RAM sample = %v, want cached 75", got)
+	}
+	if got := PercentRAMFromMemInfoCached(&meter, -1, "MemTotal: 100 kB\nMemAvailable: 50 kB\n"); got != 50 {
+		t.Fatalf("next pre-epoch RAM sample = %v, want 50", got)
 	}
 }
 
