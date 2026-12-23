@@ -1,4 +1,4 @@
-.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-clickhouse-native-json-parity test-redis-any-map-parity test-redis-get-int-parity test-map-accessor-parity test-map-pretty-parity test-map-float-json-parity test-m-from-json-number-parity test-m-any-key-parity test-m-any-set-parity test-l test-goose-struct-mapper test-goose-struct-mapper-raw-message update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-w2-net-http test-w2-ajax-parity test-w2-posts-parity test-w2-args-parity test-w2-session test-w2-diagnostics-parity test-w2-api-client-codegen test-w2-float32-constraint-parity test-w2-datetime-constraint-parity test-w2-http-client-redirect test-w2-http-client-socks5 test-w2-legacy-globals-parity test-x-any-array-conversion-parity test-x-any-object-array-parity test-x-any-map-decoder-parity test-x-any-array-decoder-parity test-x-any-yaml-parity test-x-any-json-pretty-parity test-x-any-json-parity test-x-any-json-parse-parity test-x-any-json-node-parity test-x-any-json5-parity test-x-any-msgp-decode-parity test-json-number-parity test-crypto-aes-gcm test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-tarantool-pool goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool test-postgres-array-params test-postgres-base test-postgres-metadata-queries test-postgres-model test-postgres-query-params test-postgres-row goose-test-redis goose-test-redis-cluster goose-test-redis-cluster-pool goose-test-redis-pool goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
+.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-clickhouse-native-json-parity test-redis-any-map-parity test-redis-get-int-parity test-map-accessor-parity test-map-pretty-parity test-map-float-json-parity test-m-from-json-number-parity test-m-any-key-parity test-m-any-set-parity test-l test-goose-struct-mapper test-goose-struct-mapper-raw-message update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-w2-net-http test-w2-ajax-parity test-w2-posts-parity test-w2-args-parity test-w2-session test-w2-diagnostics-parity test-w2-api-client-codegen test-w2-float32-constraint-parity test-w2-datetime-constraint-parity test-w2-http-client-redirect test-w2-http-client-socks5 test-w2-legacy-globals-parity test-x-any-array-conversion-parity test-x-any-object-array-parity test-x-any-map-decoder-parity test-x-any-array-decoder-parity test-x-any-yaml-parity test-x-any-json-pretty-parity test-x-any-json-parity test-x-any-json-parse-parity test-x-any-json-node-parity test-x-any-json5-parity test-x-any-msgp-decode-parity test-json-number-parity test-go-any-array-benchmark test-crypto-aes-gcm test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-tarantool-pool goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool test-postgres-array-params test-postgres-base test-postgres-metadata-queries test-postgres-model test-postgres-query-params test-postgres-row goose-test-redis goose-test-redis-cluster goose-test-redis-cluster-pool goose-test-redis-pool goose-format goose-format-file goose-format-check goose-check-any-array-benchmark goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any benchmark-go-any-array benchmark-goose-any-array
 .NOTPARALLEL: benchmark-z-template
 .PHONY: test-x-any-time-parity
 .PHONY: test-x-any-msgp-typed-map-array-parity
@@ -449,6 +449,19 @@ benchmark-z-goose: goose-fetch
 
 benchmark-goose-any: goose-fetch
 	node scripts/goose.mjs benchmark-any
+
+goose-check-any-array-benchmark: goose-fetch
+	node scripts/goose.mjs check-any-array-benchmark
+
+# Paired measurements for Go []any and Goose's packed dynamic array.
+test-go-any-array-benchmark:
+	go test -count=1 ./X -run '^TestAnyArrayBenchmarkWorkload$$'
+
+benchmark-go-any-array:
+	go test -v ./X -run '^TestAnyArrayBenchmarkWorkload$$' -bench '^BenchmarkGoAnyArray' -benchmem -benchtime=1x -count=15
+
+benchmark-goose-any-array: goose-fetch
+	node scripts/goose.mjs benchmark-any-array
 
 benchmark-z-template: benchmark-z-go benchmark-z-goose
 

@@ -8610,6 +8610,25 @@ if (operation === 'version') {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+} else if (operation === 'check-any-array-benchmark') {
+  invoke(['check', 'X/Any_array_benchmark.goose']);
+} else if (operation === 'benchmark-any-array') {
+  const file = 'X/Any_array_benchmark.goose';
+  for (let repetition = 1; repetition <= 3; repetition += 1) {
+    console.log(`=== Goose JIT AnyArray repetition ${repetition}/3 ===`);
+    invoke(['run', file]);
+  }
+  const { executable, directory } = buildGooseProgram(file, 'gotro-any-array-bench-');
+  try {
+    for (let repetition = 1; repetition <= 3; repetition += 1) {
+      console.log(`=== Goose compiled AnyArray repetition ${repetition}/3 ===`);
+      const result = spawnSync(executable, [], { cwd: root, stdio: 'inherit' });
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw new Error(`Compiled Goose AnyArray benchmark failed (${result.status})`);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 } else if (operation === 'test-clickhouse-native-integration') {
   await runClickHouseIntegration();
 } else if (operation === 'test-clickhouse-http-migration') {
@@ -8681,5 +8700,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster-pool') {
   await runRedisClusterPoolIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-tarantool-migration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-native-integration | goose-test-clickhouse-migration | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-meili-integration | goose-test-elasticsearch-integration | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | goose-test-redis-cluster-pool | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-tarantool-migration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-native-integration | goose-test-clickhouse-migration | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-meili-integration | goose-test-elasticsearch-integration | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any | goose-check-any-array-benchmark | benchmark-goose-any-array');
 }

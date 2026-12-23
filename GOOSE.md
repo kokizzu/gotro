@@ -1411,6 +1411,36 @@ all scalar slots, while the legacy value carried only its variable-size
 MessagePack buffer. Goose stores resizable data inline and has no allocator
 counter, so these timings should not be read as evidence of lower memory use.
 
+The separate `AnyArray` comparison uses `make benchmark-go-any-array` and
+`make benchmark-goose-any-array`; it does not rerun the scalar/map workload
+above. Both sides build 250,000 deterministic values in the same repeating
+`int64`, `float64`, `bool`, and unique-string pattern, then either read and
+validate every value or encode the array as MessagePack. The Go test pins the
+expected read checksum (`23437878473`), wire checksum (`15176392082`), and
+encoded length (1,722,228 bytes); Goose asserts the same reference values.
+All 15 samples in each runtime had matching checksums and encoded lengths.
+
+On 2026-12-23 with Go 1.26.11, Goose v2026.5, and an AMD Ryzen 9 5950X, the
+median times were approximately:
+
+| Runtime | Build + validate all values | Build + MessagePack encode |
+| --- | ---: | ---: |
+| Go `[]any` | 7.2 ms | about 20 ms |
+| Goose JIT `X::AnyArray` | 21.8 ms | 29.8 ms |
+| Goose compiled `X::AnyArray` | 4.6 ms | 7.4 ms |
+
+Go reported about 7.0 MB/op and 312,412 allocations for build/read, and 11.2
+MB/op and 312,438 allocations for build/encode. The live slot-plus-string
+payload representation was 4,472,223 bytes for Go `[]any` (4,000,000 bytes of
+interface slots plus 472,223 string bytes) and 2,722,223 bytes for Goose
+`X::AnyArray` (2,250,000 bytes of tagged slots plus the same string bytes).
+That is a 39% reduction in these live bytes, not a total heap measurement:
+the Goose runtime exposes no allocator counter here, and the figures exclude
+backing-array spare capacity, allocator metadata, and other runtime overhead.
+Go preallocates the outer slice; Goose `AnyArrayPush` grows its two backing
+arrays through the current public API, so construction timings include that
+API-level difference.
+
 An experiment compared the enum tag with a `u8` tag. The table shows medians of
 three process medians, normalized per loop iteration, from adjacent 15-sample
 runs with Goose v2026.5 on an AMD Ryzen 9 5950X; all samples checked the same
