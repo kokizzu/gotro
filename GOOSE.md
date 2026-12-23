@@ -2061,6 +2061,16 @@ reflection-based access to arbitrary Go values has no direct equivalent. The JSO
 keys and values; integer keys are serialized as decimal object keys. MessagePack
 output covers homogeneous primitive arrays and maps with string or `i64` keys
 and string, `i64`, boolean, or `f64` values.
+`X::FromMsgp` also decodes top-level native typed slices of supported scalar and
+string values, plus two-element fixed-array elements, and supports byte slices
+encoded as MessagePack binary, string, or numeric arrays. It reuses destination
+storage and matches Go's prefix decoding and partial updates on malformed array
+elements. Goose slices do not distinguish a nil slice from an empty slice, so a
+MessagePack nil root clears the destination to empty. Nested resizable slices
+and resizable values inside typed dictionaries remain unsupported by the
+current Goose type system; use `X::Any` for those nested dynamic values.
+Decoded string slice elements borrow their bytes from the input MessagePack
+buffer.
 `X::ToArr(value, out)` copies a root MessagePack array held by `X::Any` into
 the compact `AnyArray` (`A::X`) representation; it clears `out` and returns
 false for a non-array or invalid value. The caller-owned output follows Goose's
