@@ -19,10 +19,6 @@ type caseRange struct {
 	lowerDelta, upperDelta int
 }
 
-type simpleFoldMapping struct {
-	codepoint, folded int
-}
-
 type titleRange struct {
 	first, last, delta int
 }
@@ -42,7 +38,6 @@ type fullCaseMapping struct {
 
 func main() {
 	ranges := make([]caseRange, 0, 800)
-	simpleFolds := make([]simpleFoldMapping, 0, 1600)
 	titles := make([]titleRange, 0, 8)
 	digits := make([]digitRange, 0, 80)
 	letters := make([]titleBreakRange, 0, 700)
@@ -110,18 +105,6 @@ func main() {
 
 		lower := int(unicode.ToLower(rune(codepoint)))
 		upper := int(unicode.ToUpper(rune(codepoint)))
-		firstFold := unicode.SimpleFold(character)
-		if firstFold != character {
-			folded := codepoint
-			for next := firstFold; next != character; next = unicode.SimpleFold(next) {
-				if int(next) < folded {
-					folded = int(next)
-				}
-			}
-			if folded != codepoint {
-				simpleFolds = append(simpleFolds, simpleFoldMapping{codepoint: codepoint, folded: folded})
-			}
-		}
 		title := int(unicode.ToTitle(rune(codepoint)))
 		if title != upper {
 			delta := title - codepoint
@@ -167,12 +150,6 @@ func main() {
 		runtime.Version(), unicode.Version, len(ranges)*4)
 	for _, item := range ranges {
 		fmt.Fprintf(&table, "    %d, %d, %d, %d,\n", item.first, item.last, item.lowerDelta, item.upperDelta)
-	}
-	table.WriteString("];\n")
-	fmt.Fprintf(&table, "\n// Go %s Unicode SimpleFold representatives (Unicode %s).\nlet UNICODE_SIMPLE_FOLD: i64[%d] = [\n",
-		runtime.Version(), unicode.Version, len(simpleFolds)*2)
-	for _, item := range simpleFolds {
-		fmt.Fprintf(&table, "    %d, %d,\n", item.codepoint, item.folded)
 	}
 	table.WriteString("];\n")
 	fmt.Fprintf(&table, "\n// Go %s Unicode title word-break data (Unicode %s).\nlet UNICODE_TITLE_BREAK_RANGES: i64[%d] = [\n",
@@ -250,8 +227,8 @@ func main() {
 	); err != nil {
 		fatal(err)
 	}
-	fmt.Printf("Updated %s with %d Unicode case ranges, %d simple-fold mappings, %d titlecase exceptions, %d cased ranges, %d case-ignorable ranges, %d full title mappings, %d full lowercase mappings, and %d digit ranges using Go %s (Unicode %s)\n",
-		outputPath, len(ranges), len(simpleFolds), len(titles), len(casedRanges), len(caseIgnorableRanges), len(fullTitleMappings), len(fullLowerMappings), len(digits), runtime.Version(), unicode.Version)
+	fmt.Printf("Updated %s with %d Unicode case ranges, %d titlecase exceptions, %d cased ranges, %d case-ignorable ranges, %d full title mappings, %d full lowercase mappings, and %d digit ranges using Go %s (Unicode %s)\n",
+		outputPath, len(ranges), len(titles), len(casedRanges), len(caseIgnorableRanges), len(fullTitleMappings), len(fullLowerMappings), len(digits), runtime.Version(), unicode.Version)
 	fmt.Printf("Updated W2/W2.goose with %d Unicode Letter ranges using Go %s (Unicode %s)\n", len(letters), runtime.Version(), unicode.Version)
 }
 

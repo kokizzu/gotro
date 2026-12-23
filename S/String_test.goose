@@ -25,10 +25,13 @@ fn main() {
     assert(!S::Contains("gotro", "xyz"));
     assert(S::Equals("same", "same") && !S::Equals("same", "Same"));
     assert(S::EqualsIgnoreCase("GoTro", "gotro"));
-    assert(S::EqualsIgnoreCase("Σ", "ς") && S::EqualsIgnoreCase("K", "k"));
-    assert(S::EqualsIgnoreCase("ſ", "s") && S::EqualsIgnoreCase("𐐀", "𐐨"));
-    assert(!S::EqualsIgnoreCase("İ", "i"));
+    assert(!S::EqualsIgnoreCase("Σ", "ς"));
+    assert(S::EqualsIgnoreCase("K", "k"));
+    assert(!S::EqualsIgnoreCase("ſ", "s"));
+    assert(S::EqualsIgnoreCase("𐐀", "𐐨"));
+    assert(S::EqualsIgnoreCase("İ", "i"));
     assert(!S::EqualsIgnoreCase("ß", "ss"));
+    assert(S::EqualsIgnoreCase("\xFF", "�"));
     assert(S::ToLower("GoTro 123") == "gotro 123");
     assert(S::ToUpper("GoTro 123") == "GOTRO 123");
     assert(S::ToLower("ÄBC Ω Я İ 𐐀 ẞ") == "äbc ω я i 𐐨 ß");
