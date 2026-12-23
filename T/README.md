@@ -386,7 +386,9 @@ adds a resolved offset to produce local wall-clock seconds for the existing
 UTC formatters. `LocalOffsetAt` and `UnixAtLocal` use the platform C runtime
 for the machine's current local zone; the runtime retains its timezone data,
 so these calls do not reparse TZif files. Goose `UnixTo*` helpers and
-current-time formatters use this path, like Go's `time.Unix` and `time.Now`.
+current-time formatters use this path, matching Go for TZif-based local zones.
+The FFI keeps the cached C path for file-backed zones and returns Go's UTC
+fallback when POSIX-form `TZ` text has no matching Go TZif file.
 
 The `To*AtLocation` formatters and `WeekdayAtLocation` / `YearDayAtLocation`
 apply that location directly, including historical offsets and daylight-saving
@@ -399,5 +401,9 @@ The parser uses explicit TZif transition tables and evaluates the POSIX footer
 after the final listed transition. Footer offsets and `Jn`, `n`, and
 `Mm.w.d` transition rules (including signed transition times) are supported,
 with Go's default March/November rules when a daylight abbreviation omits its
-rules. `LoadLocation("Local", ...)` reads `/etc/localtime`; unlike Go's
-`time.Local`, it does not yet resolve a process `TZ` environment override.
+rules. `LoadLocation("Local", ...)` follows Go's Unix `time.Local` rules:
+unset `TZ` reads `/etc/localtime`; an empty or `UTC` value selects UTC; one
+leading colon is stripped; absolute paths read that TZif file; and relative
+names use Go's standard Unix zoneinfo roots without consulting `ZONEINFO`.
+Missing or unreadable values fall back to UTC. As in Go, POSIX TZ expressions
+are treated as zone names rather than parsed by the Go layer.

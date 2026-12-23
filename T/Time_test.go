@@ -92,6 +92,52 @@ func TestLoadLocationZoneinfoOverrideFixture(t *testing.T) {
 	}
 }
 
+func TestLoadLocationLocalTZFixture(t *testing.T) {
+	if os.Getenv("GOTRO_TIME_LOCAL_TZ_PARITY") != "1" {
+		t.Skip("run through test-time-local-tz-parity with isolated TZ settings")
+	}
+	location, err := time.LoadLocation("Local")
+	if err != nil {
+		t.Fatalf("time.LoadLocation Local: %v", err)
+	}
+	if want := os.Getenv("GOTRO_TIME_LOCAL_TZ_EXPECTED_NAME"); location.String() != want {
+		t.Fatalf("time.LoadLocation Local name = %q, want %q", location.String(), want)
+	}
+	checkOffset := func(label string, seconds int64, want int) {
+		t.Helper()
+		_, got := time.Unix(seconds, 0).In(location).Zone()
+		if got != want {
+			t.Errorf("Local offset at %d (%s) = %d, want %d", seconds, label, got, want)
+		}
+	}
+	switch os.Getenv("GOTRO_TIME_LOCAL_TZ_CASE") {
+	case "unset":
+		localtimeData, err := os.ReadFile("/etc/localtime")
+		if err != nil {
+			t.Fatalf("read system /etc/localtime: %v", err)
+		}
+		localtime, err := time.LoadLocationFromTZData("Local", localtimeData)
+		if err != nil {
+			t.Fatalf("parse system /etc/localtime: %v", err)
+		}
+		for _, seconds := range []int64{0, 1721044800} {
+			_, want := time.Unix(seconds, 0).In(localtime).Zone()
+			checkOffset("/etc/localtime", seconds, want)
+		}
+	case "new-york":
+		checkOffset("winter", 0, -18000)
+		checkOffset("summer", 1721044800, -14400)
+	case "custom":
+		checkOffset("custom TZif", 0, 1234)
+		checkOffset("custom TZif", 1721044800, 1234)
+	case "utc":
+		checkOffset("UTC fallback", 0, 0)
+		checkOffset("UTC fallback", 1721044800, 0)
+	default:
+		t.Fatalf("unknown local TZ fixture case %q", os.Getenv("GOTRO_TIME_LOCAL_TZ_CASE"))
+	}
+}
+
 func TestEpochAndUnixConverters(t *testing.T) {
 	if got := ToEpoch(`1970-01-02`); got != 86400 {
 		t.Fatalf("ToEpoch mismatch: %d", got)

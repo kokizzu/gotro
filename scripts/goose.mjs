@@ -211,6 +211,64 @@ function runZoneinfoParity() {
   }
 }
 
+function runLocalTZParity() {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'gotro-local-tz-parity-'));
+  try {
+    const tzif = zoneinfoFixtureTzif();
+    const zoneinfoRoot = path.join(directory, 'zoneinfo');
+    const fakeZones = ['America/New_York', 'Gotro/UnknownLocalTZ'];
+    for (const name of fakeZones) {
+      const zonePath = path.join(zoneinfoRoot, ...name.split('/'));
+      mkdirSync(path.dirname(zonePath), { recursive: true });
+      writeFileSync(zonePath, tzif);
+    }
+    const customZonePath = path.join(directory, 'custom.tzif');
+    writeFileSync(customZonePath, tzif);
+
+    invokeChecked(['check', 'T/Time_test.goose']);
+    const cases = [
+      { label: 'TZ unset uses /etc/localtime', name: 'Local', kind: 'unset' },
+      { label: 'empty TZ selects UTC', tz: '', name: 'UTC', kind: 'utc' },
+      { label: 'colon-only TZ selects UTC', tz: ':', name: 'UTC', kind: 'utc' },
+      { label: 'UTC TZ selects UTC', tz: 'UTC', name: 'UTC', kind: 'utc' },
+      { label: 'named TZ ignores ZONEINFO override', tz: 'America/New_York', name: 'America/New_York', kind: 'new-york' },
+      { label: 'colon-prefixed named TZ ignores ZONEINFO override', tz: ':America/New_York', name: 'America/New_York', kind: 'new-york' },
+      { label: 'file-backed numeric TZ name retains TZif rules', tz: 'EST5EDT', name: 'EST5EDT', kind: 'new-york' },
+      { label: 'absolute /etc/localtime keeps Local name', tz: '/etc/localtime', name: 'Local', kind: 'unset' },
+      { label: 'absolute TZif path', tz: customZonePath, name: customZonePath, kind: 'custom' },
+      { label: 'colon-prefixed absolute TZif path', tz: `:${customZonePath}`, name: customZonePath, kind: 'custom' },
+      { label: 'unreadable absolute TZif path falls back to UTC', tz: path.join(directory, 'missing.tzif'), name: 'UTC', kind: 'utc' },
+      { label: 'missing named TZ falls back to UTC', tz: 'Gotro/UnknownLocalTZ', name: 'UTC', kind: 'utc' },
+      { label: 'POSIX TZ text falls back to UTC in Go', tz: 'AAA5BBB,M3.2.0/2,M11.1.0/2', name: 'UTC', kind: 'utc' },
+    ];
+    for (const testCase of cases) {
+      const env = {
+        ...process.env,
+        GOTRO_TIME_LOCAL_TZ_PARITY: '1',
+        GOTRO_TIME_LOCAL_TZ_CASE: testCase.kind,
+        GOTRO_TIME_LOCAL_TZ_EXPECTED_NAME: testCase.name,
+        ZONEINFO: zoneinfoRoot,
+      };
+      if (testCase.tz === undefined) delete env.TZ;
+      else env.TZ = testCase.tz;
+      console.log(`Go time.LoadLocation Local fixture: ${testCase.label}`);
+      const goTest = spawnSync('go', ['test', '-count=1', './T', '-run', '^TestLoadLocationLocalTZFixture$'], {
+        cwd: root,
+        env,
+        stdio: 'inherit',
+      });
+      if (goTest.error) throw goTest.error;
+      if (goTest.status !== 0) throw new Error(`Go local TZ fixture failed (${goTest.status})`);
+      invokeChecked(['run', 'T/Time_test.goose'], env, 'Goose local TZ fixture');
+    }
+    console.log('Go/Goose T.LoadLocation Local TZ fixtures: ok');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+    if (existsSync(directory)) throw new Error(`local TZ fixture scratch remains: ${directory}`);
+    console.log(`Removed exact local TZ fixture scratch: ${directory}`);
+  }
+}
+
 async function runTarantoolIntegration() {
   let attempts = 0;
   let pingCount = 0;
@@ -8516,6 +8574,8 @@ if (operation === 'version') {
   else invoke(['run', file]);
 } else if (operation === 'test-time-zoneinfo-parity') {
   runZoneinfoParity();
+} else if (operation === 'test-time-local-tz-parity') {
+  runLocalTZParity();
 } else if (operation === 'benchmark-z') {
   const file = 'Z/ZTemplate_benchmark.goose';
   for (let repetition = 1; repetition <= 3; repetition += 1) {

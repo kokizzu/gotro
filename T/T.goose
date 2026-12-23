@@ -92,7 +92,10 @@ fn LoadLocation(name: const u8[:], out: Location&) -> bool {
         return true;
     }
     if name == "Local" {
-        return load_location_file("Local", "/etc/localtime", out);
+        var tz: u8[>..] = [];
+        if !env("TZ", tz) { return load_location_file("Local", "/etc/localtime", out); }
+        if tz.len > 0 && tz[0] == ':' { return load_local_tz(tz[1..], out); }
+        return load_local_tz(tz, out);
     }
     if !valid_location_name(name) { return false; }
 
@@ -101,6 +104,25 @@ fn LoadLocation(name: const u8[:], out: Location&) -> bool {
     if LoadLocationFrom("/usr/share/zoneinfo", name, out) { return true; }
     if LoadLocationFrom("/usr/share/lib/zoneinfo", name, out) { return true; }
     return LoadLocationFrom("/usr/lib/zoneinfo", name, out);
+}
+
+fn load_local_tz(tz: const u8[:], out: Location&) -> bool {
+    if tz.len == 0 || tz == "UTC" {
+        init_utc_location(out);
+        return true;
+    }
+    if tz[0] == '/' {
+        let location_name = if tz == "/etc/localtime" { "Local" } else { tz };
+        if load_location_file(location_name, tz, out) { return true; }
+        init_utc_location(out);
+        return true;
+    }
+    if LoadLocationFrom("/usr/share/zoneinfo", tz, out) { return true; }
+    if LoadLocationFrom("/usr/share/lib/zoneinfo", tz, out) { return true; }
+    if LoadLocationFrom("/usr/lib/locale/TZ", tz, out) { return true; }
+    if LoadLocationFrom("/etc/zoneinfo", tz, out) { return true; }
+    init_utc_location(out);
+    return true;
 }
 
 // LoadLocationFrom reads name beneath a directory root or from an uncompressed

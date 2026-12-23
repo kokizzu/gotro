@@ -16,7 +16,41 @@ fn assert_local_offset_matches(unix_seconds: i64, local: T::Location&) {
     assert(system_wall_ok && tzif_wall_ok && system_wall == tzif_wall);
 }
 
+fn test_local_tz_parity_fixture() {
+    var expected_name: u8[>..] = [];
+    assert(env("GOTRO_TIME_LOCAL_TZ_EXPECTED_NAME", expected_name));
+    var fixture_case: u8[>..] = [];
+    assert(env("GOTRO_TIME_LOCAL_TZ_CASE", fixture_case));
+    var local = T::Location {};
+    assert(T::LoadLocation("Local", local));
+    assert(local.Name == expected_name);
+    assert_local_offset_matches(0, local);
+    assert_local_offset_matches(1721044800, local);
+
+    if fixture_case == "new-york" {
+        let winter, winter_ok = T::LocationOffsetAt(0, local);
+        let summer, summer_ok = T::LocationOffsetAt(1721044800, local);
+        assert(winter_ok && winter == -18000 && summer_ok && summer == -14400);
+    } else if fixture_case == "custom" {
+        let epoch, epoch_ok = T::LocationOffsetAt(0, local);
+        let summer, summer_ok = T::LocationOffsetAt(1721044800, local);
+        assert(epoch_ok && epoch == 1234 && summer_ok && summer == 1234);
+    } else if fixture_case == "utc" {
+        let epoch, epoch_ok = T::LocationOffsetAt(0, local);
+        let summer, summer_ok = T::LocationOffsetAt(1721044800, local);
+        assert(epoch_ok && epoch == 0 && summer_ok && summer == 0);
+    } else {
+        assert(fixture_case == "unset");
+    }
+    print("Goose T.LoadLocation Local TZ fixture: ok");
+}
+
 fn main() {
+    var local_tz_fixture_enabled: u8[>..] = [];
+    if env("GOTRO_TIME_LOCAL_TZ_PARITY", local_tz_fixture_enabled) && local_tz_fixture_enabled == "1" {
+        test_local_tz_parity_fixture();
+        return;
+    }
     var zoneinfo_fixture_enabled: u8[>..] = [];
     if env("GOTRO_TIME_ZONEINFO_PARITY", zoneinfo_fixture_enabled) && zoneinfo_fixture_enabled == "1" {
         var zoneinfo_override = T::Location {};
