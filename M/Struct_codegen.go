@@ -649,16 +649,12 @@ func (mapper *gooseStructMapperContext) validateStructZeroFieldInspectable(field
 
 func gooseMapperFixedArrayOmitZeroSupported(field gooseStructMapperField) bool {
 	if field.pointer {
-		// X::AnyNull distinguishes nil pointers from non-nil pointers only when
-		// the pointed-to value itself cannot encode as null. Nil maps, slices,
-		// and raw messages would otherwise collapse two different Go values.
-		if field.pointerDepth != 1 {
-			return false
-		}
 		value := field
 		value.pointer = false
 		value.pointerDepth = 0
-		return value.kind != "binary" && !gooseMapperNullableField(value) && gooseMapperFixedArrayOmitZeroSupported(value)
+		// A generated per-field flag retains whether a pointer that encodes as
+		// null was nevertheless non-nil in the source fixed array.
+		return gooseMapperNullableField(value) || gooseMapperFixedArrayOmitZeroSupported(value)
 	}
 	switch field.kind {
 	case "bool", "int", "uint", "float", "string", "timestamp", "binary", "slice", "string_slice", "map", "struct", "struct_slice", "dynamic_array":
@@ -888,6 +884,9 @@ func gooseMapperWriteStruct(output *strings.Builder, mapped *gooseStructMapperSt
 		if gooseMapperTracksNilState(field) {
 			fieldNames = append(fieldNames, gooseMapperNilName(field.name))
 		}
+		if gooseMapperTracksNullablePointerPresence(field) {
+			fieldNames = append(fieldNames, gooseMapperNullablePointerName(field.name))
+		}
 	}
 	fieldNameWidth := 0
 	resizableTypeWidth := 0
@@ -921,6 +920,9 @@ func gooseMapperWriteStruct(output *strings.Builder, mapped *gooseStructMapperSt
 		}
 		if gooseMapperTracksNilState(field) {
 			writeField(gooseMapperNilName(field.name), "bool", "true", field.resizable && nilSliceFieldCount > 1)
+		}
+		if gooseMapperTracksNullablePointerPresence(field) {
+			writeField(gooseMapperNullablePointerName(field.name), "bool", "false", false)
 		}
 		if !field.resizable {
 			writeField(field.name, field.gooseType, "", false)
@@ -1043,6 +1045,10 @@ func gooseMapperEmitOmit(output *strings.Builder, field gooseStructMapperField, 
 			zero, err := gooseMapperAnyFieldIsZero(output, field, value, &sequence, indent)
 			if err != nil {
 				return "", err
+			}
+			if gooseMapperTracksNullablePointerPresence(field) {
+				fmt.Fprintf(output, "%sif value.%s && X::AnyIsNull(%s) { return X::Any { .. }; }\n", indent, gooseMapperNullablePointerName(field.name), value)
+				return "!(" + zero + ") || value." + gooseMapperNullablePointerName(field.name), nil
 			}
 			return "!(" + zero + ")", nil
 		}
@@ -1195,7 +1201,14 @@ func gooseMapperStructFieldIsZero(
 			return "true", nil
 		}
 		sequence := index * 1000
-		return gooseMapperAnyFieldIsZero(output, field, value, &sequence, indent)
+		zero, err := gooseMapperAnyFieldIsZero(output, field, value, &sequence, indent)
+		if err != nil {
+			return "", err
+		}
+		if gooseMapperTracksNullablePointerPresence(field) {
+			return "(" + zero + ") && !value." + gooseMapperNullablePointerName(field.name), nil
+		}
+		return zero, nil
 	default:
 		return "", fmt.Errorf("omitzero cannot inspect field kind %s", field.kind)
 	}
@@ -1356,6 +1369,9 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 		if gooseMapperTracksNilState(field) {
 			fmt.Fprintf(output, "    var nil_slice_%d = out.%s;\n", index, gooseMapperNilName(field.name))
 		}
+		if gooseMapperTracksNullablePointerPresence(field) {
+			fmt.Fprintf(output, "    var non_nil_null_pointer_%d = out.%s;\n", index, gooseMapperNullablePointerName(field.name))
+		}
 		if tagName == "json" {
 			if useFallback, excluded := gooseMapperCaseInsensitiveLookup(mapped.fields, index); useFallback {
 				var excludedSource strings.Builder
@@ -1415,7 +1431,12 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 		} else if gooseMapperTracksNilState(field) ||
 			field.kind == "slice" || field.kind == "string_slice" ||
 			field.kind == "struct_slice" || field.kind == "map" || field.kind == "dynamic_array" || field.kind == "fixed_dynamic_array" {
-			fmt.Fprintf(output, "    if found_%d {\n", index)
+			if gooseMapperTracksNullablePointerPresence(field) {
+				// Go's encoding/json leaves a fixed array unchanged when its input is null.
+				fmt.Fprintf(output, "    if found_%d && !X::AnyIsNull(item_%d) {\n", index, index)
+			} else {
+				fmt.Fprintf(output, "    if found_%d {\n", index)
+			}
 			if gooseMapperTracksNilState(field) {
 				if field.kind == "json_raw_message" {
 					fmt.Fprintf(output, "        nil_slice_%d = false;\n", index)
@@ -1425,6 +1446,9 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 			}
 			if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "        ", "false"); err != nil {
 				return err
+			}
+			if gooseMapperTracksNullablePointerPresence(field) {
+				fmt.Fprintf(output, "        non_nil_null_pointer_%d = false;\n", index)
 			}
 			output.WriteString("    }\n")
 		} else {
@@ -1446,6 +1470,9 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 		}
 		if gooseMapperTracksNilState(field) {
 			fmt.Fprintf(output, "    out.%s = nil_slice_%d;\n", gooseMapperNilName(field.name), index)
+		}
+		if gooseMapperTracksNullablePointerPresence(field) {
+			fmt.Fprintf(output, "    out.%s = non_nil_null_pointer_%d;\n", gooseMapperNullablePointerName(field.name), index)
 		}
 	}
 	output.WriteString("    return true;\n}\n\n")
@@ -2300,6 +2327,28 @@ func gooseMapperPresentName(name string) string {
 
 func gooseMapperNilName(name string) string {
 	return "isNil" + name
+}
+
+func gooseMapperNullablePointerName(name string) string {
+	return "hasNonNilNullPointer" + name
+}
+
+func gooseMapperContainsNullablePointer(field gooseStructMapperField) bool {
+	if field.pointer {
+		if field.pointerDepth > 1 {
+			return true
+		}
+		value := field
+		value.pointer = false
+		value.pointerDepth = 0
+		return gooseMapperNullableField(value)
+	}
+	return field.element != nil && gooseMapperContainsNullablePointer(*field.element)
+}
+
+func gooseMapperTracksNullablePointerPresence(field gooseStructMapperField) bool {
+	return field.omitZero && !field.pointer && field.kind == "fixed_dynamic_array" && field.length > 0 &&
+		field.element != nil && gooseMapperContainsNullablePointer(*field.element)
 }
 
 func gooseMapperTracksNilState(field gooseStructMapperField) bool {

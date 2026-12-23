@@ -1202,11 +1202,16 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   are supported when their elements can be inspected exactly, including nested
   structs, fixed arrays (including nested arrays with `json.Number` elements),
   scalar values, maps, and `X::Any`-backed collections. Pointer elements are
-  supported when non-nil
-  values cannot encode as JSON `null`, including pointers to scalars, structs,
-  and fixed arrays. Pointers to maps, slices, and raw JSON remain unsupported
-  because `X::Any` cannot distinguish a nil pointer from a non-nil pointer to a
-  nil payload. Native slice elements preserve nil versus non-nil empty values
+  supported when their values can be inspected. Pointers to maps, slices, raw
+  JSON, and additional pointer layers can encode as `null` even when the outer
+  pointer is non-nil, so generated records add a
+  `hasNonNilNullPointer<Field>` flag for those fixed-array fields. When
+  assigning one manually, store the length-matched `X::Any` array and set this
+  flag if any element is a non-nil pointer to a nil payload; generated decoding
+  clears it after a non-null array is decoded and leaves it unchanged for JSON
+  `null`, which Go treats as no update to a fixed array. `X::Any` alone cannot
+  distinguish those pointer states. Native slice elements preserve nil versus
+  non-nil empty values
   with `X::AnyNull` and an empty array or binary value; paired cases cover
   integer, string, and byte slices. Direct raw JSON message elements remain
   unsupported.

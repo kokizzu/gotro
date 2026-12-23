@@ -20,16 +20,26 @@ struct Wanted_ArrayChild {
 }
 
 root struct Wanted {
-    Children:        X::Any = X::AnyNull(),
-    Groups:          X::Any = X::AnyNull(),
-    Matrix:          X::Any = X::AnyNull(),
-    Pointers:        X::Any = X::AnyNull(),
-    PointerChildren: X::Any = X::AnyNull(),
-    PointerMatrix:   X::Any = X::AnyNull(),
-    Bytes:           X::Any = X::AnyNull(),
-    Ints:            X::Any = X::AnyNull(),
-    Texts:           X::Any = X::AnyNull(),
-    Numbers:         X::Any = X::AnyNull(),
+    hasNonNilNullPointerMapPointers:       bool   = false,
+    hasNonNilNullPointerSlicePointers:     bool   = false,
+    hasNonNilNullPointerByteSlicePointers: bool   = false,
+    hasNonNilNullPointerRawPointers:       bool   = false,
+    hasNonNilNullPointerPointerChains:     bool   = false,
+    Children:                              X::Any = X::AnyNull(),
+    Groups:                                X::Any = X::AnyNull(),
+    Matrix:                                X::Any = X::AnyNull(),
+    Pointers:                              X::Any = X::AnyNull(),
+    PointerChildren:                       X::Any = X::AnyNull(),
+    PointerMatrix:                         X::Any = X::AnyNull(),
+    Bytes:                                 X::Any = X::AnyNull(),
+    Ints:                                  X::Any = X::AnyNull(),
+    Texts:                                 X::Any = X::AnyNull(),
+    Numbers:                               X::Any = X::AnyNull(),
+    MapPointers:                           X::Any = X::AnyNull(),
+    SlicePointers:                         X::Any = X::AnyNull(),
+    ByteSlicePointers:                     X::Any = X::AnyNull(),
+    RawPointers:                           X::Any = X::AnyNull(),
+    PointerChains:                         X::Any = X::AnyNull(),
 }
 
 fn Wanted_ArrayChildIsZero(value: Wanted_ArrayChild&) -> bool {
@@ -822,6 +832,305 @@ fn WantedToAny(value: Wanted&) -> X::Any {
         let field_9 = encoded_43;
         if !X::AnyMapAppendString(result, "Numbers", field_9) { return X::Any { .. }; }
     }
+    var composite_is_zero_10000 = X::AnyIsNull(value.MapPointers);
+    if !composite_is_zero_10000 {
+        let composite_count_10000, composite_count_valid_10000 = X::AnyArrayLen(value.MapPointers);
+        if composite_count_valid_10000 && composite_count_10000 == 2 {
+            composite_is_zero_10000 = true;
+            for composite_position_10000 in composite_count_10000 {
+                let composite_item_10000, composite_item_valid_10000 = X::AnyArrayAt(value.MapPointers, composite_position_10000);
+                if !composite_item_valid_10000 { composite_is_zero_10000 = false; }
+                else {
+                    let composite_is_zero_10001 = X::AnyIsNull(composite_item_10000);
+                    if !(composite_is_zero_10001) { composite_is_zero_10000 = false; }
+                }
+            }
+        }
+    }
+    if value.hasNonNilNullPointerMapPointers && X::AnyIsNull(value.MapPointers) { return X::Any { .. }; }
+    if !(composite_is_zero_10000) || value.hasNonNilNullPointerMapPointers {
+        var encoded_50 = X::AnyNull();
+        if X::AnyIsNull(value.MapPointers) {
+            var fixed_array_50 = X::AnyArrayBegin();
+            for fixed_position_50 in 2 {
+                let fixed_child_50 = X::AnyNull();
+                if !X::AnyArrayAppend(fixed_array_50, fixed_child_50) { return X::Any { .. }; }
+            }
+            encoded_50 = X::AnyArrayFinish(fixed_array_50);
+        } else {
+            let fixed_count_50, fixed_count_valid_50 = X::AnyArrayLen(value.MapPointers);
+            if !fixed_count_valid_50 || fixed_count_50 != 2 { return X::Any { .. }; }
+            var fixed_array_50 = X::AnyArrayBegin();
+            for fixed_position_50 in fixed_count_50 {
+                let fixed_element_50, fixed_item_valid_50 = X::AnyArrayAt(value.MapPointers, fixed_position_50);
+                if !fixed_item_valid_50 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_50) && true {
+                    if !X::AnyArrayAppend(fixed_array_50, fixed_element_50) { return X::Any { .. }; }
+                } else {
+                    var fixed_value_50: X::Any = X::AnyNull();
+                    if X::AnyIsNull(fixed_element_50) { fixed_value_50 = X::AnyNull(); }
+                    else {
+                        if X::AnyKind(fixed_element_50) != X::AnyKindMap { return X::Any { .. }; }
+                        let count_51, count_valid_51 = X::AnyMapLen(fixed_element_50);
+                        if !count_valid_51 { return X::Any { .. }; }
+                        for position_51 in count_51 {
+                            let key_any_51, value_any_51, entry_valid_51 = X::AnyMapEntry(fixed_element_50, position_51);
+                            if !entry_valid_51 { return X::Any { .. }; }
+                            let map_key_51, key_valid_51 = X::AnyAsString(key_any_51);
+                            if !key_valid_51 { return X::Any { .. }; }
+                            var map_value_51: i64 = 0;
+                            let decoded_52, valid_52 = X::AnyAsInt(value_any_51);
+                            if !valid_52 { return X::Any { .. }; }
+                            map_value_51 = decoded_52;
+                        }
+                        fixed_value_50 = copy(fixed_element_50);
+                    }
+                    var validated_53 = X::AnyNull();
+                    if X::AnyIsNull(fixed_value_50) { validated_53 = X::AnyNull(); }
+                    else {
+                        if X::AnyKind(fixed_value_50) != X::AnyKindMap { return X::Any { .. }; }
+                        let count_54, count_valid_54 = X::AnyMapLen(fixed_value_50);
+                        if !count_valid_54 { return X::Any { .. }; }
+                        for position_54 in count_54 {
+                            let key_any_54, value_any_54, entry_valid_54 = X::AnyMapEntry(fixed_value_50, position_54);
+                            if !entry_valid_54 { return X::Any { .. }; }
+                            let map_key_54, key_valid_54 = X::AnyAsString(key_any_54);
+                            if !key_valid_54 { return X::Any { .. }; }
+                            var map_value_54: i64 = 0;
+                            let decoded_55, valid_55 = X::AnyAsInt(value_any_54);
+                            if !valid_55 { return X::Any { .. }; }
+                            map_value_54 = decoded_55;
+                        }
+                        validated_53 = copy(fixed_value_50);
+                    }
+                    let encoded_53 = copy(validated_53);
+                    if !X::AnyArrayAppend(fixed_array_50, encoded_53) { return X::Any { .. }; }
+                }
+            }
+            encoded_50 = X::AnyArrayFinish(fixed_array_50);
+        }
+        let field_10 = encoded_50;
+        if !X::AnyMapAppendString(result, "MapPointers", field_10) { return X::Any { .. }; }
+    }
+    var composite_is_zero_11000 = X::AnyIsNull(value.SlicePointers);
+    if !composite_is_zero_11000 {
+        let composite_count_11000, composite_count_valid_11000 = X::AnyArrayLen(value.SlicePointers);
+        if composite_count_valid_11000 && composite_count_11000 == 2 {
+            composite_is_zero_11000 = true;
+            for composite_position_11000 in composite_count_11000 {
+                let composite_item_11000, composite_item_valid_11000 = X::AnyArrayAt(value.SlicePointers, composite_position_11000);
+                if !composite_item_valid_11000 { composite_is_zero_11000 = false; }
+                else {
+                    let composite_is_zero_11001 = X::AnyIsNull(composite_item_11000);
+                    if !(composite_is_zero_11001) { composite_is_zero_11000 = false; }
+                }
+            }
+        }
+    }
+    if value.hasNonNilNullPointerSlicePointers && X::AnyIsNull(value.SlicePointers) { return X::Any { .. }; }
+    if !(composite_is_zero_11000) || value.hasNonNilNullPointerSlicePointers {
+        var encoded_56 = X::AnyNull();
+        if X::AnyIsNull(value.SlicePointers) {
+            var fixed_array_56 = X::AnyArrayBegin();
+            for fixed_position_56 in 2 {
+                let fixed_child_56 = X::AnyNull();
+                if !X::AnyArrayAppend(fixed_array_56, fixed_child_56) { return X::Any { .. }; }
+            }
+            encoded_56 = X::AnyArrayFinish(fixed_array_56);
+        } else {
+            let fixed_count_56, fixed_count_valid_56 = X::AnyArrayLen(value.SlicePointers);
+            if !fixed_count_valid_56 || fixed_count_56 != 2 { return X::Any { .. }; }
+            var fixed_array_56 = X::AnyArrayBegin();
+            for fixed_position_56 in fixed_count_56 {
+                let fixed_element_56, fixed_item_valid_56 = X::AnyArrayAt(value.SlicePointers, fixed_position_56);
+                if !fixed_item_valid_56 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_56) && true {
+                    if !X::AnyArrayAppend(fixed_array_56, fixed_element_56) { return X::Any { .. }; }
+                } else {
+                    var fixed_value_56: i64[>..] = [];
+                    if X::AnyIsNull(fixed_element_56) { fixed_value_56.clear(); }
+                    else {
+                        let count_57, count_valid_57 = X::AnyArrayLen(fixed_element_56);
+                        if !count_valid_57 { return X::Any { .. }; }
+                        fixed_value_56.clear();
+                        for position_57 in count_57 {
+                            let array_item_57, item_valid_57 = X::AnyArrayAt(fixed_element_56, position_57);
+                            if !item_valid_57 { return X::Any { .. }; }
+                            var array_value_57: i64 = 0;
+                            let decoded_58, valid_58 = X::AnyAsInt(array_item_57);
+                            if !valid_58 { return X::Any { .. }; }
+                            array_value_57 = decoded_58;
+                            fixed_value_56.push(array_value_57);
+                        }
+                    }
+                    var array_59 = X::AnyArrayBegin();
+                    for element_59 in fixed_value_56 {
+                        let encoded_60 = X::AnyInt(element_59);
+                        if !X::AnyArrayAppend(array_59, encoded_60) { return X::Any { .. }; }
+                    }
+                    let encoded_59 = X::AnyArrayFinish(array_59);
+                    if !X::AnyArrayAppend(fixed_array_56, encoded_59) { return X::Any { .. }; }
+                }
+            }
+            encoded_56 = X::AnyArrayFinish(fixed_array_56);
+        }
+        let field_11 = encoded_56;
+        if !X::AnyMapAppendString(result, "SlicePointers", field_11) { return X::Any { .. }; }
+    }
+    var composite_is_zero_12000 = X::AnyIsNull(value.ByteSlicePointers);
+    if !composite_is_zero_12000 {
+        let composite_count_12000, composite_count_valid_12000 = X::AnyArrayLen(value.ByteSlicePointers);
+        if composite_count_valid_12000 && composite_count_12000 == 2 {
+            composite_is_zero_12000 = true;
+            for composite_position_12000 in composite_count_12000 {
+                let composite_item_12000, composite_item_valid_12000 = X::AnyArrayAt(value.ByteSlicePointers, composite_position_12000);
+                if !composite_item_valid_12000 { composite_is_zero_12000 = false; }
+                else {
+                    let composite_is_zero_12001 = X::AnyIsNull(composite_item_12000);
+                    if !(composite_is_zero_12001) { composite_is_zero_12000 = false; }
+                }
+            }
+        }
+    }
+    if value.hasNonNilNullPointerByteSlicePointers && X::AnyIsNull(value.ByteSlicePointers) { return X::Any { .. }; }
+    if !(composite_is_zero_12000) || value.hasNonNilNullPointerByteSlicePointers {
+        var encoded_61 = X::AnyNull();
+        if X::AnyIsNull(value.ByteSlicePointers) {
+            var fixed_array_61 = X::AnyArrayBegin();
+            for fixed_position_61 in 2 {
+                let fixed_child_61 = X::AnyNull();
+                if !X::AnyArrayAppend(fixed_array_61, fixed_child_61) { return X::Any { .. }; }
+            }
+            encoded_61 = X::AnyArrayFinish(fixed_array_61);
+        } else {
+            let fixed_count_61, fixed_count_valid_61 = X::AnyArrayLen(value.ByteSlicePointers);
+            if !fixed_count_valid_61 || fixed_count_61 != 2 { return X::Any { .. }; }
+            var fixed_array_61 = X::AnyArrayBegin();
+            for fixed_position_61 in fixed_count_61 {
+                let fixed_element_61, fixed_item_valid_61 = X::AnyArrayAt(value.ByteSlicePointers, fixed_position_61);
+                if !fixed_item_valid_61 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_61) && true {
+                    if !X::AnyArrayAppend(fixed_array_61, fixed_element_61) { return X::Any { .. }; }
+                } else {
+                    var fixed_value_61: u8[>..] = [];
+                    if X::AnyIsNull(fixed_element_61) { fixed_value_61 = []; }
+                    else if X::AnyKind(fixed_element_61) == X::AnyKindString {
+                        let encoded_binary_62, encoded_binary_valid_62 = X::AnyAsString(fixed_element_61);
+                        if !encoded_binary_valid_62 { return X::Any { .. }; }
+                        var decoded_binary_62: u8[>..] = [];
+                        if !base64::decode(decoded_binary_62, encoded_binary_62) { return X::Any { .. }; }
+                        fixed_value_61 = copy(decoded_binary_62);
+                    } else {
+                        let decoded_62, valid_62 = X::AnyAsBinary(fixed_element_61);
+                        if !valid_62 { return X::Any { .. }; }
+                        fixed_value_61 = str(decoded_62);
+                    }
+                    let encoded_63 = X::AnyBinary(fixed_value_61);
+                    if !X::AnyArrayAppend(fixed_array_61, encoded_63) { return X::Any { .. }; }
+                }
+            }
+            encoded_61 = X::AnyArrayFinish(fixed_array_61);
+        }
+        let field_12 = encoded_61;
+        if !X::AnyMapAppendString(result, "ByteSlicePointers", field_12) { return X::Any { .. }; }
+    }
+    var composite_is_zero_13000 = X::AnyIsNull(value.RawPointers);
+    if !composite_is_zero_13000 {
+        let composite_count_13000, composite_count_valid_13000 = X::AnyArrayLen(value.RawPointers);
+        if composite_count_valid_13000 && composite_count_13000 == 2 {
+            composite_is_zero_13000 = true;
+            for composite_position_13000 in composite_count_13000 {
+                let composite_item_13000, composite_item_valid_13000 = X::AnyArrayAt(value.RawPointers, composite_position_13000);
+                if !composite_item_valid_13000 { composite_is_zero_13000 = false; }
+                else {
+                    let composite_is_zero_13001 = X::AnyIsNull(composite_item_13000);
+                    if !(composite_is_zero_13001) { composite_is_zero_13000 = false; }
+                }
+            }
+        }
+    }
+    if value.hasNonNilNullPointerRawPointers && X::AnyIsNull(value.RawPointers) { return X::Any { .. }; }
+    if !(composite_is_zero_13000) || value.hasNonNilNullPointerRawPointers {
+        var encoded_64 = X::AnyNull();
+        if X::AnyIsNull(value.RawPointers) {
+            var fixed_array_64 = X::AnyArrayBegin();
+            for fixed_position_64 in 2 {
+                let fixed_child_64 = X::AnyNull();
+                if !X::AnyArrayAppend(fixed_array_64, fixed_child_64) { return X::Any { .. }; }
+            }
+            encoded_64 = X::AnyArrayFinish(fixed_array_64);
+        } else {
+            let fixed_count_64, fixed_count_valid_64 = X::AnyArrayLen(value.RawPointers);
+            if !fixed_count_valid_64 || fixed_count_64 != 2 { return X::Any { .. }; }
+            var fixed_array_64 = X::AnyArrayBegin();
+            for fixed_position_64 in fixed_count_64 {
+                let fixed_element_64, fixed_item_valid_64 = X::AnyArrayAt(value.RawPointers, fixed_position_64);
+                if !fixed_item_valid_64 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_64) && true {
+                    if !X::AnyArrayAppend(fixed_array_64, fixed_element_64) { return X::Any { .. }; }
+                } else {
+                    var fixed_value_64: u8[>..] = "null";
+                    let decoded_65, valid_65 = X::AnyToJson(fixed_element_64);
+                    if !valid_65 { return X::Any { .. }; }
+                    fixed_value_64 = copy(decoded_65);
+                    let encoded_66, valid_66 = X::AnyFromJsonExact(fixed_value_64);
+                    if !valid_66 { return X::Any { .. }; }
+                    if !X::AnyArrayAppend(fixed_array_64, encoded_66) { return X::Any { .. }; }
+                }
+            }
+            encoded_64 = X::AnyArrayFinish(fixed_array_64);
+        }
+        let field_13 = encoded_64;
+        if !X::AnyMapAppendString(result, "RawPointers", field_13) { return X::Any { .. }; }
+    }
+    var composite_is_zero_14000 = X::AnyIsNull(value.PointerChains);
+    if !composite_is_zero_14000 {
+        let composite_count_14000, composite_count_valid_14000 = X::AnyArrayLen(value.PointerChains);
+        if composite_count_valid_14000 && composite_count_14000 == 2 {
+            composite_is_zero_14000 = true;
+            for composite_position_14000 in composite_count_14000 {
+                let composite_item_14000, composite_item_valid_14000 = X::AnyArrayAt(value.PointerChains, composite_position_14000);
+                if !composite_item_valid_14000 { composite_is_zero_14000 = false; }
+                else {
+                    let composite_is_zero_14001 = X::AnyIsNull(composite_item_14000);
+                    if !(composite_is_zero_14001) { composite_is_zero_14000 = false; }
+                }
+            }
+        }
+    }
+    if value.hasNonNilNullPointerPointerChains && X::AnyIsNull(value.PointerChains) { return X::Any { .. }; }
+    if !(composite_is_zero_14000) || value.hasNonNilNullPointerPointerChains {
+        var encoded_67 = X::AnyNull();
+        if X::AnyIsNull(value.PointerChains) {
+            var fixed_array_67 = X::AnyArrayBegin();
+            for fixed_position_67 in 2 {
+                let fixed_child_67 = X::AnyNull();
+                if !X::AnyArrayAppend(fixed_array_67, fixed_child_67) { return X::Any { .. }; }
+            }
+            encoded_67 = X::AnyArrayFinish(fixed_array_67);
+        } else {
+            let fixed_count_67, fixed_count_valid_67 = X::AnyArrayLen(value.PointerChains);
+            if !fixed_count_valid_67 || fixed_count_67 != 2 { return X::Any { .. }; }
+            var fixed_array_67 = X::AnyArrayBegin();
+            for fixed_position_67 in fixed_count_67 {
+                let fixed_element_67, fixed_item_valid_67 = X::AnyArrayAt(value.PointerChains, fixed_position_67);
+                if !fixed_item_valid_67 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_67) && true {
+                    if !X::AnyArrayAppend(fixed_array_67, fixed_element_67) { return X::Any { .. }; }
+                } else {
+                    var fixed_value_67: i64 = 0;
+                    let decoded_68, valid_68 = X::AnyAsInt(fixed_element_67);
+                    if !valid_68 { return X::Any { .. }; }
+                    fixed_value_67 = decoded_68;
+                    let encoded_69 = X::AnyInt(fixed_value_67);
+                    if !X::AnyArrayAppend(fixed_array_67, encoded_69) { return X::Any { .. }; }
+                }
+            }
+            encoded_67 = X::AnyArrayFinish(fixed_array_67);
+        }
+        let field_14 = encoded_67;
+        if !X::AnyMapAppendString(result, "PointerChains", field_14) { return X::Any { .. }; }
+    }
     return X::AnyMapFinish(result);
 }
 
@@ -1224,6 +1533,195 @@ fn WantedFromAny(value: X::Any&, out: Wanted&) -> bool {
             mapped_9 = X::AnyArrayFinish(normalized_array_37);
         }
     }
+    var mapped_10 = copy(out.MapPointers);
+    var non_nil_null_pointer_10 = out.hasNonNilNullPointerMapPointers;
+    let item_10, found_10 = X::x_any_map_get_string_case_insensitive_except(value, "MapPointers", []);
+    if found_10 && !X::AnyIsNull(item_10) {
+        if !X::AnyIsNull(item_10) {
+            let count_42, count_valid_42 = X::AnyArrayLen(item_10);
+            if !count_valid_42 || count_42 != 2 { return false; }
+            var normalized_array_42 = X::AnyArrayBegin();
+            for position_42 in count_42 {
+                let array_item_42, item_valid_42 = X::AnyArrayAt(item_10, position_42);
+                if !item_valid_42 { return false; }
+                if X::AnyIsNull(array_item_42) && true {
+                    if !X::AnyArrayAppend(normalized_array_42, array_item_42) { return false; }
+                } else {
+                    var array_value_42: X::Any = X::AnyNull();
+                    if X::AnyIsNull(array_item_42) { array_value_42 = X::AnyNull(); }
+                    else {
+                        if X::AnyKind(array_item_42) != X::AnyKindMap { return false; }
+                        let count_43, count_valid_43 = X::AnyMapLen(array_item_42);
+                        if !count_valid_43 { return false; }
+                        for position_43 in count_43 {
+                            let key_any_43, value_any_43, entry_valid_43 = X::AnyMapEntry(array_item_42, position_43);
+                            if !entry_valid_43 { return false; }
+                            let map_key_43, key_valid_43 = X::AnyAsString(key_any_43);
+                            if !key_valid_43 { return false; }
+                            var map_value_43: i64 = 0;
+                            let decoded_44, valid_44 = X::AnyAsInt(value_any_43);
+                            if !valid_44 { return false; }
+                            map_value_43 = decoded_44;
+                        }
+                        array_value_42 = copy(array_item_42);
+                    }
+                    var validated_45 = X::AnyNull();
+                    if X::AnyIsNull(array_value_42) { validated_45 = X::AnyNull(); }
+                    else {
+                        if X::AnyKind(array_value_42) != X::AnyKindMap { return false; }
+                        let count_46, count_valid_46 = X::AnyMapLen(array_value_42);
+                        if !count_valid_46 { return false; }
+                        for position_46 in count_46 {
+                            let key_any_46, value_any_46, entry_valid_46 = X::AnyMapEntry(array_value_42, position_46);
+                            if !entry_valid_46 { return false; }
+                            let map_key_46, key_valid_46 = X::AnyAsString(key_any_46);
+                            if !key_valid_46 { return false; }
+                            var map_value_46: i64 = 0;
+                            let decoded_47, valid_47 = X::AnyAsInt(value_any_46);
+                            if !valid_47 { return false; }
+                            map_value_46 = decoded_47;
+                        }
+                        validated_45 = copy(array_value_42);
+                    }
+                    let encoded_45 = copy(validated_45);
+                    if !X::AnyArrayAppend(normalized_array_42, encoded_45) { return false; }
+                }
+            }
+            mapped_10 = X::AnyArrayFinish(normalized_array_42);
+        }
+        non_nil_null_pointer_10 = false;
+    }
+    var mapped_11 = copy(out.SlicePointers);
+    var non_nil_null_pointer_11 = out.hasNonNilNullPointerSlicePointers;
+    let item_11, found_11 = X::x_any_map_get_string_case_insensitive_except(value, "SlicePointers", []);
+    if found_11 && !X::AnyIsNull(item_11) {
+        if !X::AnyIsNull(item_11) {
+            let count_48, count_valid_48 = X::AnyArrayLen(item_11);
+            if !count_valid_48 || count_48 != 2 { return false; }
+            var normalized_array_48 = X::AnyArrayBegin();
+            for position_48 in count_48 {
+                let array_item_48, item_valid_48 = X::AnyArrayAt(item_11, position_48);
+                if !item_valid_48 { return false; }
+                if X::AnyIsNull(array_item_48) && true {
+                    if !X::AnyArrayAppend(normalized_array_48, array_item_48) { return false; }
+                } else {
+                    var array_value_48: i64[>..] = [];
+                    if X::AnyIsNull(array_item_48) { array_value_48.clear(); }
+                    else {
+                        let count_49, count_valid_49 = X::AnyArrayLen(array_item_48);
+                        if !count_valid_49 { return false; }
+                        array_value_48.clear();
+                        for position_49 in count_49 {
+                            let array_item_49, item_valid_49 = X::AnyArrayAt(array_item_48, position_49);
+                            if !item_valid_49 { return false; }
+                            var array_value_49: i64 = 0;
+                            let decoded_50, valid_50 = X::AnyAsInt(array_item_49);
+                            if !valid_50 { return false; }
+                            array_value_49 = decoded_50;
+                            array_value_48.push(array_value_49);
+                        }
+                    }
+                    var array_51 = X::AnyArrayBegin();
+                    for element_51 in array_value_48 {
+                        let encoded_52 = X::AnyInt(element_51);
+                        if !X::AnyArrayAppend(array_51, encoded_52) { return false; }
+                    }
+                    let encoded_51 = X::AnyArrayFinish(array_51);
+                    if !X::AnyArrayAppend(normalized_array_48, encoded_51) { return false; }
+                }
+            }
+            mapped_11 = X::AnyArrayFinish(normalized_array_48);
+        }
+        non_nil_null_pointer_11 = false;
+    }
+    var mapped_12 = copy(out.ByteSlicePointers);
+    var non_nil_null_pointer_12 = out.hasNonNilNullPointerByteSlicePointers;
+    let item_12, found_12 = X::x_any_map_get_string_case_insensitive_except(value, "ByteSlicePointers", []);
+    if found_12 && !X::AnyIsNull(item_12) {
+        if !X::AnyIsNull(item_12) {
+            let count_53, count_valid_53 = X::AnyArrayLen(item_12);
+            if !count_valid_53 || count_53 != 2 { return false; }
+            var normalized_array_53 = X::AnyArrayBegin();
+            for position_53 in count_53 {
+                let array_item_53, item_valid_53 = X::AnyArrayAt(item_12, position_53);
+                if !item_valid_53 { return false; }
+                if X::AnyIsNull(array_item_53) && true {
+                    if !X::AnyArrayAppend(normalized_array_53, array_item_53) { return false; }
+                } else {
+                    var array_value_53: u8[>..] = [];
+                    if X::AnyIsNull(array_item_53) { array_value_53 = []; }
+                    else if X::AnyKind(array_item_53) == X::AnyKindString {
+                        let encoded_binary_54, encoded_binary_valid_54 = X::AnyAsString(array_item_53);
+                        if !encoded_binary_valid_54 { return false; }
+                        var decoded_binary_54: u8[>..] = [];
+                        if !base64::decode(decoded_binary_54, encoded_binary_54) { return false; }
+                        array_value_53 = copy(decoded_binary_54);
+                    } else {
+                        let decoded_54, valid_54 = X::AnyAsBinary(array_item_53);
+                        if !valid_54 { return false; }
+                        array_value_53 = str(decoded_54);
+                    }
+                    let encoded_55 = X::AnyBinary(array_value_53);
+                    if !X::AnyArrayAppend(normalized_array_53, encoded_55) { return false; }
+                }
+            }
+            mapped_12 = X::AnyArrayFinish(normalized_array_53);
+        }
+        non_nil_null_pointer_12 = false;
+    }
+    var mapped_13 = copy(out.RawPointers);
+    var non_nil_null_pointer_13 = out.hasNonNilNullPointerRawPointers;
+    let item_13, found_13 = X::x_any_map_get_string_case_insensitive_except(value, "RawPointers", []);
+    if found_13 && !X::AnyIsNull(item_13) {
+        if !X::AnyIsNull(item_13) {
+            let count_56, count_valid_56 = X::AnyArrayLen(item_13);
+            if !count_valid_56 || count_56 != 2 { return false; }
+            var normalized_array_56 = X::AnyArrayBegin();
+            for position_56 in count_56 {
+                let array_item_56, item_valid_56 = X::AnyArrayAt(item_13, position_56);
+                if !item_valid_56 { return false; }
+                if X::AnyIsNull(array_item_56) && true {
+                    if !X::AnyArrayAppend(normalized_array_56, array_item_56) { return false; }
+                } else {
+                    var array_value_56: u8[>..] = "null";
+                    let decoded_57, valid_57 = X::AnyToJson(array_item_56);
+                    if !valid_57 { return false; }
+                    array_value_56 = copy(decoded_57);
+                    let encoded_58, valid_58 = X::AnyFromJsonExact(array_value_56);
+                    if !valid_58 { return false; }
+                    if !X::AnyArrayAppend(normalized_array_56, encoded_58) { return false; }
+                }
+            }
+            mapped_13 = X::AnyArrayFinish(normalized_array_56);
+        }
+        non_nil_null_pointer_13 = false;
+    }
+    var mapped_14 = copy(out.PointerChains);
+    var non_nil_null_pointer_14 = out.hasNonNilNullPointerPointerChains;
+    let item_14, found_14 = X::x_any_map_get_string_case_insensitive_except(value, "PointerChains", []);
+    if found_14 && !X::AnyIsNull(item_14) {
+        if !X::AnyIsNull(item_14) {
+            let count_59, count_valid_59 = X::AnyArrayLen(item_14);
+            if !count_valid_59 || count_59 != 2 { return false; }
+            var normalized_array_59 = X::AnyArrayBegin();
+            for position_59 in count_59 {
+                let array_item_59, item_valid_59 = X::AnyArrayAt(item_14, position_59);
+                if !item_valid_59 { return false; }
+                if X::AnyIsNull(array_item_59) && true {
+                    if !X::AnyArrayAppend(normalized_array_59, array_item_59) { return false; }
+                } else {
+                    var array_value_59: i64 = 0;
+                    let decoded_60, valid_60 = X::AnyAsInt(array_item_59);
+                    if !valid_60 { return false; }
+                    array_value_59 = decoded_60;
+                    let encoded_61 = X::AnyInt(array_value_59);
+                    if !X::AnyArrayAppend(normalized_array_59, encoded_61) { return false; }
+                }
+            }
+            mapped_14 = X::AnyArrayFinish(normalized_array_59);
+        }
+        non_nil_null_pointer_14 = false;
+    }
     out.Children = copy(mapped_0);
     out.Groups = copy(mapped_1);
     out.Matrix = copy(mapped_2);
@@ -1234,6 +1732,16 @@ fn WantedFromAny(value: X::Any&, out: Wanted&) -> bool {
     out.Ints = copy(mapped_7);
     out.Texts = copy(mapped_8);
     out.Numbers = copy(mapped_9);
+    out.MapPointers = copy(mapped_10);
+    out.hasNonNilNullPointerMapPointers = non_nil_null_pointer_10;
+    out.SlicePointers = copy(mapped_11);
+    out.hasNonNilNullPointerSlicePointers = non_nil_null_pointer_11;
+    out.ByteSlicePointers = copy(mapped_12);
+    out.hasNonNilNullPointerByteSlicePointers = non_nil_null_pointer_12;
+    out.RawPointers = copy(mapped_13);
+    out.hasNonNilNullPointerRawPointers = non_nil_null_pointer_13;
+    out.PointerChains = copy(mapped_14);
+    out.hasNonNilNullPointerPointerChains = non_nil_null_pointer_14;
     return true;
 }
 
@@ -1276,6 +1784,65 @@ fn main() {
     let all_nil_any = WantedToAny(all_nil_pointers);
     let all_nil_json, all_nil_json_valid = X::AnyToJson(all_nil_any);
     assert(all_nil_json_valid && all_nil_json == "{}");
+    var nullable_payloads = Wanted { .. };
+    let null_nullable_array, null_nullable_array_valid = X::AnyFromJsonExact("[null,null]");
+    assert(null_nullable_array_valid);
+    nullable_payloads.MapPointers = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerMapPointers = true;
+    nullable_payloads.SlicePointers = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerSlicePointers = true;
+    nullable_payloads.ByteSlicePointers = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerByteSlicePointers = true;
+    nullable_payloads.RawPointers = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerRawPointers = true;
+    nullable_payloads.PointerChains = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerPointerChains = true;
+    let nullable_payloads_any = WantedToAny(nullable_payloads);
+    let nullable_payloads_json, nullable_payloads_valid = X::AnyToJson(nullable_payloads_any);
+    assert(nullable_payloads_valid && nullable_payloads_json == "{\"ByteSlicePointers\":[null,null],\"MapPointers\":[null,null],\"PointerChains\":[null,null],\"RawPointers\":[null,null],\"SlicePointers\":[null,null]}");
+    var all_nil_nullable = Wanted { .. };
+    all_nil_nullable.MapPointers = copy(null_nullable_array);
+    all_nil_nullable.SlicePointers = copy(null_nullable_array);
+    all_nil_nullable.ByteSlicePointers = copy(null_nullable_array);
+    all_nil_nullable.RawPointers = copy(null_nullable_array);
+    all_nil_nullable.PointerChains = copy(null_nullable_array);
+    let all_nil_nullable_any = WantedToAny(all_nil_nullable);
+    let all_nil_nullable_json, all_nil_nullable_valid = X::AnyToJson(all_nil_nullable_any);
+    assert(all_nil_nullable_valid && all_nil_nullable_json == "{}");
+    let null_field, null_field_valid = X::AnyFromJsonExact("{\"MapPointers\":null}");
+    assert(null_field_valid && WantedFromAny(null_field, nullable_payloads));
+    let preserved_nullable_any = WantedToAny(nullable_payloads);
+    let preserved_nullable_json, preserved_nullable_valid = X::AnyToJson(preserved_nullable_any);
+    assert(preserved_nullable_valid && preserved_nullable_json == "{\"ByteSlicePointers\":[null,null],\"MapPointers\":[null,null],\"PointerChains\":[null,null],\"RawPointers\":[null,null],\"SlicePointers\":[null,null]}");
+    var decoded_nil_payloads = Wanted { .. };
+    assert(WantedFromAny(nullable_payloads_any, decoded_nil_payloads));
+    let decoded_nil_any = WantedToAny(decoded_nil_payloads);
+    let decoded_nil_json, decoded_nil_valid = X::AnyToJson(decoded_nil_any);
+    assert(decoded_nil_valid && decoded_nil_json == "{}");
+
+    var empty_payloads = Wanted { .. };
+    let empty_map_pointers, empty_map_pointers_valid = X::AnyFromJsonExact("[{},null]");
+    assert(empty_map_pointers_valid);
+    empty_payloads.MapPointers = copy(empty_map_pointers);
+    let empty_slice_pointers, empty_slice_pointers_valid = X::AnyFromJsonExact("[[],null]");
+    assert(empty_slice_pointers_valid);
+    empty_payloads.SlicePointers = copy(empty_slice_pointers);
+    let empty_byte_slice_pointers, empty_byte_slice_pointers_valid = X::AnyFromJsonExact("[\"\",null]");
+    assert(empty_byte_slice_pointers_valid);
+    empty_payloads.ByteSlicePointers = copy(empty_byte_slice_pointers);
+    empty_payloads.RawPointers = copy(null_nullable_array);
+    empty_payloads.hasNonNilNullPointerRawPointers = true;
+    empty_payloads.PointerChains = copy(null_nullable_array);
+    empty_payloads.hasNonNilNullPointerPointerChains = true;
+    let empty_payloads_any = WantedToAny(empty_payloads);
+    let empty_payloads_json, empty_payloads_valid = X::AnyToJson(empty_payloads_any);
+    assert(empty_payloads_valid && empty_payloads_json == "{\"ByteSlicePointers\":[\"\",null],\"MapPointers\":[{},null],\"PointerChains\":[null,null],\"RawPointers\":[null,null],\"SlicePointers\":[[],null]}");
+    var decoded_empty_payloads = Wanted { .. };
+    assert(WantedFromAny(empty_payloads_any, decoded_empty_payloads));
+    let decoded_empty_any = WantedToAny(decoded_empty_payloads);
+    let decoded_empty_json, decoded_empty_valid = X::AnyToJson(decoded_empty_any);
+    assert(decoded_empty_valid && decoded_empty_json == "{\"ByteSlicePointers\":[\"\",null],\"MapPointers\":[{},null],\"SlicePointers\":[[],null]}");
+
     let nil_int_slices, nil_int_slices_valid = X::AnyFromJsonExact("[null,null]");
     assert(nil_int_slices_valid);
     var all_nil_int_slices = Wanted { .. };

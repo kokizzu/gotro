@@ -111,7 +111,7 @@ func gooseMapperOmitZeroArrayFixtureSource() []byte {
 	return []byte("package example\n" +
 		"import \"encoding/json\"\n" +
 		"type ArrayChild struct { Count int; Enabled bool; Labels map[string]int }\n" +
-		"type Wanted struct { Children [2]ArrayChild `json:\",omitzero\"`; Groups [2][]ArrayChild `json:\",omitzero\"`; Matrix [2][2]int `json:\",omitzero\"`; Pointers [2]*int `json:\",omitzero\"`; PointerChildren [2]*ArrayChild `json:\",omitzero\"`; PointerMatrix [2][2]*int `json:\",omitzero\"`; Bytes [2][]byte `json:\",omitzero\"`; Ints [2][]int `json:\",omitzero\"`; Texts [2][]string `json:\",omitzero\"`; Numbers [2][2]json.Number `json:\",omitzero\"` }\n")
+		"type Wanted struct { Children [2]ArrayChild `json:\",omitzero\"`; Groups [2][]ArrayChild `json:\",omitzero\"`; Matrix [2][2]int `json:\",omitzero\"`; Pointers [2]*int `json:\",omitzero\"`; PointerChildren [2]*ArrayChild `json:\",omitzero\"`; PointerMatrix [2][2]*int `json:\",omitzero\"`; Bytes [2][]byte `json:\",omitzero\"`; Ints [2][]int `json:\",omitzero\"`; Texts [2][]string `json:\",omitzero\"`; Numbers [2][2]json.Number `json:\",omitzero\"`; MapPointers [2]*map[string]int `json:\",omitzero\"`; SlicePointers [2]*[]int `json:\",omitzero\"`; ByteSlicePointers [2]*[]byte `json:\",omitzero\"`; RawPointers [2]*json.RawMessage `json:\",omitzero\"`; PointerChains [2]**int `json:\",omitzero\"` }\n")
 }
 
 const gooseMapperOmitZeroStructFixtureMain = `fn main() {
@@ -181,6 +181,65 @@ const gooseMapperOmitZeroArrayFixtureMain = `fn main() {
     let all_nil_any = WantedToAny(all_nil_pointers);
     let all_nil_json, all_nil_json_valid = X::AnyToJson(all_nil_any);
     assert(all_nil_json_valid && all_nil_json == "{}");
+    var nullable_payloads = Wanted { .. };
+    let null_nullable_array, null_nullable_array_valid = X::AnyFromJsonExact("[null,null]");
+    assert(null_nullable_array_valid);
+    nullable_payloads.MapPointers = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerMapPointers = true;
+    nullable_payloads.SlicePointers = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerSlicePointers = true;
+    nullable_payloads.ByteSlicePointers = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerByteSlicePointers = true;
+    nullable_payloads.RawPointers = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerRawPointers = true;
+    nullable_payloads.PointerChains = copy(null_nullable_array);
+    nullable_payloads.hasNonNilNullPointerPointerChains = true;
+    let nullable_payloads_any = WantedToAny(nullable_payloads);
+    let nullable_payloads_json, nullable_payloads_valid = X::AnyToJson(nullable_payloads_any);
+    assert(nullable_payloads_valid && nullable_payloads_json == "{\"ByteSlicePointers\":[null,null],\"MapPointers\":[null,null],\"PointerChains\":[null,null],\"RawPointers\":[null,null],\"SlicePointers\":[null,null]}");
+    var all_nil_nullable = Wanted { .. };
+    all_nil_nullable.MapPointers = copy(null_nullable_array);
+    all_nil_nullable.SlicePointers = copy(null_nullable_array);
+    all_nil_nullable.ByteSlicePointers = copy(null_nullable_array);
+    all_nil_nullable.RawPointers = copy(null_nullable_array);
+    all_nil_nullable.PointerChains = copy(null_nullable_array);
+    let all_nil_nullable_any = WantedToAny(all_nil_nullable);
+    let all_nil_nullable_json, all_nil_nullable_valid = X::AnyToJson(all_nil_nullable_any);
+    assert(all_nil_nullable_valid && all_nil_nullable_json == "{}");
+    let null_field, null_field_valid = X::AnyFromJsonExact("{\"MapPointers\":null}");
+    assert(null_field_valid && WantedFromAny(null_field, nullable_payloads));
+    let preserved_nullable_any = WantedToAny(nullable_payloads);
+    let preserved_nullable_json, preserved_nullable_valid = X::AnyToJson(preserved_nullable_any);
+    assert(preserved_nullable_valid && preserved_nullable_json == "{\"ByteSlicePointers\":[null,null],\"MapPointers\":[null,null],\"PointerChains\":[null,null],\"RawPointers\":[null,null],\"SlicePointers\":[null,null]}");
+    var decoded_nil_payloads = Wanted { .. };
+    assert(WantedFromAny(nullable_payloads_any, decoded_nil_payloads));
+    let decoded_nil_any = WantedToAny(decoded_nil_payloads);
+    let decoded_nil_json, decoded_nil_valid = X::AnyToJson(decoded_nil_any);
+    assert(decoded_nil_valid && decoded_nil_json == "{}");
+
+    var empty_payloads = Wanted { .. };
+    let empty_map_pointers, empty_map_pointers_valid = X::AnyFromJsonExact("[{},null]");
+    assert(empty_map_pointers_valid);
+    empty_payloads.MapPointers = copy(empty_map_pointers);
+    let empty_slice_pointers, empty_slice_pointers_valid = X::AnyFromJsonExact("[[],null]");
+    assert(empty_slice_pointers_valid);
+    empty_payloads.SlicePointers = copy(empty_slice_pointers);
+    let empty_byte_slice_pointers, empty_byte_slice_pointers_valid = X::AnyFromJsonExact("[\"\",null]");
+    assert(empty_byte_slice_pointers_valid);
+    empty_payloads.ByteSlicePointers = copy(empty_byte_slice_pointers);
+    empty_payloads.RawPointers = copy(null_nullable_array);
+    empty_payloads.hasNonNilNullPointerRawPointers = true;
+    empty_payloads.PointerChains = copy(null_nullable_array);
+    empty_payloads.hasNonNilNullPointerPointerChains = true;
+    let empty_payloads_any = WantedToAny(empty_payloads);
+    let empty_payloads_json, empty_payloads_valid = X::AnyToJson(empty_payloads_any);
+    assert(empty_payloads_valid && empty_payloads_json == "{\"ByteSlicePointers\":[\"\",null],\"MapPointers\":[{},null],\"PointerChains\":[null,null],\"RawPointers\":[null,null],\"SlicePointers\":[[],null]}");
+    var decoded_empty_payloads = Wanted { .. };
+    assert(WantedFromAny(empty_payloads_any, decoded_empty_payloads));
+    let decoded_empty_any = WantedToAny(decoded_empty_payloads);
+    let decoded_empty_json, decoded_empty_valid = X::AnyToJson(decoded_empty_any);
+    assert(decoded_empty_valid && decoded_empty_json == "{\"ByteSlicePointers\":[\"\",null],\"MapPointers\":[{},null],\"SlicePointers\":[[],null]}");
+
     let nil_int_slices, nil_int_slices_valid = X::AnyFromJsonExact("[null,null]");
     assert(nil_int_slices_valid);
     var all_nil_int_slices = Wanted { .. };
@@ -535,8 +594,6 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero(t *testing.T)
 	}{
 		{name: "struct without complete method set", source: "package p\ntype Child struct { Value int }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
 		{name: "struct with custom IsZero method", source: "package p\ntype Child struct { Value int }; func (Child) IsZero() bool { return false }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
-		{name: "fixed array with pointer to nullable slice elements", source: "package p\ntype Wanted struct { Values [2]*[]int `json:\",omitzero\"` }"},
-		{name: "fixed array with pointer to nullable byte slice elements", source: "package p\ntype Wanted struct { Values [2]*[]byte `json:\",omitzero\"` }"},
 		{name: "named scalar method set", source: "package p\ntype Count int64; type Wanted struct { Value Count `json:\",omitzero\"` }"},
 		{name: "named map method set", source: "package p\ntype Labels map[string]int; type Wanted struct { Values Labels `json:\",omitzero\"` }"},
 		{name: "custom IsZero method", source: "package p\ntype Count int; func (Count) IsZero() bool { return true }; type Wanted struct { Value Count `json:\",omitzero\"` }"},
@@ -692,9 +749,23 @@ func TestGenerateGooseStructMapperSourceOmitZeroCompositeArrays(t *testing.T) {
 		"X::AnyAsUInt(array_item_",
 		"X::AnyToJson(array_item_",
 		"X::AnyIsNull(composite_item_3000)",
+		"hasNonNilNullPointerMapPointers:",
+		"hasNonNilNullPointerSlicePointers:",
+		"hasNonNilNullPointerByteSlicePointers:",
+		"hasNonNilNullPointerRawPointers:",
+		"hasNonNilNullPointerPointerChains:",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+	for _, unexpected := range []string{
+		"hasNonNilNullPointerPointers:",
+		"hasNonNilNullPointerPointerChildren:",
+		"hasNonNilNullPointerPointerMatrix:",
+	} {
+		if strings.Contains(generated, unexpected) {
+			t.Errorf("generated mapper unnecessarily tracks %q", unexpected)
 		}
 	}
 	fixture, err := os.ReadFile("StructMapperOmitZeroArray_test.goose")
@@ -793,6 +864,84 @@ func TestGooseStructMapperJSONOmitZeroPointerArraysOracle(t *testing.T) {
 	const want = `{"Pointers":[null,0],"Children":[null,{"Count":0,"Enabled":false,"Labels":null}],"PointerMatrix":[[null,0],[null,null]]}`
 	if err != nil || string(gotJSON) != want {
 		t.Fatalf("nonzero pointer arrays = %s, %v; want %s", gotJSON, err, want)
+	}
+}
+
+func TestGooseStructMapperJSONOmitZeroNullablePointerArraysOracle(t *testing.T) {
+	type values struct {
+		MapPointers       [2]*map[string]int  `json:",omitzero"`
+		SlicePointers     [2]*[]int           `json:",omitzero"`
+		ByteSlicePointers [2]*[]byte          `json:",omitzero"`
+		RawPointers       [2]*json.RawMessage `json:",omitzero"`
+		PointerChains     [2]**int            `json:",omitzero"`
+	}
+	zeroJSON, err := json.Marshal(values{})
+	if err != nil || string(zeroJSON) != `{}` {
+		t.Fatalf("zero nullable pointer arrays = %s, %v", zeroJSON, err)
+	}
+
+	var nilMap map[string]int
+	var nilInts []int
+	var nilBytes []byte
+	var nilRaw json.RawMessage
+	var nilIntPointer *int
+	mapPointer := &nilMap
+	intsPointer := &nilInts
+	bytesPointer := &nilBytes
+	rawPointer := &nilRaw
+	intChain := &nilIntPointer
+	gotJSON, err := json.Marshal(values{
+		MapPointers:       [2]*map[string]int{mapPointer, nil},
+		SlicePointers:     [2]*[]int{intsPointer, nil},
+		ByteSlicePointers: [2]*[]byte{bytesPointer, nil},
+		RawPointers:       [2]*json.RawMessage{rawPointer, nil},
+		PointerChains:     [2]**int{intChain, nil},
+	})
+	const want = `{"MapPointers":[null,null],"SlicePointers":[null,null],"ByteSlicePointers":[null,null],"RawPointers":[null,null],"PointerChains":[null,null]}`
+	if err != nil || string(gotJSON) != want {
+		t.Fatalf("non-nil pointers to nil payloads = %s, %v; want %s", gotJSON, err, want)
+	}
+
+	emptyMap := map[string]int{}
+	emptyInts := []int{}
+	emptyBytes := []byte{}
+	gotEmptyJSON, err := json.Marshal(values{
+		MapPointers:       [2]*map[string]int{&emptyMap, nil},
+		SlicePointers:     [2]*[]int{&emptyInts, nil},
+		ByteSlicePointers: [2]*[]byte{&emptyBytes, nil},
+	})
+	const wantEmpty = `{"MapPointers":[{},null],"SlicePointers":[[],null],"ByteSlicePointers":["",null]}`
+	if err != nil || string(gotEmptyJSON) != wantEmpty {
+		t.Fatalf("non-nil pointers to empty payloads = %s, %v; want %s", gotEmptyJSON, err, wantEmpty)
+	}
+
+	const nullPointersJSON = `{"MapPointers":[null,null],"SlicePointers":[null,null],"ByteSlicePointers":[null,null],"RawPointers":[null,null],"PointerChains":[null,null]}`
+	var decodedNullPointers values
+	if err := json.Unmarshal([]byte(nullPointersJSON), &decodedNullPointers); err != nil {
+		t.Fatalf("unmarshal null pointer arrays: %v", err)
+	}
+	decodedNullJSON, err := json.Marshal(decodedNullPointers)
+	if err != nil || string(decodedNullJSON) != `{}` {
+		t.Fatalf("round-trip null pointer arrays = %s, %v; want {}", decodedNullJSON, err)
+	}
+
+	const emptyPointersJSON = `{"MapPointers":[{},null],"SlicePointers":[[],null],"ByteSlicePointers":["",null]}`
+	var decodedEmptyPointers values
+	if err := json.Unmarshal([]byte(emptyPointersJSON), &decodedEmptyPointers); err != nil {
+		t.Fatalf("unmarshal empty pointer payload arrays: %v", err)
+	}
+	decodedEmptyJSON, err := json.Marshal(decodedEmptyPointers)
+	if err != nil || string(decodedEmptyJSON) != emptyPointersJSON {
+		t.Fatalf("round-trip empty pointer payload arrays = %s, %v; want %s", decodedEmptyJSON, err, emptyPointersJSON)
+	}
+
+	preserved := values{MapPointers: [2]*map[string]int{mapPointer, nil}}
+	if err := json.Unmarshal([]byte(`{"MapPointers":null}`), &preserved); err != nil {
+		t.Fatalf("unmarshal null into existing pointer array: %v", err)
+	}
+	preservedJSON, err := json.Marshal(preserved)
+	if err != nil || string(preservedJSON) != `{"MapPointers":[null,null]}` {
+		t.Fatalf("null input changed existing pointer array = %s, %v; want {\"MapPointers\":[null,null]}", preservedJSON, err)
 	}
 }
 
