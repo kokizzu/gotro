@@ -427,9 +427,9 @@ test-x-any-json-parse-parity:
 test-x-any-json-node-parity:
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyJsonNode_test.goose
 
-# Go/Goose JSON5 serialization parity for X::Any and native typed maps.
+# Go/Goose JSON5 serialization parity for X::Any, native maps, and typed slices.
 test-x-any-json5-parity:
-	go test -count=1 ./X -run '^Test(AnyJson5ParityFixture|ToJson5TypedMapParity)$$'
+	go test -count=1 ./X -run '^Test(AnyJson5ParityFixture|ToJson5TypedMapParity|ToJson5TypedSliceParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyJson5Parity_test.goose
 
 verify-goose-port:

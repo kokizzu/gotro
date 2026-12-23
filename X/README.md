@@ -259,6 +259,12 @@ unsigned keys are quoted. `AnyMapAppend` and `AnyMapAppendInt` preserve positive
 signed-key intent with MessagePack's signed integer markers. Direct scalar
 `X::ToJson5` overloads accept strings, signed/unsigned integers through 64 bits,
 Float32/64, and bool; Float32 widens to Float64 before formatting, matching Go.
+Direct typed-slice overloads cover signed and unsigned integers, Float32/64,
+bool, and string arrays through `A::StringList`. Non-finite Float64 arrays
+return `valid = false`; Float32 arrays preserve Go's existing typed-slice
+formatting, including its NaN text behavior. Goose slices cannot distinguish
+nil from empty, so empty slices encode as `[]` while Go encodes nil slices as
+`null`.
 For externally supplied MessagePack, the marker is the only available
 signedness information. The original Go static map type and reflection-based
 structs are unavailable; mixed or unsupported map keys and MessagePack

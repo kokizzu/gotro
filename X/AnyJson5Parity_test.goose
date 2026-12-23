@@ -255,4 +255,65 @@ fn main() {
     unsigned_u32_key_map.insert(0xFFFFFFFF, "max32");
     let unsigned_u32_key_json5, unsigned_u32_key_ok = X::ToJson5(unsigned_u32_key_map);
     assert(unsigned_u32_key_ok && unsigned_u32_key_json5 == "{\"4294967295\":\"max32\"}");
+
+    var int8_values: i8[>..] = [-7, 2];
+    let int8_values_json5, int8_values_ok = X::ToJson5(int8_values[..]);
+    assert(int8_values_ok && int8_values_json5 == "[-7,2]");
+
+    var int16_values: i16[>..] = [-256, 3];
+    let int16_values_json5, int16_values_ok = X::ToJson5(int16_values[..]);
+    assert(int16_values_ok && int16_values_json5 == "[-256,3]");
+
+    var int32_values: i32[>..] = [-257, 4];
+    let int32_values_json5, int32_values_ok = X::ToJson5(int32_values[..]);
+    assert(int32_values_ok && int32_values_json5 == "[-257,4]");
+
+    var integer_values: i64[>..] = [1, -2];
+    let integer_values_json5, integer_values_ok = X::ToJson5(integer_values[..]);
+    assert(integer_values_ok && integer_values_json5 == "[1,-2]");
+
+    var uint16_values: u16[>..] = [256, 6];
+    let uint16_values_json5, uint16_values_ok = X::ToJson5(uint16_values[..]);
+    assert(uint16_values_ok && uint16_values_json5 == "[256,6]");
+
+    var uint32_values: u32[>..] = [65536, 7];
+    let uint32_values_json5, uint32_values_ok = X::ToJson5(uint32_values[..]);
+    assert(uint32_values_ok && uint32_values_json5 == "[65536,7]");
+
+    var unsigned_values: u64[>..] = [0, 18446744073709551615];
+    let unsigned_values_json5, unsigned_values_ok = X::ToJson5(unsigned_values[..]);
+    assert(unsigned_values_ok && unsigned_values_json5 == "[0,18446744073709551615]");
+
+    var float_values: f64[>..] = [1.5, -2.25];
+    let float_values_json5, float_values_ok = X::ToJson5(float_values[..]);
+    assert(float_values_ok && float_values_json5 == "[1.5,-2.25]");
+    var float32_values: f32[>..] = [0.1, 12.0];
+    let float32_values_json5, float32_values_ok = X::ToJson5(float32_values[..]);
+    assert(float32_values_ok && float32_values_json5 == "[0.1,12]");
+    var non_finite_float32_values: f32[>..] = [NAN];
+    let non_finite_float32_json5, non_finite_float32_values_ok = X::ToJson5(non_finite_float32_values[..]);
+    assert(non_finite_float32_values_ok && non_finite_float32_json5 == "[NaN]");
+    var non_finite_values: f64[>..] = [NAN];
+    let _, non_finite_values_ok = X::ToJson5(non_finite_values[..]);
+    assert(!non_finite_values_ok);
+
+    var bool_values: bool[>..] = [true, false];
+    let bool_values_json5, bool_values_ok = X::ToJson5(bool_values[..]);
+    assert(bool_values_ok && bool_values_json5 == "[true,false]");
+
+    var string_values: const u8[:][>..] = [];
+    string_values.push("quote\"");
+    string_values.push("line\n");
+    let string_values_json5, string_values_ok = X::ToJson5(string_values[..]);
+    assert(string_values_ok && string_values_json5 == "[\"quote\\\"\",\"line\\n\"]");
+    var string_list = A::StringListFrom(string_values[..]);
+    let string_list_json5, string_list_ok = X::ToJson5(string_list);
+    assert(string_list_ok && string_list_json5 == "[\"quote\\\"\",\"line\\n\"]");
+
+    var empty_values: i64[>..] = [];
+    let empty_values_json5, empty_values_ok = X::ToJson5(empty_values[..]);
+    assert(empty_values_ok && empty_values_json5 == "[]");
+
+    var byte_values: u8[>..] = [0x68, 0x69];
+    assert(X::ToJson5(byte_values[..]) == "\"hi\"");
 }

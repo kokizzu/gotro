@@ -146,3 +146,46 @@ func TestToJson5TypedMapParity(t *testing.T) {
 		})
 	}
 }
+
+func TestToJson5TypedSliceParity(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+	}{
+		{name: "int8", value: []int8{-7, 2}},
+		{name: "int16", value: []int16{-256, 3}},
+		{name: "int32", value: []int32{-257, 4}},
+		{name: "int64", value: []int64{1, -2}},
+		{name: "uint16", value: []uint16{256, 6}},
+		{name: "uint32", value: []uint32{65536, 7}},
+		{name: "uint64", value: []uint64{0, ^uint64(0)}},
+		{name: "float32", value: []float32{0.1, 12.0}},
+		{name: "float64", value: []float64{1.5, -2.25}},
+		{name: "bool", value: []bool{true, false}},
+		{name: "string", value: []string{"quote\"", "line\n"}},
+		{name: "nil", value: []int64(nil)},
+		{name: "empty", value: []int64{}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			want, err := json.Marshal(test.value)
+			if err != nil {
+				t.Fatalf("json.Marshal(%T): %v", test.value, err)
+			}
+			if got := ToJson5(test.value); got != string(want) {
+				t.Fatalf("ToJson5(%T) = %q, want %q", test.value, got, want)
+			}
+		})
+	}
+	for _, test := range []struct {
+		value any
+		want  string
+	}{
+		{value: []float32{float32(math.NaN())}, want: "[NaN]"},
+		{value: []float64{math.NaN()}, want: ""},
+	} {
+		if got := ToJson5(test.value); got != test.want {
+			t.Errorf("ToJson5(%T) = %q, want %q", test.value, got, test.want)
+		}
+	}
+}

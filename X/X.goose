@@ -2955,6 +2955,34 @@ recursive fn x_json_append_dictionary_value<T>(output: u8[>..]&, values: const T
     return true;
 }
 
+fn x_json_append_typed_slice_item(output: u8[>..]&, value: f32) -> bool {
+    if is_finite(value) { return x_json_append_dictionary_value(output, value); }
+    return x_json_append_dictionary_encoded(output, F::ToS(value));
+}
+fn x_json_append_typed_slice_item<T>(output: u8[>..]&, value: T) -> bool {
+    return x_json_append_dictionary_value(output, value);
+}
+recursive fn x_json_append_typed_slice_values<T>(output: u8[>..]&, values: const T[:]) -> bool {
+    output.push('[');
+    for index in values.len {
+        if index > 0 { output.push(','); }
+        if !x_json_append_typed_slice_item(output, values[index]) { return false; }
+    }
+    output.push(']');
+    return true;
+}
+
+// Match Go's json.Marshal fallback for typed slices of supported scalar values.
+recursive fn ToJson5<T>(values: const T[:]) -> u8[>..], bool {
+    var output: u8[>..] = [];
+    if !x_json_append_typed_slice_values(output, values) { return [], false; }
+    return output, true;
+}
+
+fn ToJson5(values: A::StringList&) -> u8[>..], bool {
+    return A::ToJson(values), true;
+}
+
 fn x_json_string_dictionary<V>(values: dictionary<const u8[:], V>&) -> u8[>..], bool {
     var keys: const u8[:][>..] = [];
     values.each() { key, _ => keys.push(key); };

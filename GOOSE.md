@@ -611,6 +611,12 @@ direct scalar overloads for strings, booleans, integer widths, and Float32/64.
 string, signed-integer, or unsigned-integer keys and scalar, string, or nested
 slice/fixed-array values; its checked dictionary overloads sort keys as text
 and retain Go's typed-map branches for `i64`/bool keys and string/`i64` values.
+It accepts typed primitive slices (signed and unsigned integers, Float32/64,
+bool, and strings) and `A::StringList` with Go-compatible JSON array formatting.
+Non-finite Float64 arrays return `valid = false`; Float32 arrays preserve Go's
+existing typed-slice formatting, including its NaN text behavior. Goose slices
+do not distinguish nil from empty, so an empty slice encodes as `[]` rather than
+Go's `null` for a nil slice.
 `X::ToYaml` also accepts
 native dictionaries with string, boolean, Float32/64, signed-integer, or
 unsigned-integer keys. Their values can be supported scalars and strings or
