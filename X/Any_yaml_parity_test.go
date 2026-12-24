@@ -152,6 +152,34 @@ func TestAnyYamlParityFixture(t *testing.T) {
 	}
 }
 
+func TestToYamlTypedSliceParity(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: "bool", value: []bool{true, false}, want: "- true\n- false\n"},
+		{name: "int8", value: []int8{-7, 2}, want: "- -7\n- 2\n"},
+		{name: "int64", value: []int64{-7, 2}, want: "- -7\n- 2\n"},
+		{name: "uint64", value: []uint64{0, ^uint64(0)}, want: "- 0\n- 18446744073709551615\n"},
+		{name: "float32", value: []float32{1.2, 12}, want: "- 1.2\n- 12.0\n"},
+		{name: "float64", value: []float64{1e-8, 12.5}, want: "- 1e-08\n- 12.5\n"},
+		{name: "string", value: []string{"alpha", "true", "a:b"}, want: "- alpha\n- \"true\"\n- a:b\n"},
+		{name: "empty", value: []int64{}, want: "[]\n"},
+		{name: "nil", value: []int64(nil), want: "[]\n"},
+		{name: "empty-strings", value: []string{}, want: "[]\n"},
+		{name: "nested-slices", value: [][]int64{{1, 2}, {3, 4}}, want: "- - 1\n  - 2\n- - 3\n  - 4\n"},
+		{name: "nested-fixed-arrays", value: [2][2]int64{{1, 2}, {3, 4}}, want: "- - 1\n  - 2\n- - 3\n  - 4\n"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := ToYaml(test.value); got != test.want {
+				t.Fatalf("ToYaml(%T) = %q, want %q", test.value, got, test.want)
+			}
+		})
+	}
+}
+
 func TestToYamlTypedMapParity(t *testing.T) {
 	tests := []struct {
 		name  string

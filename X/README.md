@@ -423,8 +423,9 @@ Float32/64, or signed/unsigned integer keys. Dictionary values can be supported
 scalars and strings, or nested slices/fixed arrays of those values; empty arrays
 remain `[]` (as do nil Go slices), and non-finite floats use Go-compatible YAML
 spellings. Float32 and Float64 array elements use Go's typed-map number
-formatting. Dictionary keys use
-Go-compatible quoting and text order.
+formatting. Native typed slices also serialize directly, including nested slices
+and fixed-array views such as `fixed[..]`; empty slices serialize as `[]`.
+Dictionary keys use Go-compatible quoting and text order.
 Checked overloads for `X::AnyArray` and `A::MSX` return the same YAML text as Go
 for supported values.
 Its `u8[:]` overload represents a string; use `X::AnyBinary` with

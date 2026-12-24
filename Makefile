@@ -368,9 +368,9 @@ test-x-any-time-parity:
 	go test -count=1 ./X
 	$(MAKE) -s goose-test-file TEST_FILE=X/Conversion_test.goose
 
-# Go/Goose YAML serialization parity for X::Any and native typed map arrays.
+# Go/Goose YAML serialization parity for X::Any, native typed maps, and slices.
 test-x-any-yaml-parity:
-	go test -count=1 ./X -run '^Test(AnyYamlParityFixture|ToYamlTypedMapParity|ToYamlTypedMapArrayValuesParity)$$'
+	go test -count=1 ./X -run '^Test(AnyYamlParityFixture|ToYamlTypedSliceParity|ToYamlTypedMapParity|ToYamlTypedMapArrayValuesParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyYamlParity_test.goose
 
 # Go/Goose MessagePack wire parity for native typed maps.

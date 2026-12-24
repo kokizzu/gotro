@@ -3734,6 +3734,13 @@ recursive fn x_yaml_typed_array_element<T>(values: const T[:]) -> Any {
     return AnyArrayFinish(builder);
 }
 
+fn ToYaml<T>(values: const T[:]) -> u8[>..] {
+    var dynamic_array = x_yaml_typed_array_element(values);
+    let output, valid = AnyToYaml(dynamic_array);
+    if !valid { return []; }
+    return output;
+}
+
 fn x_yaml_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..] {
     var builder = AnyMapBegin();
     var valid = true;

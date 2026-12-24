@@ -37,6 +37,11 @@ against local protocol or HTTP peers.
 The port uses the Goose language compiler, not the unrelated Goose database
 migration CLI.
 
+The generic fixed-array `X::FromMsgp` overloads require Goose's inferred
+`i64` generic array-extent support (upstream compiler commit `e954da1` or
+later). Goose v2026.5 cannot parse those signatures. Set `GOOSE_BIN` to a
+compiler that includes this feature when running Goose checks or tests.
+
 ## Current coverage
 
 ClickHouse's supported nested JSON shapes and depth limits are documented in

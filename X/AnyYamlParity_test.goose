@@ -294,6 +294,47 @@ fn main() {
     assert(scalar_float32_yaml == "1.2\n");
     assert(scalar_string_yaml == "hello\n");
 
+    var bool_values: bool[>..] = [true, false];
+    assert(X::ToYaml(bool_values[..]) == "- true\n- false\n");
+
+    var int8_values: i8[>..] = [-7, 2];
+    assert(X::ToYaml(int8_values[..]) == "- -7\n- 2\n");
+
+    var int64_values: i64[>..] = [-7, 2];
+    assert(X::ToYaml(int64_values[..]) == "- -7\n- 2\n");
+
+    var uint64_values: u64[>..] = [0, 18446744073709551615];
+    assert(X::ToYaml(uint64_values[..]) == "- 0\n- 18446744073709551615\n");
+
+    var float32_values: f32[>..] = [1.2, 12.0];
+    assert(X::ToYaml(float32_values[..]) == "- 1.2\n- 12.0\n");
+
+    var float64_values: f64[>..] = [1e-8, 12.5];
+    assert(X::ToYaml(float64_values[..]) == "- 1e-08\n- 12.5\n");
+
+    var string_values: const u8[:][3] = ["alpha", "true", "a:b"];
+    assert(X::ToYaml(string_values[..]) == "- alpha\n- \"true\"\n- a:b\n");
+
+    var byte_string: const u8[:] = "true";
+    assert(X::ToYaml(byte_string) == "\"true\"\n");
+
+    var empty_values: i64[>..] = [];
+    assert(X::ToYaml(empty_values[..]) == "[]\n");
+
+    var nested_values: i64[2][2] = [[1, 2], [3, 4]];
+    assert(X::ToYaml(nested_values[..]) == "- - 1\n  - 2\n- - 3\n  - 4\n");
+
+    var first_row:     i64[>..]          = [1, 2];
+    var second_row:    i64[>..]          = [3, 4];
+    var nested_slices: const i64[:][>..] = [];
+    nested_slices.push(first_row[..]);
+    nested_slices.push(second_row[..]);
+    assert(X::ToYaml(nested_slices[..]) == "- - 1\n  - 2\n- - 3\n  - 4\n");
+
+    var binary_value = X::AnyBinary("\x00\xFFA");
+    let binary_yaml, binary_valid = X::ToYaml(binary_value);
+    assert(binary_valid && binary_yaml == "- 0\n- 255\n- 65\n");
+
     var string_map = dictionary<const u8[:], i64> {};
     string_map.insert("z", 2);
     string_map.insert("a", 1);
