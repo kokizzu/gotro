@@ -606,8 +606,12 @@ to match Go's map encoding; a non-finite float leaves an empty result after
 Go's marshal error path.
 `X::ToJsonPretty` has matching scalar overloads; scalar output has no added
 indentation, as with Go's `json.MarshalIndent`. It also accepts the same native
-typed dictionaries as `X::ToJson` and formats them with two-space indentation
-and Go-compatible key ordering.
+typed slices, `A::StringList`, and native typed dictionaries as `X::ToJson` and
+formats them with two-space indentation and Go-compatible key ordering. Goose
+cannot distinguish nil slices from empty slices; use `X::AnyNull` for JSON
+`null`. Float32 slices preserve Go's current NaN and infinity text output,
+while Float64 non-finite slices return an empty result. Raw `u8[:]` remains a
+JSON string; use `X::AnyBinary` for base64 JSON byte data.
 
 Go-named converter entry points `X::ToJsonPretty`, `X::ToJson5`, and `X::ToYaml`
 delegate to their `AnyTo...` forms for explicit `X::Any` values and provide

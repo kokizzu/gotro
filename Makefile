@@ -403,9 +403,9 @@ test-x-any-msgp-decode-parity:
 	go test -count=1 ./X -run '^TestFromMsgpTypedMap(Parity|NilAndFailureParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyFromMsgpTypedMapParity_test.goose
 
-# Go/Goose pretty JSON serialization parity for X::Any and native typed maps.
+# Go/Goose pretty JSON serialization parity for X::Any, maps, and typed slices.
 test-x-any-json-pretty-parity:
-	go test -count=1 ./X -run '^Test(AnyJsonPrettyParityFixture|ToJsonPrettyTypedMapParity)$$'
+	go test -count=1 ./X -run '^Test(AnyJsonPrettyParityFixture|ToJsonPrettyTypedMapParity|ToJsonPrettyTypedSliceParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyJsonPrettyParity_test.goose
 
 # Go/Goose compact JSON serialization parity for X::Any, native maps, and typed slices.

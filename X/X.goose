@@ -2989,6 +2989,65 @@ fn x_json_typed_slice_to_json<T>(values: const T[:]) -> u8[>..] {
     return output;
 }
 
+fn x_json_typed_slice_json_to_pretty(compact: const u8[:]) -> u8[>..] {
+    if compact.len == 0 { return []; }
+    let decoded, decoded_valid = AnyFromJson(compact);
+    if !decoded_valid { return []; }
+    let pretty, pretty_valid = AnyToJsonPretty(decoded);
+    if !pretty_valid { return []; }
+    return pretty;
+}
+
+fn x_json_typed_slice_to_json_pretty<T>(values: const T[:]) -> u8[>..] {
+    return x_json_typed_slice_json_to_pretty(x_json_typed_slice_to_json(values));
+}
+
+fn x_json_float32_slice_to_json_pretty(values: const f32[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    output.push('[');
+    for index in values.len {
+        if index == 0 { output.append("\n  "); }
+        else { output.append(",\n  "); }
+        let value = values[index];
+        if is_finite(value) {
+            let dynamic_value = AnyFloat32(value);
+            let encoded, encoded_valid = AnyToJsonPretty(dynamic_value);
+            if !encoded_valid { return []; }
+            output.append(encoded);
+        } else { output.append(F::ToS(value)); }
+    }
+    if values.len > 0 { output.push('\n'); }
+    output.push(']');
+    return output;
+}
+
+fn x_json_string_slice_to_json_pretty(values: const u8[:][:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    output.push('[');
+    for index in values.len {
+        if index == 0 { output.append("\n  "); }
+        else { output.append(",\n  "); }
+        output.append(ToJson(values[index]));
+    }
+    if values.len > 0 { output.push('\n'); }
+    output.push(']');
+    return output;
+}
+
+fn x_json_string_list_to_json_pretty(values: A::StringList&) -> u8[>..] {
+    var output: u8[>..] = [];
+    let count = A::StringListLen(values);
+    output.push('[');
+    for index in count {
+        if index == 0 { output.append("\n  "); }
+        else { output.append(",\n  "); }
+        output.append(ToJson(A::StringListAt(values, index)));
+    }
+    if count > 0 { output.push('\n'); }
+    output.push(']');
+    return output;
+}
+
 fn ToJson(values: i8[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
 fn ToJson(values: i16[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
 fn ToJson(values: i32[:]) -> u8[>..] { return x_json_typed_slice_to_json(values); }
@@ -3004,6 +3063,21 @@ fn ToJson(values: const u8[:][:]) -> u8[>..] { return x_json_typed_slice_to_json
 fn ToJson(values: A::StringList&) -> u8[>..] {
     return A::ToJson(values);
 }
+
+// Match Go's json.MarshalIndent fallback for native scalar slices. Raw bytes
+// retain the existing string overload; callers can use AnyBinary for base64.
+fn ToJsonPretty(values: i8[:]) -> u8[>..] { return x_json_typed_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: i16[:]) -> u8[>..] { return x_json_typed_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: i32[:]) -> u8[>..] { return x_json_typed_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: i64[:]) -> u8[>..] { return x_json_typed_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: u16[:]) -> u8[>..] { return x_json_typed_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: u32[:]) -> u8[>..] { return x_json_typed_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: u64[:]) -> u8[>..] { return x_json_typed_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: f32[:]) -> u8[>..] { return x_json_float32_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: f64[:]) -> u8[>..] { return x_json_typed_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: bool[:]) -> u8[>..] { return x_json_typed_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: const u8[:][:]) -> u8[>..] { return x_json_string_slice_to_json_pretty(values); }
+fn ToJsonPretty(values: A::StringList&) -> u8[>..] { return x_json_string_list_to_json_pretty(values); }
 
 fn x_json_string_dictionary<V>(values: dictionary<const u8[:], V>&) -> u8[>..], bool {
     var keys: const u8[:][>..] = [];

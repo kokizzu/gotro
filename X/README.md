@@ -239,8 +239,12 @@ rendered text; non-finite dictionary values leave an empty result, matching
 Go's marshal error-return path.
 `X::ToJsonPretty` accepts the same scalar types and emits the same text for a
 scalar value, matching Go's `json.MarshalIndent` behavior. It also accepts the
-same native typed dictionaries and emits Go-compatible two-space indentation
-with lexically sorted rendered keys.
+same native typed slices, `A::StringList`, and native typed dictionaries, and
+emits Go-compatible two-space indentation with lexically sorted rendered keys.
+Goose cannot distinguish a nil slice from an empty slice, so use `X::AnyNull`
+for JSON `null`. Float32 slices retain Go's current non-finite text output;
+Float64 non-finite slices return an empty result. Raw `u8[:]` remains a JSON
+string, while `X::AnyBinary` provides base64 JSON for byte data.
 
 #### func  ToJson5
 

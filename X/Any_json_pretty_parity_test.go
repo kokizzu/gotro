@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	gojson "github.com/goccy/go-json"
 )
 
 func anyJSONPrettyFixtureValue(name string) any {
@@ -140,5 +142,57 @@ func TestToJsonPrettyTypedMapParity(t *testing.T) {
 				t.Fatalf("ToJsonPretty(%T) = %q, want %q", test.value, got, want)
 			}
 		})
+	}
+}
+
+func TestToJsonPrettyTypedSliceParity(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+	}{
+		{name: "int8", value: []int8{-7, 2}},
+		{name: "int16", value: []int16{-256, 3}},
+		{name: "int32", value: []int32{-257, 4}},
+		{name: "int64", value: []int64{1, -2}},
+		{name: "uint16", value: []uint16{256, 6}},
+		{name: "uint32", value: []uint32{65536, 7}},
+		{name: "uint64", value: []uint64{0, ^uint64(0)}},
+		{name: "float32", value: []float32{0.1, 12.0, 1e-7, 1e20}},
+		{name: "float64", value: []float64{1.5, -2.25, 1e-7, 1e21}},
+		{name: "bool", value: []bool{true, false}},
+		{name: "string", value: []string{"quote\"", "line\n", "<tag>&\u2028", string([]byte{0xff})}},
+		{name: "byte-slice-base64", value: []byte("hi")},
+		{name: "nil", value: []int64(nil)},
+		{name: "empty", value: []int64{}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			want, err := gojson.MarshalIndent(test.value, "", "  ")
+			if err != nil {
+				t.Fatalf("MarshalIndent(%T): %v", test.value, err)
+			}
+			if got := ToJsonPretty(test.value); got != string(want) {
+				t.Fatalf("ToJsonPretty(%T) = %q, want %q", test.value, got, want)
+			}
+		})
+	}
+	for _, test := range []struct {
+		value any
+		want  string
+	}{
+		{value: []float32{float32(math.NaN())}, want: "[\n  NaN\n]"},
+		{value: []float32{float32(math.Inf(1))}, want: "[\n  +Inf\n]"},
+		{value: []float32{float32(math.Inf(-1))}, want: "[\n  -Inf\n]"},
+		{value: []float64{math.NaN()}, want: ""},
+		{value: []float64{math.Inf(1)}, want: ""},
+		{value: []float64{math.Inf(-1)}, want: ""},
+	} {
+		want, _ := gojson.MarshalIndent(test.value, "", "  ")
+		if string(want) != test.want {
+			t.Fatalf("goccy MarshalIndent(%T) = %q, want documented Go output %q", test.value, want, test.want)
+		}
+		if got := ToJsonPretty(test.value); got != test.want {
+			t.Errorf("ToJsonPretty(%T) = %q, want %q", test.value, got, test.want)
+		}
 	}
 }

@@ -153,4 +153,68 @@ fn main() {
 
     var empty_map = dictionary<const u8[:], i64> {};
     assert(X::ToJsonPretty(empty_map) == "{}");
+
+    var int8_values: i8[>..] = [-7, 2];
+    assert(X::ToJsonPretty(int8_values[..]) == "[\n  -7,\n  2\n]");
+
+    var int16_values: i16[>..] = [-256, 3];
+    assert(X::ToJsonPretty(int16_values[..]) == "[\n  -256,\n  3\n]");
+
+    var int32_values: i32[>..] = [-257, 4];
+    assert(X::ToJsonPretty(int32_values[..]) == "[\n  -257,\n  4\n]");
+
+    var int64_values: i64[>..] = [1, -2];
+    assert(X::ToJsonPretty(int64_values[..]) == "[\n  1,\n  -2\n]");
+
+    var uint16_values: u16[>..] = [256, 6];
+    assert(X::ToJsonPretty(uint16_values[..]) == "[\n  256,\n  6\n]");
+
+    var uint32_values: u32[>..] = [65536, 7];
+    assert(X::ToJsonPretty(uint32_values[..]) == "[\n  65536,\n  7\n]");
+
+    var uint64_values: u64[>..] = [0, 18446744073709551615];
+    assert(X::ToJsonPretty(uint64_values[..]) == "[\n  0,\n  18446744073709551615\n]");
+
+    var float32_values: f32[>..] = [0.1, 12.0, 1e-7, 1e20];
+    assert(X::ToJsonPretty(float32_values[..]) == "[\n  0.1,\n  12,\n  1e-07,\n  100000000000000000000\n]");
+
+    var float64_values: f64[>..] = [1.5, -2.25, 1e-7, 1e21];
+    assert(X::ToJsonPretty(float64_values[..]) == "[\n  1.5,\n  -2.25,\n  1e-07,\n  1e+21\n]");
+
+    var bool_values: bool[>..] = [true, false];
+    assert(X::ToJsonPretty(bool_values[..]) == "[\n  true,\n  false\n]");
+
+    var string_values: const u8[:][>..] = [];
+    string_values.push("quote\"");
+    string_values.push("line\n");
+    string_values.push("<tag>&\xE2\x80\xA8");
+    string_values.push("\xFF");
+    let expected_strings = "[\n  \"quote\\\"\",\n  \"line\\n\",\n  \"\\u003ctag\\u003e\\u0026\\u2028\",\n  \"\\ufffd\"\n]";
+    assert(X::ToJsonPretty(string_values[..]) == expected_strings);
+    var string_list = A::StringListFrom(string_values[..]);
+    assert(X::ToJsonPretty(string_list) == expected_strings);
+
+    var empty_values: i64[>..] = [];
+    assert(X::ToJsonPretty(empty_values[..]) == "[]");
+    let nil_slice_value = X::AnyNull();
+    let nil_slice_json, nil_slice_json_ok = X::ToJsonPretty(nil_slice_value);
+    assert(nil_slice_json_ok && nil_slice_json == "null");
+
+    var non_finite_float32_values: f32[>..] = [NAN];
+    assert(X::ToJsonPretty(non_finite_float32_values[..]) == "[\n  NaN\n]");
+    var positive_infinity_float32_values: f32[>..] = [INF];
+    assert(X::ToJsonPretty(positive_infinity_float32_values[..]) == "[\n  +Inf\n]");
+    var negative_infinity_float32_values: f32[>..] = [-INF];
+    assert(X::ToJsonPretty(negative_infinity_float32_values[..]) == "[\n  -Inf\n]");
+    var non_finite_float64_values: f64[>..] = [NAN];
+    assert(X::ToJsonPretty(non_finite_float64_values[..]) == "");
+    var positive_infinity_float64_values: f64[>..] = [INF];
+    assert(X::ToJsonPretty(positive_infinity_float64_values[..]) == "");
+    var negative_infinity_float64_values: f64[>..] = [-INF];
+    assert(X::ToJsonPretty(negative_infinity_float64_values[..]) == "");
+
+    assert(X::ToJsonPretty("hi") == "\"hi\"");
+    let binary_value = X::AnyBinary("hi");
+    let binary_pretty, binary_pretty_ok = X::ToJsonPretty(binary_value);
+    assert(binary_pretty_ok && binary_pretty == "\"aGk=\"");
 }
