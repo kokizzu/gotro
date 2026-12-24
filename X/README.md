@@ -56,6 +56,14 @@ entries merge into the existing map and duplicate keys keep the last value;
 entries decoded before a malformed later pair remain, matching Go's decoder.
 Inline resizable byte-buffer results from `ToMsgp` and `AnyToMsgp` can be
 decoded directly into another resizable `u8` buffer.
+`X::MsgpNestedSlicesFlatLen<T>(source)` reports the required element count for
+one nested slice level. After preparing caller-owned storage, pass its fixed
+view to `X::FromMsgpNestedSlices(source, rows, backing)`. This replaces `rows`
+with fixed-size views into flat `backing` storage without storing resizable
+arrays as array elements. The complete root, row shapes, and scalar values are
+validated before `rows` is changed; nil inner rows become empty views, and
+trailing bytes are ignored. Clear any existing row views before resizing their
+backing storage for reuse.
 Fixed-array decoding preserves existing tail elements when the encoded array
 is shorter, rejects an overlong top-level array without changing the
 destination, and leaves the destination intact for MessagePack nil.

@@ -742,6 +742,90 @@ fn FromMsgp<T>(source: const u8[:], destination: T[>..]&) -> bool {
     return true;
 }
 
+fn x_msgp_count_typed_slice_items<T>(source: const u8[:], total: i64&) -> bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return false; }
+    if value.kind == S::MSGP_NIL { return true; }
+    if value.kind != S::MSGP_ARRAY { return false; }
+    let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
+    if !header_valid { return false; }
+    var cursor = cursor_start;
+    for _ in count {
+        let item_value, item_valid = S::MsgpReadValue(source, cursor);
+        if !item_valid { return false; }
+        let _, item_decoded = x_msgp_decode_dictionary_item(source[cursor..item_value.next], default<T>());
+        if !item_decoded { return false; }
+        total += 1;
+        cursor = item_value.next;
+    }
+    return true;
+}
+
+fn x_msgp_write_typed_slice_items<T>(source: const u8[:], destination: T[:], offset: i64) -> i64, bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return offset, false; }
+    if value.kind == S::MSGP_NIL { return offset, true; }
+    let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
+    if !header_valid { return offset, false; }
+    var cursor = cursor_start;
+    var output = offset;
+    for _ in count {
+        let item_value, item_valid = S::MsgpReadValue(source, cursor);
+        if !item_valid { return output, false; }
+        let item, item_decoded = x_msgp_decode_dictionary_item(source[cursor..item_value.next], default<T>());
+        if !item_decoded { return output, false; }
+        destination[output] = item;
+        output += 1;
+        cursor = item_value.next;
+    }
+    return output, true;
+}
+
+// MsgpNestedSlicesFlatLen validates one nested-array level and returns the
+// number of scalar items needed for caller-owned backing storage.
+fn MsgpNestedSlicesFlatLen<T>(source: const u8[:]) -> i64, bool {
+    if source.len == 0 { return 0, false; }
+    if source[0] == 0xC0 { return 0, true; }
+    let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
+    if !header_valid { return 0, false; }
+    var cursor = cursor_start;
+    var total = 0;
+    for _ in count {
+        let row_value, row_valid = S::MsgpReadValue(source, cursor);
+        if !row_valid { return 0, false; }
+        if !x_msgp_count_typed_slice_items<T>(source[cursor..row_value.next], total) { return 0, false; }
+        cursor = row_value.next;
+    }
+    return total, true;
+}
+
+// FromMsgpNestedSlices decodes one nested slice level into fixed-size row
+// views backed by caller-owned flat storage. Prepare backing using
+// MsgpNestedSlicesFlatLen first; this function never resizes it. The complete
+// input is validated before destination is replaced. Nil inner rows become
+// empty views, and trailing bytes after the root are ignored.
+fn FromMsgpNestedSlices<T>(source: const u8[:], destination: const T[:][>..]&, backing: T[:]) -> bool {
+    let total, valid = MsgpNestedSlicesFlatLen<T>(source);
+    if !valid || total > backing.len { return false; }
+    if source[0] == 0xC0 { destination.clear(); return true; }
+    let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
+    if !header_valid { return false; }
+    var cursor = cursor_start;
+    destination.clear();
+    var output = 0;
+    for _ in count {
+        let row_value, row_valid = S::MsgpReadValue(source, cursor);
+        if !row_valid { return false; }
+        let row_start = output;
+        let next, row_decoded = x_msgp_write_typed_slice_items<T>(source[cursor..row_value.next], backing, output);
+        if !row_decoded { return false; }
+        output = next;
+        destination.push(backing[row_start..output]);
+        cursor = row_value.next;
+    }
+    return true;
+}
+
 fn x_from_msgp_byte_buffer(source: const u8[:], destination: u8[>..]&) -> bool {
     if source.len == 0 { return false; }
     if source[0] == 0xC0 { destination.clear(); return true; }
