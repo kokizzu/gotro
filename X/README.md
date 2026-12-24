@@ -64,6 +64,15 @@ arrays as array elements. The complete root, row shapes, and scalar values are
 validated before `rows` is changed; nil inner rows become empty views, and
 trailing bytes are ignored. Clear any existing row views before resizing their
 backing storage for reuse.
+For native dictionaries with typed-slice values, `X::MsgpSliceMapFlatLen<K, T>`
+validates and counts the scalar storage required. `X::FromMsgpSliceMap` then
+merges decoded entries into a `dictionary<K, const T[:]>`, storing fixed views
+into caller-owned backing and advancing a caller-maintained used-element count.
+This preserves existing entries and last-duplicate-wins behavior without
+putting a resizable array in a dictionary slot. Prepare enough backing before
+the call; malformed input or insufficient storage leaves the map and used count
+unchanged. Nil maps clear the destination. String keys and slice elements
+borrow from the MessagePack input, so keep it alive and unchanged.
 Fixed-array decoding preserves existing tail elements when the encoded array
 is shorter, rejects an overlong top-level array without changing the
 destination, and leaves the destination intact for MessagePack nil.

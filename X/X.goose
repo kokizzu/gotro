@@ -826,6 +826,77 @@ fn FromMsgpNestedSlices<T>(source: const u8[:], destination: const T[:][>..]&, b
     return true;
 }
 
+fn x_msgp_count_typed_slice_map<K, T>(source: const u8[:], total: i64&) -> bool {
+    if source.len == 0 { return false; }
+    if source[0] == 0xC0 { return true; }
+    let count, cursor_start, header_valid = S::MsgpMapHeaderAt(source, 0);
+    if !header_valid { return false; }
+    var cursor = cursor_start;
+    for _ in count {
+        let key_value, key_valid = S::MsgpReadValue(source, cursor);
+        if !key_valid { return false; }
+        let _, key_decoded = x_msgp_decode_dictionary_item(source[cursor..key_value.next], default<K>());
+        if !key_decoded { return false; }
+        let value_offset = key_value.next;
+        let item_value, item_valid = S::MsgpReadValue(source, value_offset);
+        if !item_valid { return false; }
+        if !x_msgp_count_typed_slice_items<T>(source[value_offset..item_value.next], total) { return false; }
+        cursor = item_value.next;
+    }
+    return true;
+}
+
+// MsgpSliceMapFlatLen validates a native map of typed slices and returns the
+// scalar storage needed for its entries. Trailing bytes after the map are
+// ignored.
+fn MsgpSliceMapFlatLen<K, T>(source: const u8[:]) -> i64, bool {
+    var total = 0;
+    if !x_msgp_count_typed_slice_map<K, T>(source, total) { return 0, false; }
+    return total, true;
+}
+
+// FromMsgpSliceMap merges native map entries whose values are fixed-size
+// slices into caller-owned flat storage. Pass an already prepared backing
+// view and the number of elements already used in it. The map keeps views
+// into this storage, so do not resize or overwrite the used prefix while those
+// entries remain. Clear the map before resizing or repurposing its backing.
+// Invalid input or insufficient storage leaves all outputs unchanged. Nil map
+// roots clear the destination and reset backing_used; nil slice values become
+// empty views. Duplicate keys keep the last value, and trailing bytes are
+// ignored. String keys and slice elements borrow from source.
+fn FromMsgpSliceMap<K, T>(source: const u8[:], destination: dictionary<K, const T[:]>&, backing: T[:], backing_used: i64&) -> bool {
+    let added, valid = MsgpSliceMapFlatLen<K, T>(source);
+    if !valid { return false; }
+    if source[0] == 0xC0 {
+        destination.clear();
+        backing_used = 0;
+        return true;
+    }
+    if backing_used < 0 || backing_used > backing.len { return false; }
+    if added > backing.len - backing_used { return false; }
+    let count, cursor_start, header_valid = S::MsgpMapHeaderAt(source, 0);
+    if !header_valid { return false; }
+    var cursor = cursor_start;
+    var output = backing_used;
+    for _ in count {
+        let key_value, key_valid = S::MsgpReadValue(source, cursor);
+        if !key_valid { return false; }
+        let key, key_decoded = x_msgp_decode_dictionary_item(source[cursor..key_value.next], default<K>());
+        if !key_decoded { return false; }
+        let value_offset = key_value.next;
+        let item_value, item_valid = S::MsgpReadValue(source, value_offset);
+        if !item_valid { return false; }
+        let row_start = output;
+        let next, item_decoded = x_msgp_write_typed_slice_items<T>(source[value_offset..item_value.next], backing, output);
+        if !item_decoded { return false; }
+        output = next;
+        destination.insert(key, backing[row_start..output]);
+        cursor = item_value.next;
+    }
+    backing_used = output;
+    return true;
+}
+
 fn x_from_msgp_byte_buffer(source: const u8[:], destination: u8[>..]&) -> bool {
     if source.len == 0 { return false; }
     if source[0] == 0xC0 { destination.clear(); return true; }
