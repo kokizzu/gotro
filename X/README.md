@@ -54,6 +54,8 @@ explicit null state. Nil native-map roots clear the Goose dictionary, which
 also cannot distinguish nil from empty. For native dictionaries, successful
 entries merge into the existing map and duplicate keys keep the last value;
 entries decoded before a malformed later pair remain, matching Go's decoder.
+Inline resizable byte-buffer results from `ToMsgp` and `AnyToMsgp` can be
+decoded directly into another resizable `u8` buffer.
 Fixed-array decoding preserves existing tail elements when the encoded array
 is shorter, rejects an overlong top-level array without changing the
 destination, and leaves the destination intact for MessagePack nil.

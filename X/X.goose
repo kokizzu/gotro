@@ -742,7 +742,7 @@ fn FromMsgp<T>(source: const u8[:], destination: T[>..]&) -> bool {
     return true;
 }
 
-fn FromMsgp(source: const u8[:], destination: u8[>..]&) -> bool {
+fn x_from_msgp_byte_buffer(source: const u8[:], destination: u8[>..]&) -> bool {
     if source.len == 0 { return false; }
     if source[0] == 0xC0 { destination.clear(); return true; }
     let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
@@ -765,6 +765,16 @@ fn FromMsgp(source: const u8[:], destination: u8[>..]&) -> bool {
     destination.clear();
     destination.append(source[value.bytes_start..value.bytes_start + value.bytes_len]);
     return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: u8[>..]&) -> bool {
+    return x_from_msgp_byte_buffer(source, destination);
+}
+
+// Keep a concrete overload for resizable MessagePack values. Their implicit
+// conversion to a byte slice otherwise ties the generic typed-slice overload.
+fn FromMsgp(source: u8[>..], destination: u8[>..]&) -> bool {
+    return x_from_msgp_byte_buffer(source, destination);
 }
 
 fn FromMsgp(source: const u8[:], destination: AnyArray&) -> bool {
