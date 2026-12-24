@@ -110,7 +110,8 @@ fn main() {
     assert(nil_pretty_ok && expected_nil_pretty_ok && nil_pretty == expected_nil_pretty);
     let nil_yaml, nil_yaml_ok = X::ToYaml(packed_nil_json);
     let expected_nil_yaml, expected_nil_yaml_ok = X::AnyToYaml(nil_as_any);
-    assert(nil_yaml_ok && expected_nil_yaml_ok && nil_yaml == expected_nil_yaml);
+    assert(nil_yaml_ok && nil_yaml == "[]\n");
+    assert(expected_nil_yaml_ok && expected_nil_yaml == "null\n");
 
     var packed_nil_msgp_roundtrip = X::AnyArray { .. };
     assert(X::AnyArrayFromMsgp(packed_nil_msgp_roundtrip, packed_nil_msgp));

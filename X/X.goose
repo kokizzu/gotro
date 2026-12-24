@@ -3774,12 +3774,23 @@ fn ToYaml<V>(values: dictionary<u64, V>&) -> u8[>..] { return x_yaml_dictionary(
 fn ToYaml(values: AnyArray&) -> u8[>..], bool {
     let encoded, valid = AnyArrayToMsgpChecked(values);
     if !valid { return [], false; }
+    if A::XIsNull(values) { return x_yaml_from_msgp("\x90"); }
     return x_yaml_from_msgp(encoded);
 }
 fn ToYaml(values: A::MSX&) -> u8[>..], bool {
-    let encoded, valid = MSXToMsgpChecked(values);
-    if !valid { return [], false; }
-    return x_yaml_from_msgp(encoded);
+    if !msx_array_is_valid(values) { return [], false; }
+    if values.is_null { return x_yaml_from_msgp("\x90"); }
+    var yaml_encoded: u8[>..] = [];
+    S::MsgpAppendArrayHeader(yaml_encoded, values.items.len);
+    for index in values.items.len {
+        let map, map_valid = msx_stored_payload_at(values, index);
+        if !map_valid { return [], false; }
+        let root, root_valid = S::MsgpReadValue(map, 0);
+        if !root_valid || root.next != map.len { return [], false; }
+        if root.kind == S::MSGP_NIL { S::MsgpAppendMapHeader(yaml_encoded, 0); }
+        else { yaml_encoded.append(map); }
+    }
+    return x_yaml_from_msgp(yaml_encoded);
 }
 fn ToYaml(values: A::StringList&) -> u8[>..], bool {
     return x_yaml_from_msgp(A::ToMsgpStringList(values));

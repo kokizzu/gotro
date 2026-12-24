@@ -501,4 +501,32 @@ fn main() {
     let compound_key_map = X::AnyMapFinish(compound_key_builder);
     let _, compound_key_ok = X::AnyToYaml(compound_key_map);
     assert(!compound_key_ok);
+
+    var packed_nil = A::X { .. };
+    A::XSetNull(packed_nil);
+    let packed_nil_yaml, packed_nil_valid = X::ToYaml(packed_nil);
+    assert(packed_nil_valid && packed_nil_yaml == "[]\n");
+
+    var packed_empty = A::X { .. };
+    let packed_empty_yaml, packed_empty_valid = X::ToYaml(packed_empty);
+    assert(packed_empty_valid && packed_empty_yaml == "[]\n");
+
+    var packed_mixed = A::X { .. };
+    assert(X::AnyArrayFromJson(packed_mixed, "[-3,true,\"two\",[1,2],{\"name\":\"first\"}]"));
+    let packed_mixed_yaml, packed_mixed_valid = X::ToYaml(packed_mixed);
+    assert(packed_mixed_valid && packed_mixed_yaml == "- -3\n- true\n- two\n- - 1\n  - 2\n- name: first\n");
+
+    var msx_nil = A::MSX { .. };
+    X::MSXSetNull(msx_nil);
+    let msx_nil_yaml, msx_nil_valid = X::ToYaml(msx_nil);
+    assert(msx_nil_valid && msx_nil_yaml == "[]\n");
+
+    var msx_empty = A::MSX { .. };
+    let msx_empty_yaml, msx_empty_valid = X::ToYaml(msx_empty);
+    assert(msx_empty_valid && msx_empty_yaml == "[]\n");
+
+    var msx_mixed = A::MSX { .. };
+    assert(X::MSXFromJson(msx_mixed, "[null,{\"id\":7,\"tags\":[\"a\",2]}]"));
+    let msx_mixed_yaml, msx_mixed_valid = X::ToYaml(msx_mixed);
+    assert(msx_mixed_valid && msx_mixed_yaml == "- {}\n- id: 7\n  tags:\n  - a\n  - 2\n");
 }

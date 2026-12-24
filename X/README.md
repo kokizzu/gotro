@@ -428,6 +428,9 @@ and fixed-array views such as `fixed[..]`; empty slices serialize as `[]`.
 Dictionary keys use Go-compatible quoting and text order.
 Checked overloads for `X::AnyArray`, `A::MSX`, and packed `A::StringList` return
 the same YAML text as Go for supported values.
+For packed `A::X` and `A::MSX`, nil roots render as `[]`, matching Go's YAML
+marshaler; nil map entries in `A::MSX` render as `{}`. JSON and MessagePack
+continue to preserve those null states.
 Its `u8[:]` overload represents a string; use `X::AnyBinary` with
 `X::AnyToYaml` when the value should match Go's `[]byte` YAML sequence behavior.
 A fixed `u8[N]` value is ambiguous with a string slice in the native overload;

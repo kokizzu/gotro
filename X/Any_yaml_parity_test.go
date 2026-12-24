@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/kokizzu/gotro/A"
 )
 
 func anyYAMLFixtureValue(name string) any {
@@ -170,6 +172,12 @@ func TestToYamlTypedSliceParity(t *testing.T) {
 		{name: "empty-strings", value: []string{}, want: "[]\n"},
 		{name: "nested-slices", value: [][]int64{{1, 2}, {3, 4}}, want: "- - 1\n  - 2\n- - 3\n  - 4\n"},
 		{name: "nested-fixed-arrays", value: [2][2]int64{{1, 2}, {3, 4}}, want: "- - 1\n  - 2\n- - 3\n  - 4\n"},
+		{name: "packed-any-nil", value: A.X(nil), want: "[]\n"},
+		{name: "packed-any-empty", value: A.X{}, want: "[]\n"},
+		{name: "packed-any-mixed-nested", value: A.X{-3, true, "two", []any{int64(1), int64(2)}, map[string]any{"name": "first"}}, want: "- -3\n- true\n- two\n- - 1\n  - 2\n- name: first\n"},
+		{name: "packed-msx-nil", value: A.MSX(nil), want: "[]\n"},
+		{name: "packed-msx-empty", value: A.MSX{}, want: "[]\n"},
+		{name: "packed-msx-nil-map-and-nested-values", value: A.MSX{nil, map[string]any{"id": int64(7), "tags": []any{"a", int64(2)}}}, want: "- {}\n- id: 7\n  tags:\n  - a\n  - 2\n"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
