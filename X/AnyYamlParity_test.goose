@@ -335,6 +335,14 @@ fn main() {
     let binary_yaml, binary_valid = X::ToYaml(binary_value);
     assert(binary_valid && binary_yaml == "- 0\n- 255\n- 65\n");
 
+    var packed_strings = A::StringListFrom(["alpha", "true", "a:b"]);
+    let packed_yaml, packed_valid = X::ToYaml(packed_strings);
+    assert(packed_valid && packed_yaml == "- alpha\n- \"true\"\n- a:b\n");
+
+    var empty_packed_strings = A::NewStringList();
+    let empty_packed_yaml, empty_packed_valid = X::ToYaml(empty_packed_strings);
+    assert(empty_packed_valid && empty_packed_yaml == "[]\n");
+
     var string_map = dictionary<const u8[:], i64> {};
     string_map.insert("z", 2);
     string_map.insert("a", 1);

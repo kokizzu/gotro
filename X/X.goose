@@ -3781,6 +3781,9 @@ fn ToYaml(values: A::MSX&) -> u8[>..], bool {
     if !valid { return [], false; }
     return x_yaml_from_msgp(encoded);
 }
+fn ToYaml(values: A::StringList&) -> u8[>..], bool {
+    return x_yaml_from_msgp(A::ToMsgpStringList(values));
+}
 fn ToYaml(value: Any&) -> u8[>..], bool {
     return AnyToYaml(value);
 }

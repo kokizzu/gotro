@@ -426,8 +426,8 @@ spellings. Float32 and Float64 array elements use Go's typed-map number
 formatting. Native typed slices also serialize directly, including nested slices
 and fixed-array views such as `fixed[..]`; empty slices serialize as `[]`.
 Dictionary keys use Go-compatible quoting and text order.
-Checked overloads for `X::AnyArray` and `A::MSX` return the same YAML text as Go
-for supported values.
+Checked overloads for `X::AnyArray`, `A::MSX`, and packed `A::StringList` return
+the same YAML text as Go for supported values.
 Its `u8[:]` overload represents a string; use `X::AnyBinary` with
 `X::AnyToYaml` when the value should match Go's `[]byte` YAML sequence behavior.
 A fixed `u8[N]` value is ambiguous with a string slice in the native overload;
