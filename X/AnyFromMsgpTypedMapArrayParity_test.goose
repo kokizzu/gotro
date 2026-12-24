@@ -100,15 +100,19 @@ fn main() {
     assert(signed_decoded && signed_decoded[0] == "one" && signed_decoded[1] == "two");
     assert(signed_preserved && signed_preserved[0] == "old" && signed_preserved[1] == "value");
 
-    var nested_keep: i64[2][2] = [[9, 8], [7, 6]];
-    var nested_values = dictionary<const u8[:], i64[2][2]> {};
+    var nested_keep: i64[3][3] = [[9, 8, 7], [6, 5, 4], [3, 2, 1]];
+    var nested_values = dictionary<const u8[:], i64[3][3]> {};
     nested_values.insert("keep", nested_keep);
-    let nested_wire = "\x81\xA6values\x92\x92\xD3\x00\x00\x00\x00\x00\x00\x00\x01\xD3\x00\x00\x00\x00\x00\x00\x00\x02\x92\xD3\x00\x00\x00\x00\x00\x00\x00\x03\xD3\x00\x00\x00\x00\x00\x00\x00\x04";
+    let nested_wire = "\x81\xA6values\x93\x93\xD3\x00\x00\x00\x00\x00\x00\x00\x01\xD3\x00\x00\x00\x00\x00\x00\x00\x02\xD3\x00\x00\x00\x00\x00\x00\x00\x03\x93\xD3\x00\x00\x00\x00\x00\x00\x00\x04\xD3\x00\x00\x00\x00\x00\x00\x00\x05\xD3\x00\x00\x00\x00\x00\x00\x00\x06\x93\xD3\x00\x00\x00\x00\x00\x00\x00\x07\xD3\x00\x00\x00\x00\x00\x00\x00\x08\xD3\x00\x00\x00\x00\x00\x00\x00\x09";
     assert(X::FromMsgp(nested_wire, nested_values));
     let nested_decoded = nested_values.get("values");
     let nested_preserved = nested_values.get("keep");
-    assert(nested_decoded && nested_decoded[0][0] == 1 && nested_decoded[0][1] == 2 && nested_decoded[1][0] == 3 && nested_decoded[1][1] == 4);
-    assert(nested_preserved && nested_preserved[0][0] == 9 && nested_preserved[0][1] == 8 && nested_preserved[1][0] == 7 && nested_preserved[1][1] == 6);
+    assert(nested_decoded && nested_decoded[0][0] == 1 && nested_decoded[0][1] == 2 && nested_decoded[0][2] == 3);
+    assert(nested_decoded && nested_decoded[1][0] == 4 && nested_decoded[1][1] == 5 && nested_decoded[1][2] == 6);
+    assert(nested_decoded && nested_decoded[2][0] == 7 && nested_decoded[2][1] == 8 && nested_decoded[2][2] == 9);
+    assert(nested_preserved && nested_preserved[0][0] == 9 && nested_preserved[0][1] == 8 && nested_preserved[0][2] == 7);
+    assert(nested_preserved && nested_preserved[1][0] == 6 && nested_preserved[1][1] == 5 && nested_preserved[1][2] == 4);
+    assert(nested_preserved && nested_preserved[2][0] == 3 && nested_preserved[2][1] == 2 && nested_preserved[2][2] == 1);
 
     var short_values = dictionary<const u8[:], i64[2]> {};
     assert(X::FromMsgp("\x81\xA6values\x91\xD3\x00\x00\x00\x00\x00\x00\x00\x02", short_values));

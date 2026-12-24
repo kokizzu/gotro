@@ -39,7 +39,9 @@ ok := X.FromMsgp(`\x81\xa1A\x01`, &struct{ A int }{})
 Goose `X::FromMsgp` accepts `X::Any`, scalar booleans, signed/unsigned integer
 widths, Float32/64, resizable byte buffers, `X::AnyArray`, `A::MSX`, and native
 dictionaries with string, boolean, Float32/Float64, or signed/unsigned integer
-keys and scalar or string values plus fixed two-element arrays of those values.
+keys and scalar or string values plus fixed arrays of those values. Top-level
+fixed-array destinations also support any compile-time extent, including nested
+fixed arrays.
 Narrow integer conversions match Go's MessagePack decoder, including truncating
 casts; decoding consumes the first value and ignores trailing bytes. Goose
 cannot currently store a resizable typed slice as a native dictionary value;
@@ -52,6 +54,9 @@ explicit null state. Nil native-map roots clear the Goose dictionary, which
 also cannot distinguish nil from empty. For native dictionaries, successful
 entries merge into the existing map and duplicate keys keep the last value;
 entries decoded before a malformed later pair remain, matching Go's decoder.
+Fixed-array decoding preserves existing tail elements when the encoded array
+is shorter, rejects an overlong top-level array without changing the
+destination, and leaves the destination intact for MessagePack nil.
 String keys and values are views into the source buffer, so keep that buffer
 alive and unchanged while the dictionary uses them. Like Go, scalar destinations
 reset to zero on decode failure; incompatible root types leave existing

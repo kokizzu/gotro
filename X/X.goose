@@ -599,20 +599,20 @@ fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: f32) -> f32, bo
 fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: f64) -> f64, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
 fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: Any) -> Any, bool { return AnyFromMsgp(source); }
 
-recursive fn x_msgp_decode_dictionary_item<T>(source: const u8[:], type_hint: T[2]) -> T[2], bool {
+recursive fn x_msgp_decode_dictionary_item<T, i64 N>(source: const u8[:], type_hint: T[N]) -> T[N], bool {
     let value, valid = S::MsgpReadValue(source, 0);
-    if !valid { return default<T[2]>(), false; }
-    if value.kind == S::MSGP_NIL { return default<T[2]>(), true; }
+    if !valid { return default<T[N]>(), false; }
+    if value.kind == S::MSGP_NIL { return default<T[N]>(), true; }
     let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
-    if !header_valid { return default<T[2]>(), false; }
-    var decoded_values = default<T[2]>();
+    if !header_valid { return default<T[N]>(), false; }
+    var decoded_values = default<T[N]>();
     var cursor = cursor_start;
     for index in count {
         let item_value, item_valid = S::MsgpReadValue(source, cursor);
-        if !item_valid { return default<T[2]>(), false; }
-        if index < 2 {
+        if !item_valid { return default<T[N]>(), false; }
+        if index < N {
             let item, item_decoded = x_msgp_decode_dictionary_item(source[cursor..item_value.next], default<T>());
-            if !item_decoded { return default<T[2]>(), false; }
+            if !item_decoded { return default<T[N]>(), false; }
             decoded_values[index] = item;
         }
         cursor = item_value.next;
@@ -701,13 +701,14 @@ fn FromMsgp<V>(source: const u8[:], destination: dictionary<u64, V>&) -> bool {
     return x_from_msgp_typed_dictionary(source, destination);
 }
 
-// FromMsgp decodes into a two-element fixed array. Short arrays preserve the
-// destination tail, long arrays fail without mutation, and nil leaves it intact.
-fn FromMsgp<T>(source: const u8[:], destination: T[2]&) -> bool {
+// FromMsgp decodes into a fixed array of any compile-time extent. Short arrays
+// preserve the destination tail, long arrays fail without mutation, and nil
+// leaves it intact.
+fn FromMsgp<T, i64 N>(source: const u8[:], destination: T[N]&) -> bool {
     if source.len == 0 { return false; }
     if source[0] == 0xC0 { return true; }
     let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
-    if !header_valid || count > 2 { return false; }
+    if !header_valid || count > N { return false; }
     var cursor = cursor_start;
     for index in count {
         let item_value, item_valid = S::MsgpReadValue(source, cursor);

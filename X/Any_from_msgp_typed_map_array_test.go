@@ -72,9 +72,9 @@ func TestFromMsgpTypedMapFixedArrayShapeParity(t *testing.T) {
 }
 
 func TestFromMsgpTypedMapNestedFixedArrayParity(t *testing.T) {
-	wire, err := msgpack.Marshal(map[string][2][2]int64{"values": {{1, 2}, {3, 4}}})
+	wire, err := msgpack.Marshal(map[string][3][3]int64{"values": {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}})
 	if err != nil {
 		t.Fatalf("msgpack.Marshal nested fixed array map: %v", err)
 	}
-	checkFromMsgpMap(t, "nested-fixed-array", wire, map[string][2][2]int64{"keep": {{9, 8}, {7, 6}}})
+	checkFromMsgpMap(t, "nested-fixed-array", wire, map[string][3][3]int64{"keep": {{9, 8, 7}, {6, 5, 4}, {3, 2, 1}}})
 }

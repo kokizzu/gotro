@@ -40,9 +40,12 @@ function findGoose() {
       continue;
     }
     const version = spawnSync(candidate, ['version'], { encoding: 'utf8' });
-    if (version.status === 0 && /^goose\s+v/i.test(version.stdout.trim())) return candidate;
+    const versionOutput = version.stdout.trim();
+    if (version.status === 0 && /^goose\s+\S+\s+\(runtime\s+[^)]+\)$/i.test(versionOutput)) return candidate;
   }
-  throw new Error('Goose language compiler not found; set GOOSE_BIN or add the compiler to PATH');
+  throw new Error(
+    'Goose language compiler not found or failed its version check; set GOOSE_BIN or add the compiler to PATH',
+  );
 }
 
 const goose = findGoose();

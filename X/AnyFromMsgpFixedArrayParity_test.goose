@@ -47,4 +47,26 @@ fn main() {
     var trailing: i64[2] = [9, 8];
     assert(X::FromMsgp("\x92\x02\x03\x01", trailing));
     assert(trailing[0] == 2 && trailing[1] == 3);
+
+    var three: i64[3] = [9, 8, 7];
+    assert(X::FromMsgp("\x93\x01\x02\x03", three));
+    assert(three[0] == 1 && three[1] == 2 && three[2] == 3);
+
+    var short_three: i64[3] = [9, 8, 7];
+    assert(X::FromMsgp("\x92\x02\x03", short_three));
+    assert(short_three[0] == 2 && short_three[1] == 3 && short_three[2] == 7);
+
+    var long_three: i64[3] = [9, 8, 7];
+    assert(!X::FromMsgp("\x94\x02\x03\x04\x05", long_three));
+    assert(long_three[0] == 9 && long_three[1] == 8 && long_three[2] == 7);
+
+    var nested_three: i64[3][3] = [[9, 8, 7], [6, 5, 4], [3, 2, 1]];
+    assert(X::FromMsgp("\x93\x93\x01\x02\x03\x93\x04\x05\x06\x93\x07\x08\x09", nested_three));
+    assert(nested_three[0][0] == 1 && nested_three[0][1] == 2 && nested_three[0][2] == 3);
+    assert(nested_three[1][0] == 4 && nested_three[1][1] == 5 && nested_three[1][2] == 6);
+    assert(nested_three[2][0] == 7 && nested_three[2][1] == 8 && nested_three[2][2] == 9);
+
+    var four: i64[4] = [9, 8, 7, 6];
+    assert(X::FromMsgp("\x94\x01\x02\x03\x04", four));
+    assert(four[0] == 1 && four[1] == 2 && four[2] == 3 && four[3] == 4);
 }
