@@ -2,7 +2,7 @@ import std;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.16";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
-import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import tls from "./PgPoolTLS";
 import .PgPool;
 
 struct PgPoolHTTPState {

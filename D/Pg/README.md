@@ -305,7 +305,7 @@ let row_count, errors = Pg::Query(adapter, "SELECT unnest($1::bigint[])", params
 ```goose
 import http from "github.com/kaitk/goose-http@v0.5.16";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
-import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import tls from "./PgPoolTLS";
 import .PgPool;
 
 struct RequestState {
@@ -352,19 +352,14 @@ the HTTP event loop. Each later socket connection is nonblocking and tries
 those resolved addresses in order. The worker keeps that address set for its
 lifetime; restart the worker to pick up DNS changes. IP literals and Unix
 socket paths keep their existing direct-connect behavior.
-The blocking `Pg::Adapter` offers TLS 1.3 and TLS 1.2, allowing the server to
-select TLS 1.2 when it has no TLS 1.3 support. The event-loop pool still uses
-`goose-tls` and supports TLS 1.3 only. Compile probes show that `PgTls::feed`
-can be called while an `http::Reply` is live, a `PgTls::Conn` can be stored in
-the connection-slot array, and a pool-shaped value plus `PgTls::Config` can be
-returned as separate values. A config cannot be stored in an ordinary pool
-beside its resizable slot array, but a caller-owned root can hold copies of
-both. The remaining integration blocker is a package-root name collision:
-both `goose-tls` and `tlsgoose` expose `tls.goose`, and Goose requires the
-imported package name to match that file, so a root cannot import both sources
-under distinct aliases.
-Keep the event-loop pool TLS 1.3-only until an additive dependency arrangement
-can use `tlsgoose` without changing existing `goose-tls` imports.
+The blocking `Pg::Adapter` offers TLS 1.3 and TLS 1.2. The event-loop pool uses
+the Gotro-owned `PgPoolTLS` copy of `kaitk/goose-tls` v0.0.6, with TLS 1.2 and
+TLS 1.3 enabled for client connections. The copy keeps the upstream MIT and
+Apache-2.0 notices; its provenance and local protocol change are recorded in
+`D/Pg/PgPoolTLS/README.md`. Keeping the TLS source under a distinct local path
+avoids Goose's flat dependency-root collision with the blocking adapter's
+`tlsgoose` dependency. The event-loop handshake remains nonblocking and keeps
+the existing pool API and connection-slot layout.
 
 The pool opens connections as requests need them, queues requests when all
 slots are busy, and reconnects after idle peer closes. It supports one query

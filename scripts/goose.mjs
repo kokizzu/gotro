@@ -7494,15 +7494,15 @@ async function runPostgresIntegration() {
 async function runPostgresPoolIntegration() {
   const sockets = new Set();
   const counts = { sslRequest: 0, sslRefusal: 0, startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0, terminate: 0 };
-  const tlsCounts = { sslRequest: 0, plainStartups: 0, handshake: 0, startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0, terminate: 0 };
+  const tlsCounts = { sslRequest: 0, plainStartups: 0, handshake: 0, tls12: 0, tls13: 0, startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0, terminate: 0 };
   // The pool must connect to the resolved address while verifying TLS against
   // the original database hostname, not against that address.
   const tlsCertificate = testCertificate('postgres-pool', '127.0.0.2', ['LOCALHOST']);
   let tlsContext = nodeTls.createSecureContext({
     key: readFileSync(tlsCertificate.keyPath),
     cert: readFileSync(tlsCertificate.certificatePath),
-    minVersion: 'TLSv1.3',
-    maxVersion: 'TLSv1.3',
+    minVersion: 'TLSv1.2',
+    maxVersion: 'TLSv1.2',
   });
   let serverError = null;
   let ignoreExpectedTlsFailure = false;
@@ -7665,6 +7665,8 @@ async function runPostgresPoolIntegration() {
         if (!handshakeCounted) {
           handshakeCounted = true;
           tlsCounts.handshake++;
+          if (secured.getProtocol() === 'TLSv1.2') tlsCounts.tls12++;
+          if (secured.getProtocol() === 'TLSv1.3') tlsCounts.tls13++;
         }
         pending = Buffer.concat([pending, encryptedPlaintext]);
         if (!started) {
@@ -8000,10 +8002,17 @@ async function runPostgresPoolIntegration() {
       throw new Error(`PostgreSQL TLS pool HTTP server did not stop cleanly: ${childOutput}`);
     }
     if (tlsResult.code !== 0 || tlsCounts.sslRequest !== 1 || tlsCounts.handshake < 1
+        || tlsCounts.tls12 !== 1 || tlsCounts.tls13 !== 0
         || tlsCounts.startup !== 1 || tlsCounts.execute !== 1 || tlsCounts.sync !== 1
         || tlsCounts.terminate < 1 || serverError !== null) {
       throw new Error(`PostgreSQL pool TLS checks failed: result=${JSON.stringify(tlsResult)}, counts=${JSON.stringify(tlsCounts)}, peerError=${serverError?.message ?? 'none'}, output=${childOutput}`);
     }
+    tlsContext = nodeTls.createSecureContext({
+      key: readFileSync(tlsCertificate.keyPath),
+      cert: readFileSync(tlsCertificate.certificatePath),
+      minVersion: 'TLSv1.3',
+      maxVersion: 'TLSv1.3',
+    });
     await new Promise((resolve, reject) => {
       probe.once('error', reject);
       probe.listen(0, '127.0.0.1', resolve);
@@ -8060,6 +8069,7 @@ async function runPostgresPoolIntegration() {
       throw new Error(`PostgreSQL allow-mode HTTP server did not stop cleanly: ${childOutput}`);
     }
     if (allowResult.code !== 0 || tlsCounts.plainStartups !== 1 || tlsCounts.sslRequest !== 2
+        || tlsCounts.tls12 !== 1 || tlsCounts.tls13 !== 1
         || tlsCounts.handshake < 2 || tlsCounts.startup !== 2 || tlsCounts.execute !== 2
         || tlsCounts.sync !== 2 || tlsCounts.terminate < 2 || serverError !== null) {
       throw new Error(`PostgreSQL allow-mode plaintext/TLS checks failed: result=${JSON.stringify(allowResult)}, counts=${JSON.stringify(tlsCounts)}, peerError=${serverError?.message ?? 'none'}, output=${childOutput}`);

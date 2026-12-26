@@ -144,6 +144,7 @@ include make/z.mk
 include make/w2.mk
 include make/cache-cleanup.mk
 include make/goose-test-fixtures.mk
+include make/postgres-goose.mk
 
 # Shared Go/Goose coverage for scalar, nested map, and array getters.
 test-map-accessor-parity:
@@ -531,12 +532,6 @@ goose-test-clickhouse-migration: goose-fetch
 
 goose-test-clickhouse-http-pool: goose-fetch
 	node scripts/goose.mjs test-clickhouse-http-pool
-
-goose-test-postgres-integration: goose-fetch
-	node scripts/goose.mjs test-postgres-integration
-
-goose-test-postgres-pool: goose-fetch
-	node scripts/goose.mjs test-postgres-pool
 
 .PHONY: goose-test-meili-integration
 # Focused Meilisearch local HTTP peer integration for the Goose adapter.

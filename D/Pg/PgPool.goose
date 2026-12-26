@@ -4,11 +4,11 @@
 // the worker whose exchange waits on a socket owns it. A request that finds
 // no idle connection opens one, up to the pool's size, or waits in a queue
 // until one is handed back. A program imports .PgPool and declares
-// goose-http, goose-postgres, goose-hash, and goose-tls in its root file at
+// goose-http, goose-postgres, goose-hash, and PgPoolTLS in its root file at
 // the references this file names.
 //
 //   import http from "github.com/kaitk/goose-http@v0.5.16";
-//   import tls from "github.com/kaitk/goose-tls@v0.0.6";
+//   import tls from "./PgPoolTLS";
 //   import .PgPool;
 //
 //   var db = pg::pool(cfg, per_worker);        // in the worker, before serve
@@ -32,7 +32,7 @@ import std;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.16";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
-import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import tls from "./PgPoolTLS";
 
 // Each connection's buffer: the most one query's answer may take, and so
 // the longest message a pooled connection accepts.
