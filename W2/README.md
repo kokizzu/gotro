@@ -8,7 +8,7 @@ This framework aims to reduce common task that happened during backend API devel
 3. generate API documentation and API clients for different programming languages
 4. testable business logic (by untangling `domain/` and decorator/adapter/presentation)
 
-This codegen currently tied to Tarantool (for OLTP use cases), Clickhouse (for OLAP use cases), and Fiber (for web routes), and is tested for JSON REST/GraphQL transport, JavaScript REST clients, and API docs. You can create another generator for other databases, web frameworks, or API clients.
+W2's Go route generator targets Fiber by default. Its examples use Tarantool for OLTP and ClickHouse for OLAP. Opt-in Breeze v1 and v2 route emitters are also available; their comparison fixtures live in nested modules, and they leave the Fiber generator and root-module dependencies unchanged. W2 is tested for JSON REST/GraphQL transport, JavaScript REST clients, and API docs. You can create another generator for other databases, web frameworks, or API clients.
 
 ## FAQ
 
@@ -18,8 +18,8 @@ Why is it tied to [Tarantool](//www.tarantool.io/en/developers)?
 Why is it tied to [Clickhouse](//clickhouse.tech)?
 - because it's currently the fastest OLAP database (can do ~600K inserts per second).
 
-Why is it tied to [Fiber](//gofiber.io/)?
-- because it's currently the [fastest](//www.techempower.com/benchmarks/#section=data-r20&hw=ph&test=update&l=zijocf-sf) minimalist golang framework, ones that are faster but not more painful to use is C#'s [asp.net core](//learn.microsoft.com/en-us/aspnet/core/)
+Why is [Fiber](//gofiber.io/) the default web target?
+- `GenerateFiberAndCli` is the established W2 route generator. Opt-in Breeze v1 and v2 route emitters are also available; the Breeze fixtures compare their generated routes with Fiber while preserving the existing Fiber output. See [Optional Breeze route generation](#optional-breeze-route-generation).
 
 Can I replace the components/database (so instead of using Tarantool/Clickhouse/Fiber)?
 - yes, write your own codegen for database and api generator, it's possible
