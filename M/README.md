@@ -682,6 +682,11 @@ compiler does not allow it as a dictionary value type. For the behavior of
 strings and preserves each dynamic value. `M/M.goose` provides typed
 dictionary helpers, `X::Any` scalar/nested getter and encoder overloads, and
 JSON tree projections; it cannot inspect arbitrary runtime Go types.
+Go's `M.GenerateGooseStructMapperSource` is a separate generation-time path: it
+reads selected Go struct declarations and emits explicit Goose records and
+converters, without runtime reflection in Goose. Its supported tags and field
+shapes, including `omitempty` and `omitzero` limits, are documented in the
+[Goose port guide](../GOOSE.md#go-apis-without-a-direct-goose-counterpart).
 
 For mixed JSON objects and nested values, parse once with `S::JsonParseTree`.
 `M::JsonTreeGetNode` and `M::JsonTreeGetArrayNode` return nodes borrowing that
