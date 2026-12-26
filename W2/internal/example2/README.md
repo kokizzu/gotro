@@ -3,8 +3,7 @@
 How to use this template?
 - install the Go version required by this example's `go.mod`, then clone this repo with `--depth 1`
 - copy this `example2` directory to another folder (rename to `projectName`)
-- `go mod init projectName`
-- replace all word `github.com/kokizzu/gotro/W2/internal/example2` and `example2` with `projectName`
+- update the existing `go.mod` module directive and Go import paths to your new module path
 
 How to develop?
 - modify or create new `model/m*/*_tables.go`, then run `make orm` (will generate ORM), you may only add column/field at the end of model.
