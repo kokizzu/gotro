@@ -383,8 +383,12 @@ first, accepting a directory or an uncompressed ZIP file, then checks the
 common Unix zoneinfo directories. `LoadLocationFrom` accepts either source
 form, and `ParseLocationData` accepts TZif bytes directly. `UnixAtLocation`
 adds a resolved offset to produce local wall-clock seconds for the existing
-UTC formatters. `LocalOffsetAt` and `UnixAtLocal` use the platform C runtime
-for the machine's current local zone; the runtime retains its timezone data,
+UTC formatters. `ToIsoNanoStrAtLocation(unix_seconds, nanoseconds, location)`
+keeps seconds and subsecond nanoseconds separate to preserve Go's full
+`time.Time` range; it emits six-digit ISO fractional precision with trailing
+zeros omitted and rejects nanoseconds outside `[0, 1_000_000_000)`.
+`LocalOffsetAt` and `UnixAtLocal` use the platform C runtime for the machine's
+current local zone; the runtime retains its timezone data,
 so these calls do not reparse TZif files. Goose `UnixTo*` helpers and
 current-time formatters use this path, matching Go for TZif-based local zones.
 The FFI keeps the cached C path for file-backed zones and returns Go's UTC
