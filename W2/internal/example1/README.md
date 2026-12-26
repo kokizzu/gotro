@@ -2,7 +2,7 @@
 # Example gotro/W2 Project
 
 How to use this template?
-- install Go 1.16+ and clone this repo with `--depth 1` flag
+- install the Go version required by this example's `go.mod`, then clone this repo with `--depth 1`
 - copy this `example1` directory to another folder (rename to `projectName`)
 - `go mod init projectName`
 - replace all word `example1` and `example1` with `projectName`
@@ -53,7 +53,9 @@ outer files:
 make setup-deps
 
 # install reverse proxy
-make setup-webserver
+make setup-webserver-ubuntu # Linux
+# or
+make setup-webserver-mac # macOS
 
 # install dependencies for web frontend (Svelte with ESBuild): localhost:5500
 make webclient

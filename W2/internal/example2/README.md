@@ -1,14 +1,14 @@
 # Example2 gotro/W2 Project
 
 How to use this template?
-- install Go 1.16+ and clone this repo with `--depth 1` flag
+- install the Go version required by this example's `go.mod`, then clone this repo with `--depth 1`
 - copy this `example2` directory to another folder (rename to `projectName`)
 - `go mod init projectName`
 - replace all word `github.com/kokizzu/gotro/W2/internal/example2` and `example2` with `projectName`
 
 How to develop?
-- modify or create new `model/m*/*_tables.go`, then run `make gen-orm` (will generate ORM), you may only add column/field at the end of model.
-- create a new `*_In`, `*_Out`, `*_Url`, and the business logic methods inside `domain`, then run `make gen-route` (will generate routes and API docs).
+- modify or create new `model/m*/*_tables.go`, then run `make orm` (will generate ORM), you may only add column/field at the end of model.
+- create a new `*_In`, `*_Out`, `*_Url`, and the business logic methods inside `domain`, then run `make views` (will generate routes, views, and API docs).
 - create an integration/unit test to make sure that your code is correct
 ![image](https://user-images.githubusercontent.com/1061610/131266911-281090aa-f062-43eb-80cf-9ba561e019d2.png)
 
