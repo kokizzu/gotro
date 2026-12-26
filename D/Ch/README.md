@@ -145,10 +145,11 @@ members can reach the 64-level type-depth bound when their leaves are supported
 scalars, scalar arrays, or Maps with supported scalar or scalar-array values.
 Nested Map chains in those recursive Tuple fields use the iterative Map reader
 when their terminal leaves are supported scalars or scalar arrays. Array-of-Tuple
-members nested once more in a Tuple member are supported when the inner Tuple
-fields are scalars or scalar arrays. Those supported shapes can reach a fourth
-`Array(Tuple(...))` level; arbitrary deeper nested `Array(Tuple(...))` chains
-remain unsupported.
+fields use a bounded recursive decoder and may contain nested
+`Array(Tuple(...))` members through the 64-level overall type-depth limit. A
+five-level columnar fixture is verified against clickhouse-go. Tuple and Map
+members inside these arrays still need the supported leaf shapes described
+above.
 Arrays deeper than
 128 dimensions are not supported yet. Map values may be nested Maps or Tuples
 with supported fields, or arrays of supported tuples. Tuple-field Map chains
