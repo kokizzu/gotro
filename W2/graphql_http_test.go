@@ -78,6 +78,15 @@ func newGraphqlHTTPTestSchema(t *testing.T, greetCalls, userCalls, mutationCalls
 					return p.Args["value"], nil
 				},
 			},
+			"echoFloat": &graphql.Field{
+				Type: graphql.Float,
+				Args: graphql.FieldConfigArgument{
+					"value": &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.Float)},
+				},
+				Resolve: func(p graphql.ResolveParams) (any, error) {
+					return p.Args["value"], nil
+				},
+			},
 			"user": &graphql.Field{
 				Type: user,
 				Resolve: func(graphql.ResolveParams) (any, error) {
@@ -378,6 +387,69 @@ func TestGraphqlHTTPHandlerBooleanVariableCoercion(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestGraphqlHTTPHandlerScalarVariableCoercion(t *testing.T) {
+	var greets, mutations atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
+	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
+		Schema: schema,
+		Authorize: func(context.Context, GraphqlRequest) error {
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGraphqlHTTPHandler: %v", err)
+	}
+
+	cases := []struct {
+		name  string
+		query string
+		value any
+		want  any
+	}{
+		{name: "string from boolean", query: `query Coerce($value: String!) { greet(name: $value) }`, value: true, want: "Hello, true"},
+		{name: "string from number", query: `query Coerce($value: String!) { greet(name: $value) }`, value: 7, want: "Hello, 7"},
+		{name: "string from array", query: `query Coerce($value: String!) { greet(name: $value) }`, value: []any{"a", 2}, want: "Hello, [a 2]"},
+		{name: "string from object", query: `query Coerce($value: String!) { greet(name: $value) }`, value: map[string]any{"key": "value"}, want: "Hello, map[key:value]"},
+		{name: "int from boolean", query: `query Coerce($value: Int!) { echoInt(value: $value) }`, value: true, want: json.Number("1")},
+		{name: "int from fractional number", query: `query Coerce($value: Int!) { echoInt(value: $value) }`, value: 2.5, want: json.Number("2")},
+		{name: "int from fractional string", query: `query Coerce($value: Int!) { echoInt(value: $value) }`, value: "2.5", want: json.Number("2")},
+		{name: "float from boolean", query: `query Coerce($value: Float!) { echoFloat(value: $value) }`, value: true, want: json.Number("1")},
+		{name: "float from numeric string", query: `query Coerce($value: Float!) { echoFloat(value: $value) }`, value: "2.5", want: json.Number("2.5")},
+		{name: "id from boolean", query: `query Coerce($value: ID!) { echoID(value: $value) }`, value: true, want: "true"},
+		{name: "id from number", query: `query Coerce($value: ID!) { echoID(value: $value) }`, value: 2.5, want: "2.5"},
+		{name: "id from object", query: `query Coerce($value: ID!) { echoID(value: $value) }`, value: map[string]any{"key": "value"}, want: "map[key:value]"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{
+				"query":     test.query,
+				"variables": map[string]any{"value": test.value},
+			})
+			if err != nil {
+				t.Fatalf("marshal request: %v", err)
+			}
+			ctx := context.WithValue(context.Background(), graphqlHTTPTestContextKey{}, "caller")
+			response := postGraphqlRequest(handler, string(body), ctx)
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%q", response.Code, response.Body.String())
+			}
+			payload := decodeGraphqlResponse(t, response)
+			if errors, ok := payload["errors"].([]any); ok && len(errors) > 0 {
+				t.Fatalf("unexpected GraphQL errors: %#v", errors)
+			}
+			data, ok := payload["data"].(map[string]any)
+			if !ok || len(data) != 1 {
+				t.Fatalf("data = %#v, want one field", payload["data"])
+			}
+			for _, got := range data {
+				if got != test.want {
+					t.Fatalf("coerced value = %#v, want %#v; body=%q", got, test.want, response.Body.String())
+				}
+			}
+		})
 	}
 }
 

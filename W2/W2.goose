@@ -10381,6 +10381,24 @@ fn graphql_json_boolean_coerce(value: json::Node?) -> bool {
     }
 }
 
+fn graphql_json_number_coerce(value: json::Node?) -> f64, bool {
+    guard value else { return 0.0, false; }
+    match value.val {
+        Bool bool_value => { return if bool_value.v { 1.0 } else { 0.0 }, true; },
+        Int => {
+            let number, valid = json::as_i64(value);
+            return number, valid;
+        },
+        Num => { return json::as_f64(value); },
+        Str => {
+            let text, valid = json::as_string(value);
+            if !valid { return 0.0, false; }
+            return S::AsF(text);
+        },
+        _ => { return 0.0, false; },
+    }
+}
+
 recursive fn graphql_json_value_matches_type(
     source: const u8[:], nodes: const GraphqlNode[:], type_node: i64, value: json::Node?,
     models: const ModelSpec[:], depth: i64,
@@ -10412,21 +10430,31 @@ recursive fn graphql_json_value_matches_type(
     }
     if nodes[type_node].Kind != GraphqlNodeKind.NamedType { return false; }
     let named_type = graphql_ast_node_name(source, nodes, type_node);
-    if named_type == "String" {
-        match value.val { Str => { return true; }, _ => { return false; } }
-    }
+    if named_type == "String" { return true; }
     if named_type == "Boolean" {
         return true;
     }
     if named_type == "Float" {
-        match value.val { Int => { return true; }, Num => { return true; }, _ => { return false; } }
+        let _, valid = graphql_json_number_coerce(value);
+        return valid;
     }
     if named_type == "ID" {
-        match value.val { Int => { return true; }, Str => { return true; }, _ => { return false; } }
+        match value.val {
+            Null => { return false; },
+            Bool _ => { return true; },
+            Int _ => { return true; },
+            Str _ => { return true; },
+            Obj _ => { return true; },
+            Arr _ => { return true; },
+            Num _ => {
+                let number, valid = json::as_f64(value);
+                return valid && number >= -9223372036854775808.0 && number < 9223372036854775808.0;
+            },
+        }
     }
     if named_type == "Int" {
-        let integer, valid = json::as_i64(value);
-        return valid && integer >= -2147483648 && integer <= 2147483647;
+        let number, valid = graphql_json_number_coerce(value);
+        return valid && !(number < -2147483648.0 || number > 2147483647.0);
     }
     let model_index = graphql_input_model_index(named_type, models);
     if model_index >= 0 { return graphql_json_model_value_matches(value, model_index, models, depth + 1); }
@@ -11361,8 +11389,8 @@ fn GraphqlHTTPSelectAndValidateOperation(
     return GraphqlHTTPSelectAndValidateOperationWithError(request, config, nodes, operation_index, error_message);
 }
 
-// GraphqlVariableIDText converts one JSON-variable ID into the exact string
-// seen by an ID resolver. Integer values up to uint64 are formatted in decimal.
+// GraphqlVariableIDText converts one string or numeric JSON-variable ID to text.
+// Integer tokens through uint64 remain exact; decimal/exponent tokens use f64 formatting.
 fn GraphqlVariableIDText(variables_json: const u8[:], variable_name: const u8[:], text: u8[>..]&) -> bool {
     text = [];
     let variables, parsed = X::AnyFromJsonExact(variables_json);
@@ -11386,6 +11414,12 @@ fn GraphqlVariableIDText(variables_json: const u8[:], variable_name: const u8[:]
         let number_text, valid = X::AnyAsJsonNumber(value);
         if valid && number_text == "-0" {
             text.append("0");
+            return true;
+        }
+        if valid {
+            let number, number_valid = S::AsF(number_text);
+            if !number_valid { return false; }
+            text.append(X::ToS(number));
             return true;
         }
     }

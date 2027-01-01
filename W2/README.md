@@ -320,14 +320,21 @@ nested fields, and ignored extra variable keys. Goose checks model input field
 names, scalar/list value shapes, nested model values, and duplicate or unknown
 fields in query literals; the raw-JSON variables variant checks corresponding
 object shapes too. These helpers validate inputs but do not return normalized or
-coerced argument values.
+coerced argument values. For built-in scalar variables, validation accepts the
+same coercible JSON categories as `gql-go/graphql`: String and ID accept any
+non-null JSON value; Int accepts booleans, numbers, and numeric strings within
+the signed 32-bit range; Float accepts booleans, numbers, and numeric strings;
+Boolean accepts the same boolean, string, and numeric categories described
+below. Goose resolver callbacks still receive raw JSON values, so applications
+must perform the corresponding conversion before using them.
 `W2.GraphqlValidateOperationFieldsWithVariablesJSON` accepts the raw JSON text
 and preserves signed and unsigned 64-bit integer tokens for numeric `ID`
 variables, including values through `uint64`. `W2.GraphqlVariableIDText` reads
-one string or integer ID variable from that same raw JSON and returns its exact
-string form for a resolver. The parsed-node validator cannot recover an
-oversized integer after the standard JSON parser has rounded it; numeric IDs
-beyond `uint64` should be sent as strings.
+one string or numeric ID variable from that same raw JSON; it preserves integer
+tokens through `uint64` and formats decimal/exponent values as floating-point
+text. The parsed-node validator cannot recover an oversized integer after the
+standard JSON parser has rounded it; numeric IDs beyond `uint64` should be sent
+as strings.
 Both field validators check the built-in `@include` and `@skip` directives,
 including their locations, required Boolean `if` argument, variable type rules,
 and duplicate use on one location. Boolean directive variables follow
@@ -389,8 +396,10 @@ executor also checks the group it receives before invoking that group's
 resolver. These variants require byte-identical argument value spellings and
 do not return normalized or coerced argument values. Call the field validator
 first, then let the application callback decode the validated arguments.
-`Int` values use GraphQL's signed 32-bit range. `ID` accepts strings and JSON
-integer nodes. For raw request text, use
+`Int` values use GraphQL's signed 32-bit range after gql-go-compatible numeric
+coercion, including truncation when a fractional number is converted during
+Go execution. `ID` accepts values that gql-go stringifies, including strings,
+booleans, numbers, arrays, and objects. For raw request text, use
 `GraphqlValidateOperationFieldsWithVariablesJSON` and
 `GraphqlVariableIDText` to preserve integer tokens through `uint64`; the
 parsed-node validator cannot recover tokens above `int64` after `std/json`

@@ -568,6 +568,10 @@ fn main() {
     assert(exact_id_text == "-9223372036854775808");
     assert(W2::GraphqlVariableIDText("{\"userId\":-0}", "userId", exact_id_text));
     assert(exact_id_text == "0");
+    assert(W2::GraphqlVariableIDText("{\"userId\":2.5}", "userId", exact_id_text));
+    assert(exact_id_text == "2.5");
+    assert(W2::GraphqlVariableIDText("{\"userId\":1.0}", "userId", exact_id_text));
+    assert(exact_id_text == "1");
     assert(graphql_test_variables_json_valid(
         "query IdentifierWithDirective($userId: ID!, $show: Boolean!) { greet(userId: $userId) @include(if: $show) { count } }",
         schema, "{\"userId\":18446744073709551615,\"show\":true}",
@@ -576,7 +580,7 @@ fn main() {
         "query Identifier($userId: ID!) { greet(userId: $userId) { count } }", schema,
         "{\"userId\":18446744073709551616}",
     ));
-    assert(!graphql_test_variables_json_valid(
+    assert(graphql_test_variables_json_valid(
         "query Identifier($userId: ID!) { greet(userId: $userId) { count } }", schema,
         "{\"userId\":1.5}",
     ));
@@ -585,10 +589,7 @@ fn main() {
         "null",
         "{\"limit\":null,\"names\":[]}",
         "{\"limit\":5,\"names\":[\"Ada\",3]}",
-        "{\"limit\":5.5,\"names\":[]}",
         "{\"limit\":2147483648,\"names\":[]}",
-        "{\"limit\":5,\"names\":[],\"userId\":1.0,\"score\":2.0}",
-        "{\"limit\":5,\"names\":[],\"score\":\"1.5\"}",
         "[]",
     ] {
         assert(!graphql_test_variables_valid(variables_query, schema, invalid_variables));
@@ -625,6 +626,43 @@ fn main() {
     assert(graphql_test_visit_boolean_directives("{\"condition\":2}", "included"));
     assert(graphql_test_visit_boolean_directives("{\"condition\":{}}", "skipped"));
     assert(graphql_test_visit_boolean_directives("{\"condition\":[]}", "skipped"));
+
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: String!) { greet(name: $value) { count } }", schema, "{\"value\":true}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: String!) { greet(name: $value) { count } }", schema, "{\"value\":7}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: String!) { greet(name: $value) { count } }", schema, "{\"value\":[\"a\",2]}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: String!) { greet(name: $value) { count } }", schema, "{\"value\":{\"key\":\"value\"}}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: Int!) { greet(limit: $value) { count } }", schema, "{\"value\":true}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: Int!) { greet(limit: $value) { count } }", schema, "{\"value\":2.5}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: Int!) { greet(limit: $value) { count } }", schema, "{\"value\":\"2.5\"}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: Float!) { greet(score: $value) { count } }", schema, "{\"value\":true}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: Float!) { greet(score: $value) { count } }", schema, "{\"value\":\"2.5\"}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: ID!) { greet(userId: $value) { count } }", schema, "{\"value\":true}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: ID!) { greet(userId: $value) { count } }", schema, "{\"value\":2.5}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Coerce($value: ID!) { greet(userId: $value) { count } }", schema, "{\"value\":{\"key\":\"value\"}}",
+    ));
 
     let default_directive_source = "query Default($show: Boolean = false) { first: greet @include(if: $show) { count } second: greet @skip(if: $show) { count } }";
     var default_directive_fields = A::NewStringList();
