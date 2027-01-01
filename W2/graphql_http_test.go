@@ -271,6 +271,8 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 		{name: "operation selection", query: `query First { user { name } } query Second { user { name } }`, want: "Must provide operation name if query contains multiple operations."},
 		{name: "duplicate operation names without selection", query: `query Same { profile(limit: 1) { name } } query Same { profile(limit: 1) { name } }`, want: `There can only be one operation named "Same".`},
 		{name: "duplicate selected operation name", operationName: "Same", query: `query Same { profile(limit: 1) { name } } query Same { profile(limit: 1) { name } }`, want: `There can only be one operation named "Same".`},
+		{name: "duplicate fragment names without selection", query: `query Good { ...Same } fragment Same on Query { profile(limit: 1) { name } } fragment Same on Query { profile(limit: 1) { name } }`, want: `There can only be one fragment named "Same".`},
+		{name: "duplicate unreferenced fragment names with selection", operationName: "Good", query: `query Good { profile(limit: 1) { name } } fragment Same on Query { profile(limit: 1) { name } } fragment Same on Query { profile(limit: 1) { name } }`, want: `There can only be one fragment named "Same".`},
 		{name: "undefined variable", query: `query Greeting { greet(name: $name) }`, want: `Variable "$name" is not defined by operation "Greeting".`},
 		{name: "undefined variable in anonymous operation", query: `{ greet(name: $name) }`, want: `Variable "$name" is not defined.`},
 		{name: "undefined variable in referenced fragment", query: `query Greeting { ...GreetingFragment } fragment GreetingFragment on Query { greet(name: $name) }`, want: `Variable "$name" is not defined by operation "Greeting".`},

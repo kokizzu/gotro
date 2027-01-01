@@ -1598,6 +1598,16 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query Good { ...Same } fragment Same on Query { profile(limit: 1) { name } } fragment Same on Query { profile(limit: 1) { name } }\"}",
+        "There can only be one fragment named \\\"Same\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } fragment Same on Query { profile(limit: 1) { name } } fragment Same on Query { profile(limit: 1) { name } }\",\"operationName\":\"Good\"}",
+        "There can only be one fragment named \\\"Same\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query { profile(limit: 1) { name } } fragment Unused on Query { missing }\"}",
         "Cannot query field \\\"missing\\\" on type \\\"Query\\\".",
     ));
