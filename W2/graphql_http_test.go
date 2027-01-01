@@ -261,10 +261,11 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 	}
 
 	cases := []struct {
-		name      string
-		query     string
-		variables map[string]any
-		want      string
+		name          string
+		query         string
+		operationName string
+		variables     map[string]any
+		want          string
 	}{
 		{name: "syntax", query: `{ greet(`, want: "Syntax Error GraphQL request (1:9) Expected Name, found EOF\n\n1: { greet(\n           ^\n"},
 		{name: "operation selection", query: `query First { user { name } } query Second { user { name } }`, want: "Must provide operation name if query contains multiple operations."},
@@ -275,6 +276,7 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 		{name: "unused variable in anonymous operation", query: `query ($unused: String) { profile(limit: 1) { name } }`, want: `Variable "$unused" is never used.`},
 		{name: "unused variable despite referenced fragment", query: `query Greeting($limit: Int = 1, $unused: String) { ...GreetingFragment } fragment GreetingFragment on Query { profile(limit: $limit) { name } }`, want: `Variable "$unused" is never used in operation "Greeting".`},
 		{name: "unused fragment", query: `query { profile(limit: 1) { name } } fragment Unused on Query { greet(name: "Ada") }`, want: `Fragment "Unused" is never used.`},
+		{name: "invalid unselected operation", operationName: "Good", query: `query Good { profile(limit: 1) { name } } query Bad { missing }`, want: `Cannot query field "missing" on type "Query".`},
 		{name: "unknown field", query: `{ missing }`, want: `Cannot query field "missing" on type "Query".`},
 		{name: "input value", query: `{ greet(name: 5) }`, want: "Argument \"name\" has invalid value 5.\nExpected type \"String\", found 5."},
 		{name: "variable value", query: `query Greeting($name: String!) { greet(name: $name) }`, variables: map[string]any{}, want: `Variable "$name" of required type "String!" was not provided.`},
@@ -304,6 +306,9 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			body := `{"query":` + mustJSONString(t, test.query)
+			if test.operationName != "" {
+				body += `,"operationName":` + mustJSONString(t, test.operationName)
+			}
 			if test.variables != nil {
 				variables, err := json.Marshal(test.variables)
 				if err != nil {

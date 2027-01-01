@@ -11341,6 +11341,26 @@ fn graphql_http_directive_validation_diagnostic(
 
 // graphql_http_select_and_validate_operation returns a validated document tree
 // or a public stage-level diagnostic. The operation index is -1 on failure.
+fn graphql_http_document_field_validation_diagnostic(
+    source: const u8[:], nodes: const GraphqlNode[:], selected_operation: i64, config: GeneratorConfig,
+) -> u8[>..] {
+    if nodes.len == 0 || nodes[0].Kind != GraphqlNodeKind.Document { return []; }
+    var definition = nodes[0].FirstChild;
+    var visited = 0;
+    while definition >= 0 && visited < nodes.len {
+        if definition >= nodes.len { return []; }
+        if nodes[definition].Kind == GraphqlNodeKind.Operation && definition != selected_operation &&
+            !graphql_validate_operation_field_shapes(source, nodes, definition, config) {
+            let message = graphql_http_field_validation_diagnostic(source, nodes, definition, config);
+            if message.len > 0 { return message; }
+            return "GraphQL field or selection validation failed";
+        }
+        definition = nodes[definition].NextSibling;
+        visited++;
+    }
+    return [];
+}
+
 fn graphql_http_select_and_validate_operation(
     request: const GraphqlHTTPRequest&,
     config:  GeneratorConfig,
@@ -11364,6 +11384,10 @@ fn graphql_http_select_and_validate_operation(
             return [], -1, "GraphQL operation selection failed", false;
         }
     }
+    let document_field_error = graphql_http_document_field_validation_diagnostic(
+        request.Query, parsed_nodes, selected_operation, config,
+    );
+    if document_field_error.len > 0 { return [], -1, document_field_error, false; }
     let valid, validation_error = graphql_validate_operation_fields_with_variables_json(
         request.Query, parsed_nodes, selected_operation, config, request.VariablesJson,
     );

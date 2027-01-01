@@ -1583,6 +1583,11 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad { missing }\",\"operationName\":\"Good\"}",
+        "Cannot query field \\\"missing\\\" on type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query Profile($limit: Int!) { profile(limit: $limit) { name } }\",\"variables\":{\"limit\":\"no\"}}",
         "Variable \\\"$limit\\\" got invalid value \\\"no\\\".\\nExpected type \\\"Int\\\", found \\\"no\\\".",
     ));
