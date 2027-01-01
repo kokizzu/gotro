@@ -500,5 +500,177 @@ fn main() {
     assert(A::StringListLen(nested_default_fields) == 2);
     assert(A::StringListAt(nested_default_fields, 0) == "displayName" && A::StringListAt(nested_default_fields, 1) == "active");
 
-    print("W2 GraphQL parser/input/field/variable/directive validator, root/nested visitors, and root execution: ok");
+    let object_source = "query Object { user { name: displayName friend { city problem } denied invalid badErrors } }";
+    let object_nodes, object_parsed = W2::GraphqlParseDocument(object_source);
+    assert(object_parsed);
+    let object_operation, object_selected = W2::GraphqlSelectOperation(object_source, object_nodes, "", false);
+    assert(object_selected);
+    var object_field = -1;
+    for node_index in object_nodes.len {
+        if object_nodes[node_index].Kind == W2::GraphqlNodeKind.Field &&
+            object_source[object_nodes[node_index].NameStart..object_nodes[node_index].NameEnd] == "user" {
+            object_field = node_index;
+            break;
+        }
+    }
+    assert(object_field >= 0);
+    var object_selection = -1;
+    for node_index in object_nodes.len {
+        if object_nodes[node_index].Kind == W2::GraphqlNodeKind.SelectionSet && object_nodes[node_index].Parent == object_field {
+            object_selection = node_index;
+            break;
+        }
+    }
+    assert(object_selection >= 0);
+    var object_resolver_calls = 0;
+    var object_json:   u8[>..] = [];
+    var object_errors: u8[>..] = [];
+    let object_executed = W2::GraphqlExecuteObjectFields(object_source, object_nodes, object_operation, object_selection, "User", null, "[\"user\"]", object_json, object_errors) { source, nodes, response_key, field_index, variables, path, field_json, field_errors =>
+        object_resolver_calls++;
+        if response_key == "name" {
+            assert(path == "[\"user\",\"name\"]");
+            field_json.append("\"Ada\"");
+            field_errors.append("[]");
+            W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+        } else if response_key == "friend" {
+            assert(path == "[\"user\",\"friend\"]");
+            var friend_selection = -1;
+            for node_index in nodes.len {
+                if nodes[node_index].Kind == W2::GraphqlNodeKind.SelectionSet && nodes[node_index].Parent == field_index {
+                    friend_selection = node_index;
+                    break;
+                }
+            }
+            assert(friend_selection >= 0);
+            let friend_executed = W2::GraphqlExecuteObjectFields(source, nodes, object_operation, friend_selection, "Friend", variables, path, field_json, field_errors) { child_source, child_nodes, child_key, child_field, child_variables, child_path, child_json, child_errors =>
+                if child_key == "city" {
+                    child_json.append("\"Oslo\"");
+                    child_errors.append("[]");
+                    W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+                } else {
+                    assert(child_key == "problem" && child_path == "[\"user\",\"friend\",\"problem\"]");
+                    W2::GraphqlResolverStatus { ErrorMessage: "offline", HasError: true }
+                }
+            };
+            assert(!friend_executed.HasError);
+            W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+        } else if response_key == "denied" {
+            assert(path == "[\"user\",\"denied\"]");
+            W2::GraphqlResolverStatus { ErrorMessage: "forbidden", HasError: true }
+        } else if response_key == "invalid" {
+            assert(response_key == "invalid" && path == "[\"user\",\"invalid\"]");
+            field_json.append("{broken");
+            field_errors.append("[]");
+            W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+        } else {
+            assert(response_key == "badErrors" && path == "[\"user\",\"badErrors\"]");
+            field_json.append("42");
+            field_errors.append("not-json");
+            W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+        }
+    };
+    assert(!object_executed.HasError);
+    assert(object_resolver_calls == 5);
+    assert(object_json == "{\"name\":\"Ada\",\"friend\":{\"city\":\"Oslo\",\"problem\":null},\"denied\":null,\"invalid\":null,\"badErrors\":null}");
+    assert(object_errors == "[{\"message\":\"offline\",\"path\":[\"user\",\"friend\",\"problem\"]},{\"message\":\"forbidden\",\"path\":[\"user\",\"denied\"]},{\"message\":\"resolver returned invalid JSON\",\"path\":[\"user\",\"invalid\"]},{\"message\":\"resolver returned invalid nested errors\",\"path\":[\"user\",\"badErrors\"]}]");
+
+    let nested_root_source = "query NestedRoot { user { friend { problem } } rootFail }";
+    let nested_root_nodes, nested_root_parsed = W2::GraphqlParseDocument(nested_root_source);
+    assert(nested_root_parsed);
+    let nested_root_operation, nested_root_selected = W2::GraphqlSelectOperation(nested_root_source, nested_root_nodes, "", false);
+    assert(nested_root_selected);
+    var nested_root_response: u8[>..] = [];
+    let nested_root_status = W2::GraphqlExecuteRootFieldsWithNestedErrors(nested_root_source, nested_root_nodes, nested_root_operation, null, nested_root_response) { source, nodes, response_key, field_index, variables, path, field_json, field_errors =>
+        if response_key == "rootFail" {
+            W2::GraphqlResolverStatus { ErrorMessage: "root failed", HasError: true }
+        } else {
+            assert(response_key == "user" && path == "[\"user\"]");
+            var user_selection = -1;
+            for node_index in nodes.len {
+                if nodes[node_index].Kind == W2::GraphqlNodeKind.SelectionSet && nodes[node_index].Parent == field_index {
+                    user_selection = node_index;
+                    break;
+                }
+            }
+            assert(user_selection >= 0);
+            let user_status = W2::GraphqlExecuteObjectFields(source, nodes, nested_root_operation, user_selection, "User", variables, path, field_json, field_errors) { user_source, user_nodes, user_key, user_field, user_variables, user_path, user_json, user_errors =>
+                assert(user_key == "friend");
+                var friend_selection = -1;
+                for node_index in user_nodes.len {
+                    if user_nodes[node_index].Kind == W2::GraphqlNodeKind.SelectionSet && user_nodes[node_index].Parent == user_field {
+                        friend_selection = node_index;
+                        break;
+                    }
+                }
+                assert(friend_selection >= 0);
+                let friend_status = W2::GraphqlExecuteObjectFields(user_source, user_nodes, nested_root_operation, friend_selection, "Friend", user_variables, user_path, user_json, user_errors) { friend_source, friend_nodes, friend_key, friend_field, friend_variables, friend_path, friend_json, friend_errors =>
+                    assert(friend_key == "problem" && friend_path == "[\"user\",\"friend\",\"problem\"]");
+                    W2::GraphqlResolverStatus { ErrorMessage: "offline", HasError: true }
+                };
+                assert(!friend_status.HasError);
+                W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+            };
+            assert(!user_status.HasError);
+            W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+        }
+    };
+    assert(!nested_root_status.HasError);
+    assert(nested_root_response == "{\"data\":{\"user\":{\"friend\":{\"problem\":null}},\"rootFail\":null},\"errors\":[{\"message\":\"offline\",\"path\":[\"user\",\"friend\",\"problem\"]},{\"message\":\"root failed\",\"path\":[\"rootFail\"]}]}");
+
+    var nested_duplicate_calls = 0;
+    var nested_duplicate_response: u8[>..] = [];
+    let nested_duplicate_status = W2::GraphqlExecuteRootFieldsWithNestedErrors(duplicate_source, duplicate_nodes, duplicate_operation, null, nested_duplicate_response) { source, nodes, response_key, field_index, variables, path, field_json, field_errors =>
+        nested_duplicate_calls++;
+        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+    };
+    assert(nested_duplicate_status.HasError && nested_duplicate_calls == 0);
+    assert(nested_duplicate_response == "{\"errors\":[{\"message\":\"duplicate root response key is unsupported\"}]}");
+
+    let duplicate_object_source = "query DuplicateObject { user { same: displayName same: active } }";
+    let duplicate_object_nodes, duplicate_object_parsed = W2::GraphqlParseDocument(duplicate_object_source);
+    assert(duplicate_object_parsed);
+    let duplicate_object_operation, duplicate_object_selected = W2::GraphqlSelectOperation(duplicate_object_source, duplicate_object_nodes, "", false);
+    assert(duplicate_object_selected);
+    var duplicate_object_field = -1;
+    for node_index in duplicate_object_nodes.len {
+        if duplicate_object_nodes[node_index].Kind == W2::GraphqlNodeKind.Field &&
+            duplicate_object_source[duplicate_object_nodes[node_index].NameStart..duplicate_object_nodes[node_index].NameEnd] == "user" {
+            duplicate_object_field = node_index;
+            break;
+        }
+    }
+    assert(duplicate_object_field >= 0);
+    var duplicate_object_selection = -1;
+    for node_index in duplicate_object_nodes.len {
+        if duplicate_object_nodes[node_index].Kind == W2::GraphqlNodeKind.SelectionSet && duplicate_object_nodes[node_index].Parent == duplicate_object_field {
+            duplicate_object_selection = node_index;
+            break;
+        }
+    }
+    assert(duplicate_object_selection >= 0);
+    var duplicate_object_calls = 0;
+    var duplicate_object_json:   u8[>..] = [];
+    var duplicate_object_errors: u8[>..] = [];
+    let duplicate_object_executed = W2::GraphqlExecuteObjectFields(duplicate_object_source, duplicate_object_nodes, duplicate_object_operation, duplicate_object_selection, "User", null, "[\"user\"]", duplicate_object_json, duplicate_object_errors) { source, nodes, key, field_index, variables, path, field_json, field_errors =>
+        duplicate_object_calls++;
+        field_json.append("null");
+        field_errors.append("[]");
+        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+    };
+    assert(duplicate_object_executed.HasError && duplicate_object_calls == 0);
+    assert(duplicate_object_executed.ErrorMessage == "duplicate object response key is unsupported");
+    assert(duplicate_object_json == "null" && duplicate_object_errors == "[]");
+
+    var invalid_path_calls = 0;
+    var invalid_path_json:   u8[>..] = [];
+    var invalid_path_errors: u8[>..] = [];
+    let invalid_path_executed = W2::GraphqlExecuteObjectFields(object_source, object_nodes, object_operation, object_selection, "User", null, "{}", invalid_path_json, invalid_path_errors) { source, nodes, key, field_index, variables, path, field_json, field_errors =>
+        invalid_path_calls++;
+        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+    };
+    assert(invalid_path_executed.HasError && invalid_path_calls == 0);
+    assert(invalid_path_executed.ErrorMessage == "invalid GraphQL response path");
+    assert(invalid_path_json == "null" && invalid_path_errors == "[]");
+
+    print("W2 GraphQL parser/input/field/variable/directive validation, visitors, and root/object execution: ok");
 }

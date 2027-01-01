@@ -317,9 +317,15 @@ after field/schema validation; nested selections remain the field resolver's
 responsibility, and a callback returning false stops traversal.
 `W2.GraphqlVisitObjectSelectionFields` does the same for one nested object
 selection, matching inline/named fragment type conditions against the supplied
-model name. A resolver can use it to project only selected child fields; it
-still owns constructing each child value and recursively handling deeper
-selections.
+model name. A resolver can use it to project only selected child fields.
+`W2.GraphqlExecuteObjectFields` assembles those selected fields into caller-owned
+JSON and error buffers. Its callback receives the absolute response path and
+per-field output buffers, so it can call the object executor recursively.
+Resolver failures and malformed JSON become `null` fields with `errors` paths;
+nested error arrays are propagated with their existing absolute paths. The
+object executor rejects duplicate response keys before invoking any resolver.
+Call the field validator first. List projection remains pending; use the root
+variant below to aggregate nested errors.
 `W2.GraphqlExecuteRootFields` uses a typed resolver callback to invoke each
 selected root field and assemble a compact GraphQL `data` response. A resolver
 returns one complete JSON value or an error; errors produce `null` for that
@@ -328,15 +334,20 @@ JSON is reported the same way. Call the field validator first. The callback
 still owns nested-field projection, argument coercion, application context, and
 resolver-specific behavior. Repeated response keys are rejected because this
 root executor does not merge equivalent GraphQL field selections.
+`W2.GraphqlExecuteRootFieldsWithNestedErrors` is the buffer-based root variant.
+Its callback receives the absolute response path and per-field output buffers,
+so an object resolver can call `GraphqlExecuteObjectFields`; nested errors then
+appear in the final root response. Use this variant when executing nested
+objects. It also rejects duplicate root response keys before calling resolvers.
 `Int` values use GraphQL's signed 32-bit range. `ID` accepts strings and JSON
 integer nodes; values above the signed 64-bit range should currently be sent
 as strings because `std/json` widens those integer tokens to floats.
 Model-typed input arguments and custom input objects remain unsupported. The
-helpers do not return a normalized/coerced value map or execute nested
-selections. The Goose HTTP handler is still incomplete: matching the Go handler
-also requires request parsing, body/depth limits, authorization, context-aware
-resolver dispatch, nested field execution, and boundary-status behavior. The
-current supported handler bridge remains
+helpers do not return a normalized/coerced value map. The Goose HTTP handler is
+still incomplete: matching the Go handler also requires request parsing,
+body/depth limits, authorization, context-aware resolver dispatch, list
+projection, and boundary-status behavior. The current supported handler bridge
+remains
 `NewGraphqlHTTPHandler` with generated Go resolvers calling Goose HTTP routes
 while the native Goose execution path is built and verified.
 

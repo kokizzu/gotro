@@ -9682,6 +9682,12 @@ struct GraphqlRootFieldResult {
     HasError:     bool,
 }
 
+// GraphqlResolverStatus reports whether one GraphQL field resolver failed.
+struct GraphqlResolverStatus {
+    ErrorMessage: const u8[:],
+    HasError:     bool,
+}
+
 fn graphql_ast_add_node(nodes: GraphqlNode[>..]&, kind: GraphqlNodeKind, parent: i64, start: i64) -> i64 {
     let index = nodes.len;
     nodes.push(GraphqlNode {
@@ -10619,6 +10625,210 @@ fn graphql_append_root_execution_error(
     errors.append(",\"path\":[");
     errors.append(X::ToJson(response_key));
     errors.append("]}");
+}
+
+fn graphql_json_array_value_valid(value: const u8[:]) -> bool {
+    if value.len < 2 || value[0] != '[' || value[value.len - 1] != ']' { return false; }
+    return graphql_root_json_value_valid(value);
+}
+
+fn graphql_append_response_path(path: u8[>..]&, path_prefix: const u8[:], response_key: const u8[:]) -> bool {
+    if !graphql_json_array_value_valid(path_prefix) { return false; }
+    path.append(path_prefix[..path_prefix.len - 1]);
+    var has_prefix_items = false;
+    for byte in path_prefix[1..path_prefix.len - 1] {
+        if byte != ' ' && byte != '\t' && byte != '\r' && byte != '\n' {
+            has_prefix_items = true;
+            break;
+        }
+    }
+    if has_prefix_items { path.push(','); }
+    path.append(X::ToJson(response_key));
+    path.push(']');
+    return true;
+}
+
+fn graphql_append_nested_execution_errors(errors: u8[>..]&, nested_errors: const u8[:]) -> bool {
+    if nested_errors.len == 0 || nested_errors == "[]" { return true; }
+    if !graphql_json_array_value_valid(nested_errors) { return false; }
+    let first = nested_errors[1];
+    let last = nested_errors[nested_errors.len - 2];
+    if first == ' ' || first == '\t' || first == '\r' || first == '\n' ||
+        last == ' ' || last == '\t' || last == '\r' || last == '\n' { return false; }
+    if errors.len > 1 { errors.push(','); }
+    errors.append(nested_errors[1..nested_errors.len - 1]);
+    return true;
+}
+
+fn graphql_append_object_execution_error(
+    errors: u8[>..]&, message: const u8[:], path: const u8[:],
+) {
+    if errors.len > 1 { errors.push(','); }
+    errors.append("{\"message\":");
+    errors.append(X::ToJson(message));
+    errors.append(",\"path\":");
+    errors.append(path);
+    errors.push('}');
+}
+
+// GraphqlExecuteObjectFields assembles one selected object's fields through a
+// resolver callback. The callback receives caller-owned JSON/error buffers and
+// the absolute response path, so it can safely execute another object selection
+// into those same buffers. The error buffer must be empty or a compact JSON
+// array. Call
+// GraphqlValidateOperationFields first. path_prefix is a JSON array of response
+// path segments, normally the parent's path; pass [] at the operation root.
+// Repeated response keys are rejected until field merging is implemented.
+fn GraphqlExecuteObjectFields<Resolver: fn(
+    const u8[:], const GraphqlNode[:], const u8[:], i64, json::Node?, const u8[:], u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, selection: i64,
+    object_type: const u8[:], variables: json::Node?, path_prefix: const u8[:],
+    object_json: u8[>..]&, errors_json: u8[>..]&,
+) -> GraphqlResolverStatus {
+    object_json = [];
+    errors_json = [];
+    if !graphql_json_array_value_valid(path_prefix) {
+        object_json.append("null");
+        errors_json.append("[]");
+        return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL response path", HasError: true };
+    }
+    var response_keys = A::NewStringList();
+    var duplicate_key = false;
+    let unique = GraphqlVisitObjectSelectionFields(source, nodes, operation, selection, object_type, variables) { key, field =>
+        if A::StringListContains(response_keys, key) { duplicate_key = true; }
+        else { A::StringListPush(response_keys, key); }
+        !duplicate_key
+    };
+    if duplicate_key || !unique {
+        object_json.append("null");
+        errors_json.append("[]");
+        let message = if duplicate_key { "duplicate object response key is unsupported" } else { "invalid GraphQL object selection" };
+        return GraphqlResolverStatus { ErrorMessage: message, HasError: true };
+    }
+
+    object_json.push('{');
+    errors_json.push('[');
+    var field_count = 0;
+    let visited = GraphqlVisitObjectSelectionFields(source, nodes, operation, selection, object_type, variables) { key, field =>
+        var path: u8[>..] = [];
+        let path_valid = graphql_append_response_path(path, path_prefix, key);
+        assert(path_valid);
+        if field_count > 0 { object_json.push(','); }
+        object_json.append(X::ToJson(key));
+        object_json.push(':');
+        field_count++;
+
+        var field_json:   u8[>..] = [];
+        var field_errors: u8[>..] = [];
+        let result = Resolver(source, nodes, key, field, variables, path, field_json, field_errors);
+        let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
+        if result.HasError {
+            object_json.append("null");
+            graphql_append_object_execution_error(errors_json, message, path);
+        } else if !graphql_root_json_value_valid(field_json) {
+            object_json.append("null");
+            graphql_append_object_execution_error(errors_json, "resolver returned invalid JSON", path);
+        } else if field_errors.len > 0 && !graphql_json_array_value_valid(field_errors) {
+            object_json.append("null");
+            graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", path);
+        } else if field_errors.len > 2 && !graphql_append_nested_execution_errors(errors_json, field_errors) {
+            object_json.append("null");
+            graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", path);
+        } else {
+            object_json.append(field_json);
+        }
+        true
+    };
+    if !visited {
+        object_json = [];
+        errors_json = [];
+        object_json.append("null");
+        errors_json.append("[]");
+        return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL object selection", HasError: true };
+    }
+    object_json.push('}');
+    errors_json.push(']');
+    return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
+}
+
+// GraphqlExecuteRootFieldsWithNestedErrors is the buffer-based root executor.
+// The callback receives a root response path and caller-owned field buffers;
+// object resolvers can call GraphqlExecuteObjectFields to project nested data
+// and return its error array. Call GraphqlValidateOperationFields first.
+fn GraphqlExecuteRootFieldsWithNestedErrors<Resolver: fn(
+    const u8[:], const GraphqlNode[:], const u8[:], i64, json::Node?, const u8[:], u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    source:   const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
+    response: u8[>..]&,
+) -> GraphqlResolverStatus {
+    response = [];
+    var response_keys = A::NewStringList();
+    var duplicate_key = false;
+    let unique = GraphqlVisitOperationRootFields(source, nodes, operation, variables) { key, field =>
+        if A::StringListContains(response_keys, key) { duplicate_key = true; }
+        else { A::StringListPush(response_keys, key); }
+        !duplicate_key
+    };
+    if duplicate_key {
+        response.append("{\"errors\":[{\"message\":\"duplicate root response key is unsupported\"}]}");
+        return GraphqlResolverStatus { ErrorMessage: "duplicate root response key is unsupported", HasError: true };
+    }
+    if !unique {
+        response.append("{\"errors\":[{\"message\":\"invalid GraphQL operation\"}]}");
+        return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL operation", HasError: true };
+    }
+
+    var data:   u8[>..] = [];
+    var errors: u8[>..] = [];
+    errors.push('[');
+    var field_count = 0;
+    let visited = GraphqlVisitOperationRootFields(source, nodes, operation, variables) { key, field =>
+        var path: u8[>..] = [];
+        let path_valid = graphql_append_response_path(path, "[]", key);
+        assert(path_valid);
+        if field_count > 0 { data.push(','); }
+        data.append(X::ToJson(key));
+        data.push(':');
+        field_count++;
+
+        var field_json:   u8[>..] = [];
+        var field_errors: u8[>..] = [];
+        let result = Resolver(source, nodes, key, field, variables, path, field_json, field_errors);
+        let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
+        if result.HasError {
+            data.append("null");
+            graphql_append_object_execution_error(errors, message, path);
+        } else if !graphql_root_json_value_valid(field_json) {
+            data.append("null");
+            graphql_append_object_execution_error(errors, "resolver returned invalid JSON", path);
+        } else if field_errors.len > 0 && !graphql_json_array_value_valid(field_errors) {
+            data.append("null");
+            graphql_append_object_execution_error(errors, "resolver returned invalid nested errors", path);
+        } else if field_errors.len > 2 && !graphql_append_nested_execution_errors(errors, field_errors) {
+            data.append("null");
+            graphql_append_object_execution_error(errors, "resolver returned invalid nested errors", path);
+        } else {
+            data.append(field_json);
+        }
+        true
+    };
+    if !visited {
+        response = [];
+        response.append("{\"errors\":[{\"message\":\"invalid GraphQL operation\"}]}");
+        return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL operation", HasError: true };
+    }
+
+    errors.push(']');
+    response.append("{\"data\":{");
+    response.append(data);
+    response.push('}');
+    if errors.len > 2 {
+        response.append(",\"errors\":");
+        response.append(errors);
+    }
+    response.push('}');
+    return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
 }
 
 // GraphqlExecuteRootFields assembles a GraphQL data/errors response by calling
