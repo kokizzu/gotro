@@ -10578,18 +10578,40 @@ fn graphql_validate_operation_fields_with_variables_json(
         return false, error_message;
     }
     if !graphql_validate_operation_field_shapes(source, nodes, operation_index, config) {
-        let diagnostic = graphql_http_field_validation_diagnostic(source, nodes, operation_index, config);
-        if diagnostic.len > 0 { error_message.append(diagnostic); }
+        var field_position = -1;
+        let field_diagnostic = graphql_http_field_validation_diagnostic(
+            source, nodes, operation_index, config, field_position,
+        );
+        var selection_diagnostic: u8[>..] = [];
+        var selection_position = -1;
+        graphql_http_operation_selection_validation_diagnostic(
+            source, nodes, operation_index, config, selection_diagnostic, selection_position,
+        );
+        var directive_position = -1;
+        let directive_diagnostic = graphql_http_directive_validation_diagnostic(
+            source, nodes, operation_index, variables, directive_position,
+        );
+        var first_diagnostic: u8[>..] = [];
+        var first_position = -1;
+        if field_diagnostic.len > 0 {
+            first_diagnostic = copy(field_diagnostic);
+            first_position = field_position;
+        }
+        if selection_diagnostic.len > 0 && selection_position >= 0 &&
+            (first_position < 0 || selection_position < first_position) {
+            first_diagnostic = copy(selection_diagnostic);
+            first_position = selection_position;
+        }
+        if directive_diagnostic.len > 0 && directive_position >= 0 &&
+            (first_position < 0 || directive_position < first_position) {
+            first_diagnostic = copy(directive_diagnostic);
+            first_position = directive_position;
+        }
+        if first_diagnostic.len > 0 { error_message.append(first_diagnostic); }
         else {
-            let selection_diagnostic = graphql_http_operation_selection_validation_diagnostic(
-                source, nodes, operation_index, config,
-            );
-            if selection_diagnostic.len > 0 { error_message.append(selection_diagnostic); }
-            else {
-                let undefined_variable = graphql_http_undefined_variable_diagnostic(source, nodes, operation_index);
-                if undefined_variable.len > 0 { error_message.append(undefined_variable); }
-                else { error_message.append("GraphQL field or selection validation failed"); }
-            }
+            let undefined_variable = graphql_http_undefined_variable_diagnostic(source, nodes, operation_index);
+            if undefined_variable.len > 0 { error_message.append(undefined_variable); }
+            else { error_message.append("GraphQL field or selection validation failed"); }
         }
         return false, error_message;
     }
@@ -10617,7 +10639,10 @@ fn graphql_validate_operation_fields_with_variables_json(
         return false, error_message;
     }
     if !graphql_validate_operation_directives(source, nodes, operation_index, variables) {
-        let diagnostic = graphql_http_directive_validation_diagnostic(source, nodes, operation_index, variables);
+        var directive_position = -1;
+        let diagnostic = graphql_http_directive_validation_diagnostic(
+            source, nodes, operation_index, variables, directive_position,
+        );
         if diagnostic.len > 0 { error_message.append(diagnostic); }
         else { error_message.append("GraphQL directive validation failed"); }
         return false, error_message;
@@ -10990,8 +11015,10 @@ fn graphql_http_argument_suggestions(name: const u8[:], fields: const StructFiel
 }
 
 fn graphql_http_field_validation_diagnostic(
-    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
+    source:              const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
+    diagnostic_position: i64&,
 ) -> u8[>..] {
+    diagnostic_position = -1;
     if operation_index < 0 || operation_index >= nodes.len { return []; }
     let operation = nodes[operation_index].Operation;
     if operation != GraphqlOperationKind.Query && operation != GraphqlOperationKind.Mutation { return []; }
@@ -10999,9 +11026,7 @@ fn graphql_http_field_validation_diagnostic(
     let selection = graphql_ast_child_kind(nodes, operation_index, GraphqlNodeKind.SelectionSet);
     if selection < 0 { return []; }
     var field_node = nodes[selection].FirstChild;
-    // Keep detailed text tied to the sole selected root field; broader
-    // failures retain the generic stage message rather than guessing order.
-    if field_node < 0 || nodes[field_node].NextSibling >= 0 { return []; }
+    if field_node < 0 { return []; }
     var visited = 0;
     while field_node >= 0 && visited < nodes.len {
         if field_node >= nodes.len { return []; }
@@ -11016,6 +11041,7 @@ fn graphql_http_field_validation_diagnostic(
                     message.append("\" on type \"");
                     message.append(root_type);
                     message.append("\".");
+                    diagnostic_position = nodes[field_node].Start;
                     return message;
                 }
                 if graphql_ast_child_kind(nodes, field_node, GraphqlNodeKind.SelectionSet) < 0 &&
@@ -11030,6 +11056,7 @@ fn graphql_http_field_validation_diagnostic(
                         message.append("\" of type \"");
                         message.append(config.Routes[route_index].Name);
                         message.append("Out\" must have a sub selection.");
+                        diagnostic_position = nodes[field_node].Start;
                         return message;
                     }
                 let fields = config.Routes[route_index].InputFields;
@@ -11061,6 +11088,7 @@ fn graphql_http_field_validation_diagnostic(
                                 message.append(suggestions);
                                 message.push('?');
                             }
+                            diagnostic_position = nodes[argument].Start;
                             return message;
                         } else {
                             let input = fields[input_index];
@@ -11083,6 +11111,7 @@ fn graphql_http_field_validation_diagnostic(
                                     message.append("\" used in position expecting type \"");
                                     message.append(expected_type);
                                     message.append("\".");
+                                    diagnostic_position = nodes[argument].Start;
                                     return message;
                                 }
                                 if input.IsArray || graphql_model_index_for_field(input, config.Models, "") >= 0 { return []; }
@@ -11098,6 +11127,7 @@ fn graphql_http_field_validation_diagnostic(
                                 message.append("\", found ");
                                 message.append(value);
                                 message.push('.');
+                                diagnostic_position = nodes[argument].Start;
                                 return message;
                             }
                         }
@@ -11193,7 +11223,7 @@ fn graphql_http_directive_location_is_valid(name: const u8[:], location: const u
 
 recursive fn graphql_http_directive_validation_diagnostic_tree(
     source:            const u8[:], nodes: const GraphqlNode[:], document: i64, operation_index: i64, current: i64,
-    visited_fragments: i64[>..]&, message: u8[>..]&, depth: i64,
+    visited_fragments: i64[>..]&, message: u8[>..]&, diagnostic_position: i64&, depth: i64,
 ) -> bool {
     if depth > 128 || current < 0 || current >= nodes.len { return false; }
     let node = nodes[current];
@@ -11208,6 +11238,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                 message.append("\" may not be used on ");
                 message.append(location);
                 message.push('.');
+                diagnostic_position = node.Start;
                 return true;
             }
             if (name == "include" || name == "skip") && graphql_http_directive_location_is_valid(name, location) {
@@ -11251,11 +11282,13 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                         message.append(suggestions);
                         message.push('?');
                     }
+                    diagnostic_position = node.Start;
                     return true;
                 }
                 if duplicate_if_argument {
                     message = [];
                     message.append("There can be only one argument named \"if\".");
+                    diagnostic_position = node.Start;
                     return true;
                 }
                 if !has_if_argument && node.FirstChild < 0 {
@@ -11263,6 +11296,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                     message.append("Directive \"@");
                     message.append(name);
                     message.append("\" argument \"if\" of type \"Boolean!\" is required but not provided.");
+                    diagnostic_position = node.Start;
                     return true;
                 }
                 if if_argument_node >= 0 {
@@ -11285,6 +11319,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                             message.append("\" of type \"");
                             message.append(source[nodes[type_node].Start..nodes[type_node].End]);
                             message.append("\" used in position expecting type \"Boolean!\".");
+                            diagnostic_position = node.Start;
                             return true;
                         }
                     } else if !graphql_directive_boolean_value_matches(source, nodes, operation_index, value_node) {
@@ -11296,6 +11331,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                         message.append(".\nExpected type \"Boolean\", found ");
                         message.append(value);
                         message.push('.');
+                        diagnostic_position = node.Start;
                         return true;
                     }
                 }
@@ -11305,6 +11341,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
             message.append("Unknown directive \"");
             message.append(name);
             message.append("\".");
+            diagnostic_position = node.Start;
             return true;
         }
     }
@@ -11313,7 +11350,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
     while child >= 0 && visited < nodes.len {
         if child >= nodes.len { return false; }
         if graphql_http_directive_validation_diagnostic_tree(
-            source, nodes, document, operation_index, child, visited_fragments, message, depth + 1,
+            source, nodes, document, operation_index, child, visited_fragments, message, diagnostic_position, depth + 1,
         ) { return true; }
         child = nodes[child].NextSibling;
         visited++;
@@ -11327,20 +11364,21 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
         }
         visited_fragments.push(fragment);
         return graphql_http_directive_validation_diagnostic_tree(
-            source, nodes, document, operation_index, fragment, visited_fragments, message, depth + 1,
+            source, nodes, document, operation_index, fragment, visited_fragments, message, diagnostic_position, depth + 1,
         );
     }
     return false;
 }
 
 fn graphql_http_directive_validation_diagnostic(
-    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, variables: json::Node?,
+    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, variables: json::Node?, diagnostic_position: i64&,
 ) -> u8[>..] {
     if operation_index < 0 || operation_index >= nodes.len { return []; }
+    diagnostic_position = -1;
     var visited_fragments: i64[>..] = [];
     var unknown_directive: u8[>..]  = [];
     if graphql_http_directive_validation_diagnostic_tree(
-        source, nodes, 0, operation_index, operation_index, visited_fragments, unknown_directive, 0,
+        source, nodes, 0, operation_index, operation_index, visited_fragments, unknown_directive, diagnostic_position, 0,
     ) { return unknown_directive; }
     for directive in nodes.len {
         if nodes[directive].Kind != GraphqlNodeKind.Directive ||
@@ -11370,6 +11408,7 @@ fn graphql_http_directive_validation_diagnostic(
                         message.append(suggestions);
                         message.push('?');
                     }
+                    diagnostic_position = nodes[directive].Start;
                     return message;
                 }
             }
@@ -11394,6 +11433,7 @@ fn graphql_http_directive_validation_diagnostic(
         message.append(".\nExpected type \"Boolean\", found ");
         message.append(value);
         message.push('.');
+        diagnostic_position = nodes[directive].Start;
         return message;
     }
     return [];
@@ -11433,7 +11473,7 @@ fn graphql_http_impossible_fragment_spread_diagnostic(
 recursive fn graphql_http_object_field_validation_diagnostic(
     source:  const u8[:], nodes: const GraphqlNode[:], document: i64, selection: i64,
     fields:  const StructField[:], model_fields: bool, models: const ModelSpec[:], object_type: const u8[:], depth: i64,
-    message: u8[>..]&,
+    message: u8[>..]&, diagnostic_position: i64&,
 ) {
     if message.len > 0 || depth > 128 || selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return; }
     var child = nodes[selection].FirstChild;
@@ -11455,6 +11495,7 @@ recursive fn graphql_http_object_field_validation_diagnostic(
                     message.append("\" on type \"");
                     message.append(graph_type);
                     message.append("\".");
+                    diagnostic_position = node.Start;
                     return;
                 } else if nested >= 0 {
                     let parent_model_name = if model_fields { object_type } else { "" };
@@ -11462,7 +11503,7 @@ recursive fn graphql_http_object_field_validation_diagnostic(
                     if model_index >= 0 {
                         graphql_http_object_field_validation_diagnostic(
                             source, nodes, document, nested, models[model_index].Fields, true, models,
-                            models[model_index].Name, depth + 1, message,
+                            models[model_index].Name, depth + 1, message, diagnostic_position,
                         );
                         if message.len > 0 { return; }
                     }
@@ -11475,11 +11516,13 @@ recursive fn graphql_http_object_field_validation_diagnostic(
                     message = graphql_http_impossible_fragment_spread_diagnostic(
                         "", object_type, model_fields, graphql_ast_node_name(source, nodes, condition),
                     );
+                    diagnostic_position = node.Start;
                     return;
                 }
                 if graphql_inline_type_matches(source, nodes, condition, object_type, true) {
                     graphql_http_object_field_validation_diagnostic(
-                        source, nodes, document, nested, fields, model_fields, models, object_type, depth + 1, message,
+                        source, nodes, document, nested, fields, model_fields, models, object_type, depth + 1,
+                        message, diagnostic_position,
                     );
                     if message.len > 0 { return; }
                 }
@@ -11494,12 +11537,13 @@ recursive fn graphql_http_object_field_validation_diagnostic(
                         graphql_ast_node_name(source, nodes, child), object_type, model_fields,
                         graphql_ast_node_name(source, nodes, fragment_type_node),
                     );
+                    diagnostic_position = node.Start;
                     return;
                 }
                 let fragment_selection = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.SelectionSet);
                 graphql_http_object_field_validation_diagnostic(
                     source, nodes, document, fragment_selection, fields, model_fields, models, object_type, depth + 1,
-                    message,
+                    message, diagnostic_position,
                 );
                 if message.len > 0 { return; }
             }
@@ -11510,8 +11554,9 @@ recursive fn graphql_http_object_field_validation_diagnostic(
 }
 
 recursive fn graphql_http_root_field_validation_diagnostic(
-    source: const u8[:], nodes: const GraphqlNode[:], document: i64, selection: i64,
-    config: GeneratorConfig, operation: GraphqlOperationKind, root_type: const u8[:], depth: i64, message: u8[>..]&,
+    source:  const u8[:], nodes: const GraphqlNode[:], document: i64, selection: i64,
+    config:  GeneratorConfig, operation: GraphqlOperationKind, root_type: const u8[:], depth: i64,
+    message: u8[>..]&, diagnostic_position: i64&,
 ) {
     if message.len > 0 || depth > 128 || selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return; }
     var child = nodes[selection].FirstChild;
@@ -11530,6 +11575,7 @@ recursive fn graphql_http_root_field_validation_diagnostic(
                     message.append("\" on type \"");
                     message.append(root_type);
                     message.append("\".");
+                    diagnostic_position = node.Start;
                     return;
                 } else if nested >= 0 {
                     var result_type: u8[>..] = [];
@@ -11537,7 +11583,7 @@ recursive fn graphql_http_root_field_validation_diagnostic(
                     result_type.append("Out");
                     graphql_http_object_field_validation_diagnostic(
                         source, nodes, document, nested, config.Routes[route_index].OutputFields, false,
-                        config.Models, result_type, depth + 1, message,
+                        config.Models, result_type, depth + 1, message, diagnostic_position,
                     );
                     if message.len > 0 { return; }
                 }
@@ -11549,11 +11595,13 @@ recursive fn graphql_http_root_field_validation_diagnostic(
                     message = graphql_http_impossible_fragment_spread_diagnostic(
                         "", root_type, false, graphql_ast_node_name(source, nodes, condition),
                     );
+                    diagnostic_position = node.Start;
                     return;
                 }
                 if graphql_inline_type_matches(source, nodes, condition, root_type, false) {
                     graphql_http_root_field_validation_diagnostic(
-                        source, nodes, document, nested, config, operation, root_type, depth + 1, message,
+                        source, nodes, document, nested, config, operation, root_type, depth + 1,
+                        message, diagnostic_position,
                     );
                     if message.len > 0 { return; }
                 }
@@ -11568,11 +11616,13 @@ recursive fn graphql_http_root_field_validation_diagnostic(
                         graphql_ast_node_name(source, nodes, child), root_type, false,
                         graphql_ast_node_name(source, nodes, fragment_type_node),
                     );
+                    diagnostic_position = node.Start;
                     return;
                 }
                 let fragment_selection = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.SelectionSet);
                 graphql_http_root_field_validation_diagnostic(
-                    source, nodes, document, fragment_selection, config, operation, root_type, depth + 1, message,
+                    source, nodes, document, fragment_selection, config, operation, root_type, depth + 1,
+                    message, diagnostic_position,
                 );
                 if message.len > 0 { return; }
             }
@@ -11583,16 +11633,19 @@ recursive fn graphql_http_root_field_validation_diagnostic(
 }
 
 fn graphql_http_operation_selection_validation_diagnostic(
-    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
-) -> u8[>..] {
-    if operation_index < 0 || operation_index >= nodes.len || nodes[operation_index].Kind != GraphqlNodeKind.Operation { return []; }
+    source:  const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
+    message: u8[>..]&, diagnostic_position: i64&,
+) {
+    message = [];
+    diagnostic_position = -1;
+    if operation_index < 0 || operation_index >= nodes.len || nodes[operation_index].Kind != GraphqlNodeKind.Operation { return; }
     let operation = nodes[operation_index].Operation;
-    if operation != GraphqlOperationKind.Query && operation != GraphqlOperationKind.Mutation { return []; }
+    if operation != GraphqlOperationKind.Query && operation != GraphqlOperationKind.Mutation { return; }
     let root_type = if operation == GraphqlOperationKind.Mutation { "Mutation" } else { "Query" };
     let selection = graphql_ast_child_kind(nodes, operation_index, GraphqlNodeKind.SelectionSet);
-    var message: u8[>..] = [];
-    graphql_http_root_field_validation_diagnostic(source, nodes, 0, selection, config, operation, root_type, 0, message);
-    return message;
+    graphql_http_root_field_validation_diagnostic(
+        source, nodes, 0, selection, config, operation, root_type, 0, message, diagnostic_position,
+    );
 }
 
 fn graphql_http_unreferenced_fragment_field_validation_diagnostic(
@@ -11612,7 +11665,10 @@ fn graphql_http_unreferenced_fragment_field_validation_diagnostic(
                 let operation = if condition == "Mutation" { GraphqlOperationKind.Mutation } else { GraphqlOperationKind.Query };
                 if !graphql_validate_merged_selection_tree(source, nodes, selection, config, operation, condition) {
                     var message: u8[>..] = [];
-                    graphql_http_root_field_validation_diagnostic(source, nodes, 0, selection, config, operation, condition, 0, message);
+                    var diagnostic_position = -1;
+                    graphql_http_root_field_validation_diagnostic(
+                        source, nodes, 0, selection, config, operation, condition, 0, message, diagnostic_position,
+                    );
                     if message.len > 0 { return message; }
                     return "GraphQL field or selection validation failed";
                 }
@@ -11629,9 +11685,10 @@ fn graphql_http_unreferenced_fragment_field_validation_diagnostic(
                             config.Models, route_type, 0,
                         ) {
                             var message: u8[>..] = [];
+                            var diagnostic_position = -1;
                             graphql_http_object_field_validation_diagnostic(
                                 source, nodes, 0, selection, config.Routes[route_index].OutputFields, false,
-                                config.Models, route_type, 0, message,
+                                config.Models, route_type, 0, message, diagnostic_position,
                             );
                             if message.len > 0 { return message; }
                             return "GraphQL field or selection validation failed";
@@ -11646,8 +11703,10 @@ fn graphql_http_unreferenced_fragment_field_validation_diagnostic(
                             source, nodes, 0, selection, model.Fields, true, config.Models, model.Name, 0,
                         ) {
                             var message: u8[>..] = [];
+                            var diagnostic_position = -1;
                             graphql_http_object_field_validation_diagnostic(
-                                source, nodes, 0, selection, model.Fields, true, config.Models, model.Name, 0, message,
+                                source, nodes, 0, selection, model.Fields, true, config.Models, model.Name, 0,
+                                message, diagnostic_position,
                             );
                             if message.len > 0 { return message; }
                             return "GraphQL field or selection validation failed";
@@ -11679,10 +11738,36 @@ fn graphql_http_document_validation_diagnostic(
         }
         if nodes[definition].Kind == GraphqlNodeKind.Operation && definition != selected_operation &&
             !graphql_validate_operation_field_shapes(source, nodes, definition, config) {
-            let message = graphql_http_field_validation_diagnostic(source, nodes, definition, config);
-            if message.len > 0 { return message; }
-            let selection_diagnostic = graphql_http_operation_selection_validation_diagnostic(source, nodes, definition, config);
-            if selection_diagnostic.len > 0 { return selection_diagnostic; }
+            var field_position = -1;
+            let field_diagnostic = graphql_http_field_validation_diagnostic(
+                source, nodes, definition, config, field_position,
+            );
+            var selection_diagnostic: u8[>..] = [];
+            var selection_position = -1;
+            graphql_http_operation_selection_validation_diagnostic(
+                source, nodes, definition, config, selection_diagnostic, selection_position,
+            );
+            var directive_position = -1;
+            let directive_diagnostic = graphql_http_directive_validation_diagnostic(
+                source, nodes, definition, null, directive_position,
+            );
+            var first_diagnostic: u8[>..] = [];
+            var first_position = -1;
+            if field_diagnostic.len > 0 {
+                first_diagnostic = copy(field_diagnostic);
+                first_position = field_position;
+            }
+            if selection_diagnostic.len > 0 && selection_position >= 0 &&
+                (first_position < 0 || selection_position < first_position) {
+                first_diagnostic = copy(selection_diagnostic);
+                first_position = selection_position;
+            }
+            if directive_diagnostic.len > 0 && directive_position >= 0 &&
+                (first_position < 0 || directive_position < first_position) {
+                first_diagnostic = copy(directive_diagnostic);
+                first_position = directive_position;
+            }
+            if first_diagnostic.len > 0 { return first_diagnostic; }
             let undefined_variable = graphql_http_undefined_variable_diagnostic(source, nodes, definition);
             if undefined_variable.len > 0 { return undefined_variable; }
             return "GraphQL field or selection validation failed";
@@ -11693,7 +11778,8 @@ fn graphql_http_document_validation_diagnostic(
             let unused_variable = graphql_http_unused_variable_diagnostic(source, nodes, definition);
             if unused_variable.len > 0 { return unused_variable; }
             if !graphql_validate_operation_directives(source, nodes, definition, null) {
-                let message = graphql_http_directive_validation_diagnostic(source, nodes, definition, null);
+                var directive_position = -1;
+                let message = graphql_http_directive_validation_diagnostic(source, nodes, definition, null, directive_position);
                 if message.len > 0 { return message; }
                 return "GraphQL directive validation failed";
             }

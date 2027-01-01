@@ -1694,6 +1694,71 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"{ profile(mystery: 1) { ...RootFields } } fragment RootFields on Query { __typename }\"}",
+        "Unknown argument \\\"mystery\\\" on field \\\"profile\\\" of type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ profile(limit: 1) { missing ...RootFields } } fragment RootFields on Query { __typename }\"}",
+        "Cannot query field \\\"missing\\\" on type \\\"profileOut\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ profile(limit: 1) { ...RootFields missing } } fragment RootFields on Query { __typename }\"}",
+        "Fragment \\\"RootFields\\\" cannot be spread here as objects of type \\\"profileOut\\\" can never be of type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ profile(mystery: 1) { name } ...ProfileData } fragment ProfileData on profileOut { name }\"}",
+        "Unknown argument \\\"mystery\\\" on field \\\"profile\\\" of type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ ...ProfileData profile(mystery: 1) { name } } fragment ProfileData on profileOut { name }\"}",
+        "Fragment \\\"ProfileData\\\" cannot be spread here as objects of type \\\"Query\\\" can never be of type \\\"profileOut\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ profile(limit: 1) @include(if: 1) { name } ...ProfileData } fragment ProfileData on profileOut { name }\"}",
+        "Argument \\\"if\\\" has invalid value 1.\\nExpected type \\\"Boolean\\\", found 1.",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ ...ProfileData profile(limit: 1) @include(if: 1) { name } } fragment ProfileData on profileOut { name }\"}",
+        "Fragment \\\"ProfileData\\\" cannot be spread here as objects of type \\\"Query\\\" can never be of type \\\"profileOut\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ first: profile(mystery: 1) { name } second: profile(limit: 1) @include(if: 1) { name } }\"}",
+        "Unknown argument \\\"mystery\\\" on field \\\"profile\\\" of type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ first: profile(limit: 1) @include(if: 1) { name } second: profile(mystery: 1) { name } }\"}",
+        "Argument \\\"if\\\" has invalid value 1.\\nExpected type \\\"Boolean\\\", found 1.",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"operationName\":\"Good\",\"query\":\"query Good { profile(limit: 1) { name } } query Bad { first: profile(mystery: 1) { name } second: profile(limit: 1) @include(if: 1) { name } }\"}",
+        "Unknown argument \\\"mystery\\\" on field \\\"profile\\\" of type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"operationName\":\"Good\",\"query\":\"query Good { profile(limit: 1) { name } } query Bad { first: profile(limit: 1) @include(if: 1) { name } second: profile(mystery: 1) { name } }\"}",
+        "Argument \\\"if\\\" has invalid value 1.\\nExpected type \\\"Boolean\\\", found 1.",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"operationName\":\"Good\",\"query\":\"query Good { profile(limit: 1) { name } } query Bad { ...ProfileData profile(limit: 1) @include(if: 1) { name } } fragment ProfileData on profileOut { name }\"}",
+        "Fragment \\\"ProfileData\\\" cannot be spread here as objects of type \\\"Query\\\" can never be of type \\\"profileOut\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"operationName\":\"Good\",\"query\":\"query Good { profile(limit: 1) { name } } query Bad { profile(limit: 1) @include(if: 1) { name } ...ProfileData } fragment ProfileData on profileOut { name }\"}",
+        "Argument \\\"if\\\" has invalid value 1.\\nExpected type \\\"Boolean\\\", found 1.",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query { profile(limit: 1) { name } } fragment Unused on Query { missing }\"}",
         "Cannot query field \\\"missing\\\" on type \\\"Query\\\".",
     ));

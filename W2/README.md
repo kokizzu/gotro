@@ -354,6 +354,9 @@ arrays coerce to false. Explicit null still fails for a non-null directive
 variable. The Go oracle tests this matrix through HTTP; Goose's focused
 GraphQL tests exercise the same values through directive selection plus a
 representative native HTTP request.
+When a request contains multiple known field/argument, fragment-spread, or
+directive validation errors, Goose reports the earliest one in query source
+order, matching the Go HTTP oracle for selected and unselected operations.
 `W2.GraphqlVisitOperationRootFields` supplies a callback over selected root
 fields in source order, using aliases as response keys, expanding root-level
 inline/named fragments, and applying runtime include/skip conditions. Call it
