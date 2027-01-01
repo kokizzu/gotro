@@ -10648,6 +10648,32 @@ fn graphql_append_response_path(path: u8[>..]&, path_prefix: const u8[:], respon
     return true;
 }
 
+fn graphql_repeated_response_field_matches(
+    source: const u8[:], nodes: const GraphqlNode[:], first_field: i64, repeated_field: i64,
+) -> bool {
+    if first_field < 0 || first_field >= nodes.len || repeated_field < 0 || repeated_field >= nodes.len { return false; }
+    let first = nodes[first_field];
+    let repeated = nodes[repeated_field];
+    if first.Kind != GraphqlNodeKind.Field || repeated.Kind != GraphqlNodeKind.Field ||
+        first.Start < 0 || repeated.Start < 0 || first.End <= first.Start || repeated.End <= repeated.Start ||
+        first.End > source.len || repeated.End > source.len { return false; }
+    return source[first.Start..first.End] == source[repeated.Start..repeated.End];
+}
+
+fn graphql_register_response_field(
+    source:        const u8[:], nodes: const GraphqlNode[:], response_key: const u8[:], field: i64,
+    response_keys: A::StringList&, first_fields: i64[>..]&,
+) -> bool {
+    for index in A::StringListLen(response_keys) {
+        if A::StringListAt(response_keys, index) == response_key {
+            return graphql_repeated_response_field_matches(source, nodes, first_fields[index], field);
+        }
+    }
+    A::StringListPush(response_keys, response_key);
+    first_fields.push(field);
+    return true;
+}
+
 fn graphql_append_response_path_index(path: u8[>..]&, path_prefix: const u8[:], index: i64) -> bool {
     if !graphql_json_array_value_valid(path_prefix) { return false; }
     path.append(path_prefix[..path_prefix.len - 1]);
@@ -10694,7 +10720,8 @@ fn graphql_append_object_execution_error(
 // array. Call
 // GraphqlValidateOperationFields first. path_prefix is a JSON array of response
 // path segments, normally the parent's path; pass [] at the operation root.
-// Repeated response keys are rejected until field merging is implemented.
+// Byte-identical repeated fields execute once; conflicting response keys fail
+// before any resolver runs.
 fn GraphqlExecuteObjectFields<Resolver: fn(
     const u8[:], const GraphqlNode[:], const u8[:], i64, json::Node?, const u8[:], u8[>..]&, u8[>..]&,
 ) -> GraphqlResolverStatus>(
@@ -10710,49 +10737,54 @@ fn GraphqlExecuteObjectFields<Resolver: fn(
         return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL response path", HasError: true };
     }
     var response_keys = A::NewStringList();
-    var duplicate_key = false;
+    var first_fields: i64[>..] = [];
+    var conflicting_key = false;
     let unique = GraphqlVisitObjectSelectionFields(source, nodes, operation, selection, object_type, variables) { key, field =>
-        if A::StringListContains(response_keys, key) { duplicate_key = true; }
-        else { A::StringListPush(response_keys, key); }
-        !duplicate_key
+        let valid = graphql_register_response_field(source, nodes, key, field, response_keys, first_fields);
+        if !valid { conflicting_key = true; }
+        !conflicting_key
     };
-    if duplicate_key || !unique {
+    if conflicting_key || !unique {
         object_json.append("null");
         errors_json.append("[]");
-        let message = if duplicate_key { "duplicate object response key is unsupported" } else { "invalid GraphQL object selection" };
+        let message = if conflicting_key { "conflicting object response key is unsupported" } else { "invalid GraphQL object selection" };
         return GraphqlResolverStatus { ErrorMessage: message, HasError: true };
     }
 
     object_json.push('{');
     errors_json.push('[');
     var field_count = 0;
+    var executed_keys = A::NewStringList();
     let visited = GraphqlVisitObjectSelectionFields(source, nodes, operation, selection, object_type, variables) { key, field =>
-        var path: u8[>..] = [];
-        let path_valid = graphql_append_response_path(path, path_prefix, key);
-        assert(path_valid);
-        if field_count > 0 { object_json.push(','); }
-        object_json.append(X::ToJson(key));
-        object_json.push(':');
-        field_count++;
+        if !A::StringListContains(executed_keys, key) {
+            A::StringListPush(executed_keys, key);
+            var path: u8[>..] = [];
+            let path_valid = graphql_append_response_path(path, path_prefix, key);
+            assert(path_valid);
+            if field_count > 0 { object_json.push(','); }
+            object_json.append(X::ToJson(key));
+            object_json.push(':');
+            field_count++;
 
-        var field_json:   u8[>..] = [];
-        var field_errors: u8[>..] = [];
-        let result = Resolver(source, nodes, key, field, variables, path, field_json, field_errors);
-        let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
-        if result.HasError {
-            object_json.append("null");
-            graphql_append_object_execution_error(errors_json, message, path);
-        } else if !graphql_root_json_value_valid(field_json) {
-            object_json.append("null");
-            graphql_append_object_execution_error(errors_json, "resolver returned invalid JSON", path);
-        } else if field_errors.len > 0 && !graphql_json_array_value_valid(field_errors) {
-            object_json.append("null");
-            graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", path);
-        } else if field_errors.len > 2 && !graphql_append_nested_execution_errors(errors_json, field_errors) {
-            object_json.append("null");
-            graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", path);
-        } else {
-            object_json.append(field_json);
+            var field_json:   u8[>..] = [];
+            var field_errors: u8[>..] = [];
+            let result = Resolver(source, nodes, key, field, variables, path, field_json, field_errors);
+            let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
+            if result.HasError {
+                object_json.append("null");
+                graphql_append_object_execution_error(errors_json, message, path);
+            } else if !graphql_root_json_value_valid(field_json) {
+                object_json.append("null");
+                graphql_append_object_execution_error(errors_json, "resolver returned invalid JSON", path);
+            } else if field_errors.len > 0 && !graphql_json_array_value_valid(field_errors) {
+                object_json.append("null");
+                graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", path);
+            } else if field_errors.len > 2 && !graphql_append_nested_execution_errors(errors_json, field_errors) {
+                object_json.append("null");
+                graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", path);
+            } else {
+                object_json.append(field_json);
+            }
         }
         true
     };
@@ -10834,15 +10866,16 @@ fn GraphqlExecuteRootFieldsWithNestedErrors<Resolver: fn(
 ) -> GraphqlResolverStatus {
     response = [];
     var response_keys = A::NewStringList();
-    var duplicate_key = false;
+    var first_fields: i64[>..] = [];
+    var conflicting_key = false;
     let unique = GraphqlVisitOperationRootFields(source, nodes, operation, variables) { key, field =>
-        if A::StringListContains(response_keys, key) { duplicate_key = true; }
-        else { A::StringListPush(response_keys, key); }
-        !duplicate_key
+        let valid = graphql_register_response_field(source, nodes, key, field, response_keys, first_fields);
+        if !valid { conflicting_key = true; }
+        !conflicting_key
     };
-    if duplicate_key {
-        response.append("{\"errors\":[{\"message\":\"duplicate root response key is unsupported\"}]}");
-        return GraphqlResolverStatus { ErrorMessage: "duplicate root response key is unsupported", HasError: true };
+    if conflicting_key {
+        response.append("{\"errors\":[{\"message\":\"conflicting root response key is unsupported\"}]}");
+        return GraphqlResolverStatus { ErrorMessage: "conflicting root response key is unsupported", HasError: true };
     }
     if !unique {
         response.append("{\"errors\":[{\"message\":\"invalid GraphQL operation\"}]}");
@@ -10853,33 +10886,37 @@ fn GraphqlExecuteRootFieldsWithNestedErrors<Resolver: fn(
     var errors: u8[>..] = [];
     errors.push('[');
     var field_count = 0;
+    var executed_keys = A::NewStringList();
     let visited = GraphqlVisitOperationRootFields(source, nodes, operation, variables) { key, field =>
-        var path: u8[>..] = [];
-        let path_valid = graphql_append_response_path(path, "[]", key);
-        assert(path_valid);
-        if field_count > 0 { data.push(','); }
-        data.append(X::ToJson(key));
-        data.push(':');
-        field_count++;
+        if !A::StringListContains(executed_keys, key) {
+            A::StringListPush(executed_keys, key);
+            var path: u8[>..] = [];
+            let path_valid = graphql_append_response_path(path, "[]", key);
+            assert(path_valid);
+            if field_count > 0 { data.push(','); }
+            data.append(X::ToJson(key));
+            data.push(':');
+            field_count++;
 
-        var field_json:   u8[>..] = [];
-        var field_errors: u8[>..] = [];
-        let result = Resolver(source, nodes, key, field, variables, path, field_json, field_errors);
-        let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
-        if result.HasError {
-            data.append("null");
-            graphql_append_object_execution_error(errors, message, path);
-        } else if !graphql_root_json_value_valid(field_json) {
-            data.append("null");
-            graphql_append_object_execution_error(errors, "resolver returned invalid JSON", path);
-        } else if field_errors.len > 0 && !graphql_json_array_value_valid(field_errors) {
-            data.append("null");
-            graphql_append_object_execution_error(errors, "resolver returned invalid nested errors", path);
-        } else if field_errors.len > 2 && !graphql_append_nested_execution_errors(errors, field_errors) {
-            data.append("null");
-            graphql_append_object_execution_error(errors, "resolver returned invalid nested errors", path);
-        } else {
-            data.append(field_json);
+            var field_json:   u8[>..] = [];
+            var field_errors: u8[>..] = [];
+            let result = Resolver(source, nodes, key, field, variables, path, field_json, field_errors);
+            let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
+            if result.HasError {
+                data.append("null");
+                graphql_append_object_execution_error(errors, message, path);
+            } else if !graphql_root_json_value_valid(field_json) {
+                data.append("null");
+                graphql_append_object_execution_error(errors, "resolver returned invalid JSON", path);
+            } else if field_errors.len > 0 && !graphql_json_array_value_valid(field_errors) {
+                data.append("null");
+                graphql_append_object_execution_error(errors, "resolver returned invalid nested errors", path);
+            } else if field_errors.len > 2 && !graphql_append_nested_execution_errors(errors, field_errors) {
+                data.append("null");
+                graphql_append_object_execution_error(errors, "resolver returned invalid nested errors", path);
+            } else {
+                data.append(field_json);
+            }
         }
         true
     };
@@ -10906,8 +10943,8 @@ fn GraphqlExecuteRootFieldsWithNestedErrors<Resolver: fn(
 // first to validate schema fields and nested selection shapes. Resolver.Json
 // supplies the already projected JSON value for the field; nested projection,
 // custom input coercion, and request context remain the caller's responsibility.
-// Duplicate response keys stop execution because this root-only helper cannot
-// merge repeated GraphQL field selections.
+// Byte-identical repeated response fields execute once. Differing field text
+// for one response key is rejected until merged child selections are supported.
 fn GraphqlExecuteRootFields<Resolver: fn(
     const u8[:], const GraphqlNode[:], const u8[:], i64, json::Node?,
 ) -> GraphqlRootFieldResult>(
@@ -10916,35 +10953,37 @@ fn GraphqlExecuteRootFields<Resolver: fn(
     var data:   u8[>..] = [];
     var errors: u8[>..] = [];
     var response_keys = A::NewStringList();
+    var first_fields: i64[>..] = [];
     var field_count = 0;
-    var duplicate_key = false;
+    var conflicting_key = false;
     let unique = GraphqlVisitOperationRootFields(source, nodes, operation, variables) { response_key, field_index =>
-        if A::StringListContains(response_keys, response_key) {
-            duplicate_key = true;
-        } else {
-            A::StringListPush(response_keys, response_key);
-        }
-        !duplicate_key
+        let valid = graphql_register_response_field(source, nodes, response_key, field_index, response_keys, first_fields);
+        if !valid { conflicting_key = true; }
+        !conflicting_key
     };
-    if duplicate_key { return "{\"errors\":[{\"message\":\"duplicate root response key is unsupported\"}]}"; }
+    if conflicting_key { return "{\"errors\":[{\"message\":\"conflicting root response key is unsupported\"}]}"; }
     if !unique { return "{\"errors\":[{\"message\":\"invalid GraphQL operation\"}]}"; }
 
+    var executed_keys = A::NewStringList();
     let visited = GraphqlVisitOperationRootFields(source, nodes, operation, variables) { response_key, field_index =>
-        if field_count > 0 { data.push(','); }
-        data.append(X::ToJson(response_key));
-        data.push(':');
-        field_count++;
+        if !A::StringListContains(executed_keys, response_key) {
+            A::StringListPush(executed_keys, response_key);
+            if field_count > 0 { data.push(','); }
+            data.append(X::ToJson(response_key));
+            data.push(':');
+            field_count++;
 
-        let result = Resolver(source, nodes, response_key, field_index, variables);
-        if result.HasError {
-            data.append("null");
-            let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
-            graphql_append_root_execution_error(errors, message, response_key);
-        } else if !graphql_root_json_value_valid(result.Json) {
-            data.append("null");
-            graphql_append_root_execution_error(errors, "resolver returned invalid JSON", response_key);
-        } else {
-            data.append(result.Json);
+            let result = Resolver(source, nodes, response_key, field_index, variables);
+            if result.HasError {
+                data.append("null");
+                let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
+                graphql_append_root_execution_error(errors, message, response_key);
+            } else if !graphql_root_json_value_valid(result.Json) {
+                data.append("null");
+                graphql_append_root_execution_error(errors, "resolver returned invalid JSON", response_key);
+            } else {
+                data.append(result.Json);
+            }
         }
         true
     };

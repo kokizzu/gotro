@@ -322,8 +322,10 @@ model name. A resolver can use it to project only selected child fields.
 JSON and error buffers. Its callback receives the absolute response path and
 per-field output buffers, so it can call the object executor recursively.
 Resolver failures and malformed JSON become `null` fields with `errors` paths;
-nested error arrays are propagated with their existing absolute paths. The
-object executor rejects duplicate response keys before invoking any resolver.
+nested error arrays are propagated with their existing absolute paths.
+Byte-identical repeated field source spans execute once; conflicting text for
+one response key fails before any resolver runs. Combining different but
+compatible child selections under one response key remains unsupported.
 Call the field validator first.
 `W2.GraphqlExecuteListItems` projects a resolver-owned list from its item count.
 Its callback receives each item index and absolute response path, so object
@@ -337,13 +339,16 @@ returns one complete JSON value or an error; errors produce `null` for that
 field and an `errors` entry with the root response-key path. Invalid resolver
 JSON is reported the same way. Call the field validator first. The callback
 still owns nested-field projection, argument coercion, application context, and
-resolver-specific behavior. Repeated response keys are rejected because this
-root executor does not merge equivalent GraphQL field selections.
+resolver-specific behavior. Byte-identical repeated field source spans execute
+once; conflicting text for one response key is rejected before resolver calls.
+Different but compatible field selections still need full GraphQL field
+merging.
 `W2.GraphqlExecuteRootFieldsWithNestedErrors` is the buffer-based root variant.
 Its callback receives the absolute response path and per-field output buffers,
 so an object resolver can call `GraphqlExecuteObjectFields`; nested errors then
 appear in the final root response. Use this variant when executing nested
-objects. It also rejects duplicate root response keys before calling resolvers.
+objects. It coalesces byte-identical repeated root fields and rejects
+conflicting response-key text before calling resolvers.
 `Int` values use GraphQL's signed 32-bit range. `ID` accepts strings and JSON
 integer nodes; values above the signed 64-bit range should currently be sent
 as strings because `std/json` widens those integer tokens to floats.

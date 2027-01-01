@@ -448,13 +448,14 @@ fn main() {
     assert(duplicate_parsed);
     let duplicate_operation, duplicate_selected = W2::GraphqlSelectOperation(duplicate_source, duplicate_nodes, "", false);
     assert(duplicate_selected);
+    assert(W2::GraphqlValidateOperationFields(duplicate_source, duplicate_nodes, duplicate_operation, schema));
     var duplicate_resolver_calls = 0;
     let duplicate_response = W2::GraphqlExecuteRootFields(duplicate_source, duplicate_nodes, duplicate_operation, null) { source, nodes, response_key, field, variables =>
         duplicate_resolver_calls++;
         W2::GraphqlRootFieldResult { Json: "{\"count\":1}", ErrorMessage: "", HasError: false }
     };
-    assert(duplicate_resolver_calls == 0);
-    assert(duplicate_response == "{\"errors\":[{\"message\":\"duplicate root response key is unsupported\"}]}");
+    assert(duplicate_resolver_calls == 1);
+    assert(duplicate_response == "{\"data\":{\"same\":{\"count\":1}}}");
 
     let nested_source = "query Nested($show: Boolean = false) { user { id: key @include(if: $show) ...UserBits ... on Other { ignored } } } fragment UserBits on User { displayName: name @skip(if: false) ... on User { active } }";
     let nested_nodes, nested_parsed = W2::GraphqlParseDocument(nested_source);
@@ -621,16 +622,35 @@ fn main() {
     var nested_duplicate_response: u8[>..] = [];
     let nested_duplicate_status = W2::GraphqlExecuteRootFieldsWithNestedErrors(duplicate_source, duplicate_nodes, duplicate_operation, null, nested_duplicate_response) { source, nodes, response_key, field_index, variables, path, field_json, field_errors =>
         nested_duplicate_calls++;
+        field_json.append("{\"count\":1}");
+        field_errors.append("[]");
         W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
     };
-    assert(nested_duplicate_status.HasError && nested_duplicate_calls == 0);
-    assert(nested_duplicate_response == "{\"errors\":[{\"message\":\"duplicate root response key is unsupported\"}]}");
+    assert(!nested_duplicate_status.HasError && nested_duplicate_calls == 1);
+    assert(nested_duplicate_response == "{\"data\":{\"same\":{\"count\":1}}}");
 
-    let duplicate_object_source = "query DuplicateObject { user { same: displayName same: active } }";
+    let conflicting_duplicate_source = "query ConflictingDuplicate { same: greet { count } same: greet { user { name } } }";
+    let conflicting_duplicate_nodes, conflicting_duplicate_parsed = W2::GraphqlParseDocument(conflicting_duplicate_source);
+    assert(conflicting_duplicate_parsed);
+    let conflicting_duplicate_operation, conflicting_duplicate_selected = W2::GraphqlSelectOperation(conflicting_duplicate_source, conflicting_duplicate_nodes, "", false);
+    assert(conflicting_duplicate_selected);
+    assert(W2::GraphqlValidateOperationFields(conflicting_duplicate_source, conflicting_duplicate_nodes, conflicting_duplicate_operation, schema));
+    var conflicting_duplicate_calls = 0;
+    var conflicting_duplicate_response: u8[>..] = [];
+    let conflicting_duplicate_status = W2::GraphqlExecuteRootFieldsWithNestedErrors(conflicting_duplicate_source, conflicting_duplicate_nodes, conflicting_duplicate_operation, null, conflicting_duplicate_response) { source, nodes, response_key, field_index, variables, path, field_json, field_errors =>
+        conflicting_duplicate_calls++;
+        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+    };
+    assert(conflicting_duplicate_status.HasError && conflicting_duplicate_calls == 0);
+    assert(conflicting_duplicate_status.ErrorMessage == "conflicting root response key is unsupported");
+    assert(conflicting_duplicate_response == "{\"errors\":[{\"message\":\"conflicting root response key is unsupported\"}]}");
+
+    let duplicate_object_source = "query DuplicateObject { user { same: name same: userId } }";
     let duplicate_object_nodes, duplicate_object_parsed = W2::GraphqlParseDocument(duplicate_object_source);
     assert(duplicate_object_parsed);
     let duplicate_object_operation, duplicate_object_selected = W2::GraphqlSelectOperation(duplicate_object_source, duplicate_object_nodes, "", false);
     assert(duplicate_object_selected);
+    assert(!W2::GraphqlValidateOperationFields(duplicate_object_source, duplicate_object_nodes, duplicate_object_operation, schema));
     var duplicate_object_field = -1;
     for node_index in duplicate_object_nodes.len {
         if duplicate_object_nodes[node_index].Kind == W2::GraphqlNodeKind.Field &&
@@ -658,8 +678,48 @@ fn main() {
         W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
     };
     assert(duplicate_object_executed.HasError && duplicate_object_calls == 0);
-    assert(duplicate_object_executed.ErrorMessage == "duplicate object response key is unsupported");
+    assert(duplicate_object_executed.ErrorMessage == "conflicting object response key is unsupported");
     assert(duplicate_object_json == "null" && duplicate_object_errors == "[]");
+
+    let identical_object_source = "query IdenticalObject { greet { user { same: name same: name } } }";
+    let identical_object_nodes, identical_object_parsed = W2::GraphqlParseDocument(identical_object_source);
+    assert(identical_object_parsed);
+    let identical_object_operation, identical_object_selected = W2::GraphqlSelectOperation(identical_object_source, identical_object_nodes, "", false);
+    assert(identical_object_selected);
+    var identical_object_field = -1;
+    for node_index in identical_object_nodes.len {
+        if identical_object_nodes[node_index].Kind == W2::GraphqlNodeKind.Field &&
+            identical_object_source[identical_object_nodes[node_index].NameStart..identical_object_nodes[node_index].NameEnd] == "user" {
+            identical_object_field = node_index;
+            if identical_object_nodes[node_index].Parent >= 0 && identical_object_nodes[identical_object_nodes[node_index].Parent].Kind == W2::GraphqlNodeKind.SelectionSet {
+                let parent = identical_object_nodes[identical_object_nodes[node_index].Parent].Parent;
+                if parent >= 0 && identical_object_nodes[parent].Kind == W2::GraphqlNodeKind.Field &&
+                    identical_object_source[identical_object_nodes[parent].NameStart..identical_object_nodes[parent].NameEnd] == "greet" { break; }
+            }
+        }
+    }
+    assert(identical_object_field >= 0);
+    assert(W2::GraphqlValidateOperationFields(identical_object_source, identical_object_nodes, identical_object_operation, schema));
+    var identical_object_selection = -1;
+    for node_index in identical_object_nodes.len {
+        if identical_object_nodes[node_index].Kind == W2::GraphqlNodeKind.SelectionSet && identical_object_nodes[node_index].Parent == identical_object_field {
+            identical_object_selection = node_index;
+            break;
+        }
+    }
+    assert(identical_object_selection >= 0);
+    var identical_object_calls = 0;
+    var identical_object_json:   u8[>..] = [];
+    var identical_object_errors: u8[>..] = [];
+    let identical_object_status = W2::GraphqlExecuteObjectFields(identical_object_source, identical_object_nodes, identical_object_operation, identical_object_selection, "User", null, "[\"user\"]", identical_object_json, identical_object_errors) { source, nodes, key, field_index, variables, path, field_json, field_errors =>
+        identical_object_calls++;
+        assert(key == "same");
+        field_json.append("\"Ada\"");
+        field_errors.append("[]");
+        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+    };
+    assert(!identical_object_status.HasError && identical_object_calls == 1);
+    assert(identical_object_json == "{\"same\":\"Ada\"}" && identical_object_errors == "[]");
 
     var invalid_path_calls = 0;
     var invalid_path_json:   u8[>..] = [];
