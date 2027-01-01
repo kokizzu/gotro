@@ -11062,7 +11062,7 @@ fn graphql_http_directive_location_is_valid(name: const u8[:], location: const u
 }
 
 recursive fn graphql_http_directive_validation_diagnostic_tree(
-    source:            const u8[:], nodes: const GraphqlNode[:], document: i64, current: i64,
+    source:            const u8[:], nodes: const GraphqlNode[:], document: i64, operation_index: i64, current: i64,
     visited_fragments: i64[>..]&, message: u8[>..]&, depth: i64,
 ) -> bool {
     if depth > 128 || current < 0 || current >= nodes.len { return false; }
@@ -11084,6 +11084,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                 var has_if_argument = false;
                 var has_unknown_argument = false;
                 var unknown_argument_node = -1;
+                var if_argument_node = -1;
                 var duplicate_if_argument = false;
                 var argument = node.FirstChild;
                 var argument_count = 0;
@@ -11093,6 +11094,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                         if graphql_ast_node_name(source, nodes, argument) == "if" {
                             if has_if_argument { duplicate_if_argument = true; }
                             has_if_argument = true;
+                            if_argument_node = argument;
                         } else {
                             if !has_unknown_argument { unknown_argument_node = argument; }
                             has_unknown_argument = true;
@@ -11133,6 +11135,40 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                     message.append("\" argument \"if\" of type \"Boolean!\" is required but not provided.");
                     return true;
                 }
+                if if_argument_node >= 0 {
+                    let value_node = nodes[if_argument_node].FirstChild;
+                    if value_node < 0 || value_node >= nodes.len { return false; }
+                    if nodes[value_node].Kind == GraphqlNodeKind.Variable {
+                        let variable_name = graphql_ast_node_name(source, nodes, value_node);
+                        let definition = graphql_find_variable_definition(source, nodes, operation_index, variable_name);
+                        if definition >= 0 && !graphql_directive_boolean_value_matches(
+                            source, nodes, operation_index, value_node,
+                        ) {
+                            let type_node = graphql_variable_type_node(nodes, definition);
+                            if type_node < 0 || nodes[type_node].Start < 0 ||
+                                nodes[type_node].End < nodes[type_node].Start || nodes[type_node].End > source.len {
+                                return false;
+                            }
+                            message = [];
+                            message.append("Variable \"$");
+                            message.append(variable_name);
+                            message.append("\" of type \"");
+                            message.append(source[nodes[type_node].Start..nodes[type_node].End]);
+                            message.append("\" used in position expecting type \"Boolean!\".");
+                            return true;
+                        }
+                    } else if !graphql_directive_boolean_value_matches(source, nodes, operation_index, value_node) {
+                        let value = graphql_http_graphql_source_value(source, nodes, value_node);
+                        if value.len == 0 { return false; }
+                        message = [];
+                        message.append("Argument \"if\" has invalid value ");
+                        message.append(value);
+                        message.append(".\nExpected type \"Boolean\", found ");
+                        message.append(value);
+                        message.push('.');
+                        return true;
+                    }
+                }
             }
         } else {
             message = [];
@@ -11147,7 +11183,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
     while child >= 0 && visited < nodes.len {
         if child >= nodes.len { return false; }
         if graphql_http_directive_validation_diagnostic_tree(
-            source, nodes, document, child, visited_fragments, message, depth + 1,
+            source, nodes, document, operation_index, child, visited_fragments, message, depth + 1,
         ) { return true; }
         child = nodes[child].NextSibling;
         visited++;
@@ -11161,7 +11197,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
         }
         visited_fragments.push(fragment);
         return graphql_http_directive_validation_diagnostic_tree(
-            source, nodes, document, fragment, visited_fragments, message, depth + 1,
+            source, nodes, document, operation_index, fragment, visited_fragments, message, depth + 1,
         );
     }
     return false;
@@ -11174,7 +11210,7 @@ fn graphql_http_directive_validation_diagnostic(
     var visited_fragments: i64[>..] = [];
     var unknown_directive: u8[>..]  = [];
     if graphql_http_directive_validation_diagnostic_tree(
-        source, nodes, 0, operation_index, visited_fragments, unknown_directive, 0,
+        source, nodes, 0, operation_index, operation_index, visited_fragments, unknown_directive, 0,
     ) { return unknown_directive; }
     for directive in nodes.len {
         if nodes[directive].Kind != GraphqlNodeKind.Directive ||

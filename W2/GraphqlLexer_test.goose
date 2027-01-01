@@ -1519,6 +1519,21 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query { ...BadIncludeValue } fragment BadIncludeValue on Query { profile(limit: 1) @include(if: 1) { name } }\"}",
+        "Argument \\\"if\\\" has invalid value 1.\\nExpected type \\\"Boolean\\\", found 1.",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query { ...BadSkipValue } fragment BadSkipValue on Query { profile(limit: 1) @skip(if: \\\"no\\\") { name } }\"}",
+        "Argument \\\"if\\\" has invalid value \\\"no\\\".\\nExpected type \\\"Boolean\\\", found \\\"no\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query BadVariable($flag: String) { ...BadVariableFragment } fragment BadVariableFragment on Query { profile(limit: 1) @skip(if: $flag) { name } }\"}",
+        "Variable \\\"$flag\\\" of type \\\"String\\\" used in position expecting type \\\"Boolean!\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"{ profile(limit: 1) }\"}",
         "Field \\\"profile\\\" of type \\\"profileOut\\\" must have a sub selection.",
     ));
@@ -1645,6 +1660,36 @@ fn main() {
     assert(graphql_http_unknown_fragment_directive_argument_index == -1);
     assert(graphql_http_unknown_fragment_directive_argument_message ==
         "Unknown argument \"iff\" on directive \"@include\". Did you mean \"if\"?");
+
+    var graphql_http_invalid_fragment_directive_literal_request = W2::GraphqlHTTPRequest {
+        Query:         "query { ...BadIncludeValue } fragment BadIncludeValue on Query { profile(limit: 1) @include(if: 1) { name } }",
+        VariablesJson: "{}", ..
+    };
+    var graphql_http_invalid_fragment_directive_literal_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_invalid_fragment_directive_literal_index = -1;
+    var graphql_http_invalid_fragment_directive_literal_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_invalid_fragment_directive_literal_request, schema, graphql_http_invalid_fragment_directive_literal_nodes,
+        graphql_http_invalid_fragment_directive_literal_index, graphql_http_invalid_fragment_directive_literal_message,
+    ));
+    assert(graphql_http_invalid_fragment_directive_literal_index == -1);
+    assert(graphql_http_invalid_fragment_directive_literal_message ==
+        "Argument \"if\" has invalid value 1.\nExpected type \"Boolean\", found 1.");
+
+    var graphql_http_invalid_fragment_directive_variable_request = W2::GraphqlHTTPRequest {
+        Query:         "query BadVariable($flag: String) { ...BadVariableFragment } fragment BadVariableFragment on Query { profile(limit: 1) @skip(if: $flag) { name } }",
+        VariablesJson: "{}", ..
+    };
+    var graphql_http_invalid_fragment_directive_variable_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_invalid_fragment_directive_variable_index = -1;
+    var graphql_http_invalid_fragment_directive_variable_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_invalid_fragment_directive_variable_request, schema, graphql_http_invalid_fragment_directive_variable_nodes,
+        graphql_http_invalid_fragment_directive_variable_index, graphql_http_invalid_fragment_directive_variable_message,
+    ));
+    assert(graphql_http_invalid_fragment_directive_variable_index == -1);
+    assert(graphql_http_invalid_fragment_directive_variable_message ==
+        "Variable \"$flag\" of type \"String\" used in position expecting type \"Boolean!\".");
 
     let graphql_http_caller_context = W2::RequestContext { RequestId: "req-graphql-context", .. };
     let graphql_http_raw_id_variables = "{\"userId\":18446744073709551615}";

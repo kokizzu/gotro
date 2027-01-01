@@ -427,7 +427,8 @@ ambiguous operation selection, unknown root fields, invalid scalar arguments,
 missing required variables, invalid scalar variable values, unknown root-field
 arguments with and without gql-go typo suggestions, missing object selections,
 unknown arguments on `@include`/`@skip` with and without typo suggestions,
-invalid `@include`/`@skip` Boolean values and locations, `@deprecated` on an
+invalid `@include`/`@skip` Boolean values and locations, including literal and
+variable-type diagnostics inside referenced fragments, `@deprecated` on an
 executable field, required and duplicate `@include`/`@skip` arguments, unknown
 directive arguments in referenced fragments, and unknown directives in the
 selected operation and referenced fragments.
