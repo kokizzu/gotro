@@ -341,8 +341,11 @@ fn main() {
         W2::StructField { Name: "Profile", Type: "rqAuth.User", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Profiles", Type: "rqAuth.User", MapKeyType: "", Tags: "", Comment: "", IsArray: true, IsMap: false },
     ];
-    let profile_inputs: W2::StructField[1] = [
+    let profile_inputs: W2::StructField[4] = [
         W2::StructField { Name: "Limit", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Limits", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Limiting", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
     ];
     let rename_fields: W2::StructField[1] = [
         W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
@@ -1372,7 +1375,7 @@ fn main() {
     }
 
     var graphql_http_suggested_argument_request = W2::GraphqlHTTPRequest {
-        Query: "{ profile(lim: 1) { name } }", VariablesJson: "{}", ..
+        Query: "{ profile(nam: \"Ada\") { name } }", VariablesJson: "{}", ..
     };
     var graphql_http_suggested_argument_nodes: W2::GraphqlNode[>..] = [];
     var graphql_http_suggested_argument_index = -1;
@@ -1381,9 +1384,25 @@ fn main() {
         graphql_http_suggested_argument_request, schema, graphql_http_suggested_argument_nodes,
         graphql_http_suggested_argument_index, graphql_http_suggested_argument_message,
     );
-    if graphql_http_suggested_argument_valid ||
-        graphql_http_suggested_argument_message != "GraphQL field or selection validation failed" {
-        print("suggested unknown argument fallback:", graphql_http_suggested_argument_message);
+    if graphql_http_suggested_argument_valid || graphql_http_suggested_argument_message !=
+        "Unknown argument \"nam\" on field \"profile\" of type \"Query\". Did you mean \"name\"?" {
+        print("single suggested unknown argument:", graphql_http_suggested_argument_message);
+        graphql_http_extra_diagnostics_match = false;
+    }
+
+    var graphql_http_multiple_suggestions_request = W2::GraphqlHTTPRequest {
+        Query: "{ profile(limt: 1) { name } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_multiple_suggestions_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_multiple_suggestions_index = -1;
+    var graphql_http_multiple_suggestions_message: u8[>..] = [];
+    let graphql_http_multiple_suggestions_valid = W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_multiple_suggestions_request, schema, graphql_http_multiple_suggestions_nodes,
+        graphql_http_multiple_suggestions_index, graphql_http_multiple_suggestions_message,
+    );
+    if graphql_http_multiple_suggestions_valid || graphql_http_multiple_suggestions_message !=
+        "Unknown argument \"limt\" on field \"profile\" of type \"Query\". Did you mean \"limit\", \"limits\", or \"limiting\"?" {
+        print("multiple suggested unknown arguments:", graphql_http_multiple_suggestions_message);
         graphql_http_extra_diagnostics_match = false;
     }
 
@@ -1405,6 +1424,7 @@ fn main() {
     assert(!graphql_http_invalid_variable_valid && graphql_http_invalid_variable_index == -1);
     assert(!graphql_http_unknown_argument_valid && graphql_http_unknown_argument_index == -1);
     assert(!graphql_http_suggested_argument_valid && graphql_http_suggested_argument_index == -1);
+    assert(!graphql_http_multiple_suggestions_valid && graphql_http_multiple_suggestions_index == -1);
     assert(!graphql_http_selection_shape_valid && graphql_http_selection_shape_index == -1);
     assert(graphql_http_extra_diagnostics_match);
     assert(graphql_http_expect_diagnostic(
@@ -1416,6 +1436,16 @@ fn main() {
         graphql_http_request, schema,
         "{\"query\":\"{ profile(mystery: \\\"Ada\\\") { name } }\"}",
         "Unknown argument \\\"mystery\\\" on field \\\"profile\\\" of type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ profile(nam: \\\"Ada\\\") { name } }\"}",
+        "Unknown argument \\\"nam\\\" on field \\\"profile\\\" of type \\\"Query\\\". Did you mean \\\"name\\\"?",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ profile(limt: 1) { name } }\"}",
+        "Unknown argument \\\"limt\\\" on field \\\"profile\\\" of type \\\"Query\\\". Did you mean \\\"limit\\\", \\\"limits\\\", or \\\"limiting\\\"?",
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,

@@ -425,10 +425,9 @@ selection, field/selection, variable-value, and directive failures. Matching
 Go's `gql-go/graphql` text is covered for EOF syntax errors expecting a name,
 ambiguous operation selection, unknown root fields, invalid scalar arguments,
 missing required variables, invalid scalar variable values, unknown root-field
-arguments without a gql-go typo suggestion, missing object selections, and
-invalid `@include`/`@skip` Boolean values. Suggested unknown arguments retain
-the stage-level fallback until Goose matches gql-go's suggestion text.
-Other validation failures keep their stage-level fallback text; complete
+arguments with and without gql-go typo suggestions, missing object selections,
+and invalid `@include`/`@skip` Boolean values. Other validation failures keep
+their stage-level fallback text; complete
 message parity across every GraphQL validation rule remains open. Resolver
 error messages pass through unchanged, and GraphQL failures retain HTTP 200
 with `Cache-Control: no-store`.

@@ -10797,7 +10797,38 @@ fn graphql_http_graphql_source_value(source: const u8[:], nodes: const GraphqlNo
     return source[start..end];
 }
 
-fn graphql_http_argument_name_has_suggestion(name: const u8[:], fields: const StructField[:]) -> bool {
+fn graphql_http_argument_lexical_distance(name: const u8[:], option: const u8[:]) -> i64 {
+    var previous: i64[>..] = [];
+    previous.push(0);
+    var column = 0;
+    while column < option.len {
+        previous.push(column + 1);
+        column++;
+    }
+    var row = 0;
+    while row < name.len {
+        var current: i64[>..] = [];
+        current.push(row + 1);
+        column = 0;
+        while column < option.len {
+            let substitution_cost = if name[row] == option[column] { 0 } else { 1 };
+            let substitution = previous[column] + substitution_cost;
+            let deletion = previous[column + 1] + 1;
+            let insertion = current[column] + 1;
+            var distance = if substitution < deletion { substitution } else { deletion };
+            if insertion < distance { distance = insertion; }
+            current.push(distance);
+            column++;
+        }
+        previous = copy(current);
+        row++;
+    }
+    return previous[option.len];
+}
+
+fn graphql_http_argument_suggestions(name: const u8[:], fields: const StructField[:]) -> u8[>..] {
+    var candidate_fields:    i64[>..] = [];
+    var candidate_distances: i64[>..] = [];
     for field_index in fields.len {
         let field = fields[field_index];
         if field_graphql_hidden(field) { continue; }
@@ -10808,35 +10839,40 @@ fn graphql_http_argument_name_has_suggestion(name: const u8[:], fields: const St
         if threshold < 1 { threshold = 1; }
         let length_delta = if name.len > option.len { name.len - option.len } else { option.len - name.len };
         if length_delta > threshold { continue; }
+        let distance = graphql_http_argument_lexical_distance(name, option);
+        if distance > threshold { continue; }
 
-        var previous: i64[>..] = [];
-        previous.push(0);
-        var column = 0;
-        while column < option.len {
-            previous.push(column + 1);
-            column++;
+        candidate_fields.push(field_index);
+        candidate_distances.push(distance);
+        var insert_at = candidate_distances.len - 1;
+        while insert_at > 0 && candidate_distances[insert_at - 1] > distance {
+            candidate_fields[insert_at] = candidate_fields[insert_at - 1];
+            candidate_distances[insert_at] = candidate_distances[insert_at - 1];
+            insert_at--;
         }
-        var row = 0;
-        while row < name.len {
-            var current: i64[>..] = [];
-            current.push(row + 1);
-            column = 0;
-            while column < option.len {
-                let substitution_cost = if name[row] == option[column] { 0 } else { 1 };
-                let substitution = previous[column] + substitution_cost;
-                let deletion = previous[column + 1] + 1;
-                let insertion = current[column] + 1;
-                var distance = if substitution < deletion { substitution } else { deletion };
-                if insertion < distance { distance = insertion; }
-                current.push(distance);
-                column++;
-            }
-            previous = copy(current);
-            row++;
-        }
-        if previous[option.len] <= threshold { return true; }
+        candidate_fields[insert_at] = field_index;
+        candidate_distances[insert_at] = distance;
     }
-    return false;
+
+    var suggestion_text: u8[>..] = [];
+    var suggestion_count = candidate_fields.len;
+    if suggestion_count > 5 { suggestion_count = 5; }
+    var suggestion_index = 0;
+    while suggestion_index < suggestion_count {
+        if suggestion_index > 0 {
+            if suggestion_index + 1 == suggestion_count {
+                if suggestion_count > 2 { suggestion_text.append(","); }
+                suggestion_text.append(" or ");
+            } else {
+                suggestion_text.append(", ");
+            }
+        }
+        suggestion_text.push('"');
+        suggestion_text.append(LowerFirstLetter(fields[candidate_fields[suggestion_index]].Name));
+        suggestion_text.push('"');
+        suggestion_index++;
+    }
+    return suggestion_text;
 }
 
 fn graphql_http_field_validation_diagnostic(
@@ -10897,10 +10933,7 @@ fn graphql_http_field_validation_diagnostic(
                             }
                         }
                         if input_index < 0 {
-                            // gql-go appends typo suggestions for close names.
-                            // Keep those on the stage fallback until matching
-                            // suggestion text can be produced.
-                            if graphql_http_argument_name_has_suggestion(argument_name, fields) { return []; }
+                            let suggestions = graphql_http_argument_suggestions(argument_name, fields);
                             var message: u8[>..] = [];
                             message.append("Unknown argument \"");
                             message.append(argument_name);
@@ -10909,6 +10942,11 @@ fn graphql_http_field_validation_diagnostic(
                             message.append("\" of type \"");
                             message.append(root_type);
                             message.append("\".");
+                            if suggestions.len > 0 {
+                                message.append(" Did you mean ");
+                                message.append(suggestions);
+                                message.push('?');
+                            }
                             return message;
                         } else {
                             let input = fields[input_index];
