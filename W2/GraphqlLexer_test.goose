@@ -23,6 +23,21 @@ fn main() {
     assert(tokens[3].Kind == W2::GraphqlTokenKind.Punctuator && W2::GraphqlTokenText(operation, tokens[3]) == "$");
     assert(tokens[7].Kind == W2::GraphqlTokenKind.Punctuator && W2::GraphqlTokenText(operation, tokens[7]) == "!");
 
+    let valid_documents = [
+        "{ greet(name: \"Ada\") }",
+        "query Greeting($name: String!, $ids: [ID!]! = []) @skip(if: false) { greet(name: $name) }",
+        "mutation Update($input: Input = {x: 1, y: [true, null]}) { update(input: $input) }",
+        "subscription Changed { changed }",
+        "fragment UserFields on User { id ... on Person @include(if: true) { name } ...Other }",
+        "{ field(alias: value, list: [1, 2.0, \"s\"], object: {inner: null}) }",
+        "query Search($term: String!, $limit: Int = 10) { search(term: $term, limit: $limit) { ...SearchFields } } fragment SearchFields on Item { id }",
+        "{ node { ... @include(if: true) { id } } }",
+    ];
+    for document in valid_documents { assert(W2::GraphqlDocumentSyntaxValid(document)); }
+    for document in ["{}", "query", "{ field } trailing", "{ field() }", "{ field(arg:) }", "fragment on User { id }", "{ ... }", "query Q($x) { field }", "query Q($x: Int = $y) { field }", "{ field { child }", "{ field(arg: [1 }"] {
+        assert(!W2::GraphqlDocumentSyntaxValid(document));
+    }
+
     let values = "-2 0 42 -0.5 1.25e+4";
     let value_tokens, values_ok = W2::GraphqlTokenize(values);
     assert(values_ok && value_tokens.len == 5);
@@ -62,5 +77,5 @@ fn main() {
         assert(!invalid_ok);
     }
 
-    print("W2 GraphQL lexer: ok");
+    print("W2 GraphQL lexer/parser: ok");
 }

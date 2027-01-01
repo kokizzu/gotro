@@ -288,17 +288,18 @@ http.Handle("/graphql", handler)
 The authorization callback owns the application policy; individual resolvers
 must still enforce resource-level access where needed. Pure Goose code can
 generate SDL and HTTP resolver adapters. `W2.GraphqlTokenize` and
-`W2.GraphqlTokenText` are available for source tooling; they return lexical
-tokens as byte spans into the original query and do not parse or execute a
-GraphQL document. A Goose executor is not bundled: matching the generated SDL
-requires a full document parser, operation and variable handling, input coercion,
-schema validation, fragments/directives, nested field execution, and GraphQL
-error behavior. A narrow hand-written subset would accept only some valid
-documents and could diverge from the generated schema's semantics. That would
-be a second GraphQL runtime rather than a bounded W2 adapter, so it is not a
-safe in-scope clone. The supported bridge is to run `NewGraphqlHTTPHandler`
-with the Go GraphQL runtime and use generated Go resolvers to call the Goose
-HTTP routes; Goose retains the application handlers and business logic.
+`W2.GraphqlTokenText` expose lexical tokens as byte spans into the original
+query. `W2.GraphqlDocumentSyntaxValid` checks executable-document syntax for
+operations, variables and types, arguments, directives, fragments, and nested
+values; it does not validate fields against a schema or coerce variables. A
+Goose executor is not bundled: matching the generated SDL also requires schema
+validation, input coercion, resolver dispatch, nested field execution, and
+GraphQL error behavior. A narrow hand-written subset could diverge from the
+generated schema's semantics. That would be a second GraphQL runtime rather
+than a bounded W2 adapter, so it is not a safe in-scope clone. The supported
+bridge is to run `NewGraphqlHTTPHandler` with the Go GraphQL runtime and use
+generated Go resolvers to call the Goose HTTP routes; Goose retains the
+application handlers and business logic.
 
 Set `GooseSourceOptions.UploadFields` by Go handler method name to carry a
 multipart field into the generated `RouteSpec`. The upload-enabled generated

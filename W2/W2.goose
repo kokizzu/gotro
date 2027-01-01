@@ -9618,6 +9618,204 @@ fn GraphqlTokenize(source: const u8[:]) -> GraphqlToken[>..], bool {
     return tokens, true;
 }
 
+fn graphql_token_matches(source: const u8[:], tokens: const GraphqlToken[:], position: i64, kind: GraphqlTokenKind, text: const u8[:]) -> bool {
+    return position >= 0 && position < tokens.len && tokens[position].Kind == kind &&
+        GraphqlTokenText(source, tokens[position]) == text;
+}
+
+fn graphql_parse_name(source: const u8[:], tokens: const GraphqlToken[:], position: i64&) -> bool {
+    if position >= tokens.len || tokens[position].Kind != GraphqlTokenKind.Name { return false; }
+    position++;
+    return true;
+}
+
+recursive fn graphql_parse_value(source: const u8[:], tokens: const GraphqlToken[:], position: i64&, allow_variable: bool, depth: i64) -> bool {
+    if depth > 128 || position >= tokens.len { return false; }
+    let token = tokens[position];
+    if token.Kind == GraphqlTokenKind.Int || token.Kind == GraphqlTokenKind.Float ||
+        token.Kind == GraphqlTokenKind.String || token.Kind == GraphqlTokenKind.BlockString ||
+        token.Kind == GraphqlTokenKind.Name {
+        position++;
+        return true;
+    }
+    if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "$") {
+        if !allow_variable { return false; }
+        position++;
+        return graphql_parse_name(source, tokens, position);
+    }
+    if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "[") {
+        position++;
+        while position < tokens.len && !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "]") {
+            if !graphql_parse_value(source, tokens, position, allow_variable, depth + 1) { return false; }
+        }
+        if !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "]") { return false; }
+        position++;
+        return true;
+    }
+    if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "{") {
+        position++;
+        while position < tokens.len && !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "}") {
+            if !graphql_parse_name(source, tokens, position) ||
+                !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, ":") { return false; }
+            position++;
+            if !graphql_parse_value(source, tokens, position, allow_variable, depth + 1) { return false; }
+        }
+        if !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "}") { return false; }
+        position++;
+        return true;
+    }
+    return false;
+}
+
+fn graphql_parse_arguments(source: const u8[:], tokens: const GraphqlToken[:], position: i64&, allow_variable: bool, depth: i64) -> bool {
+    if !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "(") { return true; }
+    position++;
+    var count = 0;
+    while position < tokens.len && !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, ")") {
+        if !graphql_parse_name(source, tokens, position) ||
+            !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, ":") { return false; }
+        position++;
+        if !graphql_parse_value(source, tokens, position, allow_variable, depth + 1) { return false; }
+        count++;
+    }
+    if count == 0 || !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, ")") { return false; }
+    position++;
+    return true;
+}
+
+fn graphql_parse_directives(source: const u8[:], tokens: const GraphqlToken[:], position: i64&, allow_variable: bool, depth: i64) -> bool {
+    while graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "@") {
+        position++;
+        if !graphql_parse_name(source, tokens, position) ||
+            !graphql_parse_arguments(source, tokens, position, allow_variable, depth + 1) { return false; }
+    }
+    return true;
+}
+
+recursive fn graphql_parse_type(source: const u8[:], tokens: const GraphqlToken[:], position: i64&, depth: i64) -> bool {
+    if depth > 128 { return false; }
+    if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "[") {
+        position++;
+        if !graphql_parse_type(source, tokens, position, depth + 1) ||
+            !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "]") { return false; }
+        position++;
+    } else if !graphql_parse_name(source, tokens, position) { return false; }
+    if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "!") { position++; }
+    return true;
+}
+
+fn graphql_parse_variable_definitions(source: const u8[:], tokens: const GraphqlToken[:], position: i64&) -> bool {
+    if !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "(") { return true; }
+    position++;
+    var count = 0;
+    while position < tokens.len && !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, ")") {
+        if !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "$") { return false; }
+        position++;
+        if !graphql_parse_name(source, tokens, position) ||
+            !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, ":") { return false; }
+        position++;
+        if !graphql_parse_type(source, tokens, position, 0) { return false; }
+        if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "=") {
+            position++;
+            if !graphql_parse_value(source, tokens, position, false, 0) { return false; }
+        }
+        if !graphql_parse_directives(source, tokens, position, false, 0) { return false; }
+        count++;
+    }
+    if count == 0 || !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, ")") { return false; }
+    position++;
+    return true;
+}
+
+recursive fn graphql_parse_selection_block(source: const u8[:], tokens: const GraphqlToken[:], position: i64&, selection_set: bool, depth: i64) -> bool {
+    if depth > 128 { return false; }
+    if selection_set {
+        if !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "{") { return false; }
+        position++;
+        var count = 0;
+        while position < tokens.len && !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "}") {
+            if !graphql_parse_selection_block(source, tokens, position, false, depth + 1) { return false; }
+            count++;
+        }
+        if count == 0 || !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "}") { return false; }
+        position++;
+        return true;
+    }
+    if position >= tokens.len { return false; }
+    if tokens[position].Kind == GraphqlTokenKind.Spread {
+        position++;
+        if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Name, "on") {
+            position++;
+            if !graphql_parse_name(source, tokens, position) ||
+                !graphql_parse_directives(source, tokens, position, true, depth + 1) ||
+                !graphql_parse_selection_block(source, tokens, position, true, depth + 1) { return false; }
+            return true;
+        }
+        if position < tokens.len && tokens[position].Kind == GraphqlTokenKind.Name {
+            position++;
+            return graphql_parse_directives(source, tokens, position, true, depth + 1);
+        }
+        return graphql_parse_directives(source, tokens, position, true, depth + 1) &&
+            graphql_parse_selection_block(source, tokens, position, true, depth + 1);
+    }
+
+    if !graphql_parse_name(source, tokens, position) { return false; }
+    if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, ":") {
+        position++;
+        if !graphql_parse_name(source, tokens, position) { return false; }
+    }
+    if !graphql_parse_arguments(source, tokens, position, true, depth + 1) ||
+        !graphql_parse_directives(source, tokens, position, true, depth + 1) { return false; }
+    if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "{") {
+        return graphql_parse_selection_block(source, tokens, position, true, depth + 1);
+    }
+    return true;
+}
+
+fn graphql_parse_operation(source: const u8[:], tokens: const GraphqlToken[:], position: i64&) -> bool {
+    if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Punctuator, "{") {
+        return graphql_parse_selection_block(source, tokens, position, true, 0);
+    }
+    if position >= tokens.len || tokens[position].Kind != GraphqlTokenKind.Name { return false; }
+    let operation_type = GraphqlTokenText(source, tokens[position]);
+    if operation_type != "query" && operation_type != "mutation" && operation_type != "subscription" { return false; }
+    position++;
+    if position < tokens.len && tokens[position].Kind == GraphqlTokenKind.Name { position++; }
+    if !graphql_parse_variable_definitions(source, tokens, position) ||
+        !graphql_parse_directives(source, tokens, position, true, 0) ||
+        !graphql_parse_selection_block(source, tokens, position, true, 0) { return false; }
+    return true;
+}
+
+fn graphql_parse_fragment(source: const u8[:], tokens: const GraphqlToken[:], position: i64&) -> bool {
+    position++;
+    if position >= tokens.len || tokens[position].Kind != GraphqlTokenKind.Name ||
+        GraphqlTokenText(source, tokens[position]) == "on" { return false; }
+    position++;
+    if !graphql_token_matches(source, tokens, position, GraphqlTokenKind.Name, "on") { return false; }
+    position++;
+    if !graphql_parse_name(source, tokens, position) ||
+        !graphql_parse_directives(source, tokens, position, true, 0) ||
+        !graphql_parse_selection_block(source, tokens, position, true, 0) { return false; }
+    return true;
+}
+
+// GraphqlDocumentSyntaxValid checks executable-document syntax only. It does
+// not perform schema, variable, field, directive, or fragment validation.
+fn GraphqlDocumentSyntaxValid(source: const u8[:]) -> bool {
+    let tokens, ok = GraphqlTokenize(source);
+    if !ok || tokens.len == 0 { return false; }
+    var position = 0;
+    while position < tokens.len {
+        let start = position;
+        let parsed = if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Name, "fragment") {
+            graphql_parse_fragment(source, tokens, position)
+        } else { graphql_parse_operation(source, tokens, position) };
+        if !parsed || position <= start { return false; }
+    }
+    return true;
+}
+
 fn graphql_integer_type(field_type: const u8[:]) -> bool {
     return field_type == "int" || field_type == "int8" || field_type == "int16" ||
         field_type == "int32" || field_type == "int64" || field_type == "uint" ||
