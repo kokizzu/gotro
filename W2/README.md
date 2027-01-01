@@ -417,12 +417,31 @@ earlier 405/415/400/413/403 boundary results, using the same JSON content type
 and no-store policy. `W2.GraphqlHTTPSelectAndValidateOperationWithError` and
 the HTTP executor return stage-level public diagnostics for syntax, operation
 selection, field/selection, variable-value, and directive failures. Matching
-Go's detailed `gql-go/graphql` error text and exposing one generated end-to-end
-route adapter remain open.
+Go's detailed `gql-go/graphql` error text remains open.
 
-The current supported Go-side handler bridge remains `NewGraphqlHTTPHandler`
-with generated Go resolvers calling Goose HTTP routes while those remaining
-native handler gaps are closed.
+`W2.GraphqlHTTPHandleRequest` is the one-call native Goose route entry point.
+It composes body decoding, nesting checks, authorization, operation validation,
+resolver dispatch, and response writing. Pass the application context followed
+by named authorization and resolver functions; Goose passes these callbacks as
+compile-time function values and shares the context by reference:
+
+```goose
+let response_status = W2::GraphqlHTTPHandleRequest(
+    request, body, 0, 0, config, reply, app_context,
+    authorize_graphql_request, resolve_graphql_field,
+);
+```
+
+The authorizer receives the request and decoded envelope before GraphQL syntax
+validation. The resolver receives that same envelope, the selected operation,
+merged field indexes, variables, and response path. It owns application
+argument decoding and nested model projection. The function returns 405, 415,
+400, 413, or 403 for boundary failures and 200 for all GraphQL result/error
+envelopes; 405 also includes `Allow: POST`.
+
+The Go-side handler bridge remains `NewGraphqlHTTPHandler` with generated Go
+resolvers calling Goose HTTP routes. Those generated resolvers and the native
+Goose route entry point are separate integration paths.
 
 Set `GooseSourceOptions.UploadFields` by Go handler method name to carry a
 multipart field into the generated `RouteSpec`. The upload-enabled generated

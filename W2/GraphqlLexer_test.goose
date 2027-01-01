@@ -54,6 +54,51 @@ fn graphql_test_visit_root_fields(
     };
 }
 
+root struct GraphqlHTTPHandleTestState {
+    Allowed:        bool,
+    AuthorizeCalls: i64,
+    ResolverCalls:  i64,
+}
+
+fn graphql_http_handle_authorize(
+    state:   GraphqlHTTPHandleTestState&,
+    req:     const http::Request&,
+    request: const W2::GraphqlHTTPRequest&,
+) -> bool {
+    state.AuthorizeCalls++;
+    assert(req.method == "POST");
+    assert(request.Query.len > 0);
+    return state.Allowed;
+}
+
+fn graphql_http_handle_resolver(
+    state:           GraphqlHTTPHandleTestState&,
+    req:             const http::Request&,
+    request:         const W2::GraphqlHTTPRequest&,
+    source:          const u8[:],
+    nodes:           const W2::GraphqlNode[:],
+    operation_index: i64,
+    response_key:    const u8[:],
+    fields:          const i64[:],
+    variables:       json::Node?,
+    path:            const u8[:],
+    field_json:      u8[>..]&,
+    field_errors:    u8[>..]&,
+) -> W2::GraphqlResolverStatus {
+    state.ResolverCalls++;
+    assert(req.method == "POST" && request.Query.len > 0);
+    if response_key != "greet" || fields.len != 1 {
+        return W2::GraphqlResolverStatus { ErrorMessage: "unexpected field", HasError: true };
+    }
+    return W2::GraphqlExecuteObjectFieldsWithMergedSelectionsAfterValidation(
+        source, nodes, operation_index, fields, "greetOut", variables, path, field_json, field_errors,
+    ) { child_source, child_nodes, child_key, child_fields, child_variables, child_path, child_json, child_errors =>
+        assert(child_key == "count" && child_fields.len == 1);
+        child_json.append("7");
+        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+    };
+}
+
 fn main() {
     let operation = "# header\nquery Greeting($name: String!,) { greet(name: $name,) }";
     let tokens, operation_ok = W2::GraphqlTokenize(operation);
@@ -1254,6 +1299,107 @@ fn main() {
     assert(graphql_http_execute_body_at >= 0);
     assert(graphql_http_execute_buf[graphql_http_execute_body_at + 4..] == "{\"data\":{\"greet\":{\"count\":7}}}");
 
+    var graphql_http_handle_buf: u8[>..] = [];
+    var graphql_http_handle_keep_alive = true;
+    var graphql_http_handle_stream = http::Stream { .. };
+    var graphql_http_handle_reply = http::Reply {
+        buf:   graphql_http_handle_buf, common: "", keep_alive: graphql_http_handle_keep_alive,
+        minor: 1, head: false, stream: graphql_http_handle_stream, ..
+    };
+    var graphql_http_handle_state = GraphqlHTTPHandleTestState { Allowed: true, .. };
+    let graphql_http_handle_status = W2::GraphqlHTTPHandleRequest(
+        graphql_http_request, "{\"query\":\"{ greet { count } }\"}", 0, 0, schema,
+        graphql_http_handle_reply, graphql_http_handle_state,
+        graphql_http_handle_authorize, graphql_http_handle_resolver,
+    );
+    assert(graphql_http_handle_status == 200);
+    assert(graphql_http_handle_state.AuthorizeCalls == 1 && graphql_http_handle_state.ResolverCalls == 1);
+    assert(find(graphql_http_handle_buf, "HTTP/1.1 200 ") == 0);
+    assert(find(graphql_http_handle_buf, "Cache-Control: no-store\r\n") >= 0);
+    let graphql_http_handle_body_at = find(graphql_http_handle_buf, "\r\n\r\n");
+    assert(graphql_http_handle_body_at >= 0);
+    assert(graphql_http_handle_buf[graphql_http_handle_body_at + 4..] == "{\"data\":{\"greet\":{\"count\":7}}}");
+
+    graphql_http_handle_state.Allowed = false;
+    graphql_http_handle_state.AuthorizeCalls = 0;
+    graphql_http_handle_state.ResolverCalls = 0;
+    var graphql_http_handle_denied_buf: u8[>..] = [];
+    var graphql_http_handle_denied_keep_alive = true;
+    var graphql_http_handle_denied_stream = http::Stream { .. };
+    var graphql_http_handle_denied_reply = http::Reply {
+        buf:   graphql_http_handle_denied_buf, common: "", keep_alive: graphql_http_handle_denied_keep_alive,
+        minor: 1, head: false, stream: graphql_http_handle_denied_stream, ..
+    };
+    assert(W2::GraphqlHTTPHandleRequest(
+        graphql_http_request, "{\"query\":\"query Broken {\"}", 0, 0, schema,
+        graphql_http_handle_denied_reply, graphql_http_handle_state,
+        graphql_http_handle_authorize, graphql_http_handle_resolver,
+    ) == 403);
+    assert(graphql_http_handle_state.AuthorizeCalls == 1 && graphql_http_handle_state.ResolverCalls == 0);
+    assert(find(graphql_http_handle_denied_buf, "HTTP/1.1 403 ") == 0);
+    let graphql_http_handle_denied_body_at = find(graphql_http_handle_denied_buf, "\r\n\r\n");
+    assert(graphql_http_handle_denied_body_at >= 0);
+    assert(graphql_http_handle_denied_buf[graphql_http_handle_denied_body_at + 4..] == "{\"errors\":[{\"message\":\"forbidden\"}]}");
+
+    graphql_http_handle_state.Allowed = true;
+    graphql_http_handle_state.AuthorizeCalls = 0;
+    graphql_http_handle_state.ResolverCalls = 0;
+    var graphql_http_handle_bad_query_buf: u8[>..] = [];
+    var graphql_http_handle_bad_query_keep_alive = true;
+    var graphql_http_handle_bad_query_stream = http::Stream { .. };
+    var graphql_http_handle_bad_query_reply = http::Reply {
+        buf:   graphql_http_handle_bad_query_buf, common: "", keep_alive: graphql_http_handle_bad_query_keep_alive,
+        minor: 1, head: false, stream: graphql_http_handle_bad_query_stream, ..
+    };
+    assert(W2::GraphqlHTTPHandleRequest(
+        graphql_http_request, "{\"query\":\"query Broken {\"}", 0, 0, schema,
+        graphql_http_handle_bad_query_reply, graphql_http_handle_state,
+        graphql_http_handle_authorize, graphql_http_handle_resolver,
+    ) == 200);
+    assert(graphql_http_handle_state.AuthorizeCalls == 1 && graphql_http_handle_state.ResolverCalls == 0);
+    assert(find(graphql_http_handle_bad_query_buf, "HTTP/1.1 200 ") == 0);
+    let graphql_http_handle_bad_query_body_at = find(graphql_http_handle_bad_query_buf, "\r\n\r\n");
+    assert(graphql_http_handle_bad_query_body_at >= 0);
+    assert(find(
+        graphql_http_handle_bad_query_buf[graphql_http_handle_bad_query_body_at + 4..],
+        "\"message\":\"invalid GraphQL syntax\"",
+    ) >= 0);
+
+    graphql_http_handle_state.AuthorizeCalls = 0;
+    graphql_http_handle_state.ResolverCalls = 0;
+    var graphql_http_handle_method_buf: u8[>..] = [];
+    var graphql_http_handle_method_keep_alive = true;
+    var graphql_http_handle_method_stream = http::Stream { .. };
+    var graphql_http_handle_method_reply = http::Reply {
+        buf:   graphql_http_handle_method_buf, common: "", keep_alive: graphql_http_handle_method_keep_alive,
+        minor: 1, head: false, stream: graphql_http_handle_method_stream, ..
+    };
+    assert(W2::GraphqlHTTPHandleRequest(
+        graphql_http_get_request, "{}", 0, 0, schema, graphql_http_handle_method_reply,
+        graphql_http_handle_state, graphql_http_handle_authorize, graphql_http_handle_resolver,
+    ) == 405);
+    assert(graphql_http_handle_state.AuthorizeCalls == 0 && graphql_http_handle_state.ResolverCalls == 0);
+    assert(find(graphql_http_handle_method_buf, "HTTP/1.1 405 ") == 0);
+    assert(find(graphql_http_handle_method_buf, "Allow: POST\r\n") >= 0);
+
+    graphql_http_handle_state.AuthorizeCalls = 0;
+    graphql_http_handle_state.ResolverCalls = 0;
+    var graphql_http_handle_depth_buf: u8[>..] = [];
+    var graphql_http_handle_depth_keep_alive = true;
+    var graphql_http_handle_depth_stream = http::Stream { .. };
+    var graphql_http_handle_depth_reply = http::Reply {
+        buf:   graphql_http_handle_depth_buf, common: "", keep_alive: graphql_http_handle_depth_keep_alive,
+        minor: 1, head: false, stream: graphql_http_handle_depth_stream, ..
+    };
+    assert(W2::GraphqlHTTPHandleRequest(
+        graphql_http_request, "{\"query\":\"{ greet { count } }\"}", 0, 1, schema,
+        graphql_http_handle_depth_reply, graphql_http_handle_state,
+        graphql_http_handle_authorize, graphql_http_handle_resolver,
+    ) == 400);
+    assert(graphql_http_handle_state.AuthorizeCalls == 0 && graphql_http_handle_state.ResolverCalls == 0);
+    assert(find(graphql_http_handle_depth_buf, "HTTP/1.1 400 ") == 0);
+    assert(find(graphql_http_handle_depth_buf, "GraphQL query nesting is too deep") >= 0);
+
     var graphql_http_resolver_error_buf: u8[>..] = [];
     var graphql_http_resolver_error_keep_alive = true;
     var graphql_http_resolver_error_stream = http::Stream { .. };
@@ -1337,5 +1483,5 @@ fn main() {
     assert(graphql_http_denied_body_at >= 0);
     assert(graphql_http_denied_buf[graphql_http_denied_body_at + 4..] == "{\"errors\":[{\"message\":\"forbidden\"}]}");
 
-    print("W2 GraphQL HTTP decoding, depth/auth/operation validation/execution/response boundaries, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
+    print("W2 GraphQL HTTP route handling, decoding/depth/auth/operation validation/execution/response boundaries, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
 }

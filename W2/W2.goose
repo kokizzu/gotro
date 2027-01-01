@@ -10661,6 +10661,36 @@ fn GraphqlHTTPQueryExceedsMaxNestingDepth(query: const u8[:], max_depth: i64) ->
     return false;
 }
 
+fn graphql_http_authorize_request<Authorize: fn(
+    const http::Request&, const GraphqlHTTPRequest&,
+) -> bool>(
+    req:            const http::Request&,
+    body:           const u8[:],
+    max_body_bytes: i64,
+    max_depth:      i64,
+    output:         GraphqlHTTPRequest&,
+    error_message:  u8[>..]&,
+) -> i64 {
+    error_message = [];
+    let status = GraphqlHTTPDecodeRequest(req, body, max_body_bytes, output);
+    if status != 200 {
+        error_message = if status == 405 { "method not allowed" }
+            else if status == 415 { "content type must be application/json" }
+            else if status == 413 { "GraphQL request body is too large" }
+            else { "invalid GraphQL request" };
+        return status;
+    }
+    if GraphqlHTTPQueryExceedsMaxNestingDepth(output.Query, max_depth) {
+        error_message = "GraphQL query nesting is too deep";
+        return 400;
+    }
+    if !Authorize(req, output) {
+        error_message = "forbidden";
+        return 403;
+    }
+    return 200;
+}
+
 // GraphqlHTTPAuthorizeRequest applies HTTP envelope and nesting checks before
 // invoking application authorization. It leaves GraphQL syntax and schema
 // validation to the caller, which must only proceed after a 200 result.
@@ -10673,11 +10703,10 @@ fn GraphqlHTTPAuthorizeRequest<Authorize: fn(
     max_depth:      i64,
     output:         GraphqlHTTPRequest&,
 ) -> i64 {
-    let status = GraphqlHTTPDecodeRequest(req, body, max_body_bytes, output);
-    if status != 200 { return status; }
-    if GraphqlHTTPQueryExceedsMaxNestingDepth(output.Query, max_depth) { return 400; }
-    if !Authorize(req, output) { return 403; }
-    return 200;
+    var error_message: u8[>..] = [];
+    return graphql_http_authorize_request(req, body, max_body_bytes, max_depth, output, error_message) {
+        auth_req, decoded => Authorize(auth_req, decoded)
+    };
 }
 
 fn graphql_http_document_operation_count(nodes: const GraphqlNode[:]) -> i64 {
@@ -11907,6 +11936,7 @@ fn GraphqlExecuteRootFieldsWithMergedSelectionsAfterValidation<Resolver: fn(
 // both HTTP boundary errors and HTTP 200 GraphQL result/error envelopes.
 fn GraphqlHTTPWriteJSONResponse(out: http::Reply, status: i32, body: const u8[:]) {
     W2Http::StartResponse(out, status);
+    if status == 405 { W2Http::WriteResponseHeader(out, "Allow", "POST"); }
     W2Http::WriteResponseHeader(out, "Content-Type", "application/json; charset=utf-8");
     W2Http::WriteResponseHeader(out, "Cache-Control", "no-store");
     W2Http::FinishResponse(out, body, true);
@@ -11965,6 +11995,43 @@ fn GraphqlHTTPExecuteAuthorizedRequest<Resolver: fn(
     };
     GraphqlHTTPWriteJSONResponse(out, 200, body);
     return !execution.HasError;
+}
+
+// GraphqlHTTPHandleRequest is the native Goose HTTP route entry point. It
+// decodes and bounds the POST, rejects excessive nesting, authorizes the raw
+// decoded request, then validates and executes query/mutation fields. The two
+// callbacks are compile-time function values; Context carries application
+// state to both without runtime function pointers. Boundary failures write a
+// matching 405/415/400/413/403 error envelope. GraphQL errors remain HTTP 200.
+fn GraphqlHTTPHandleRequest<Context, Authorize: fn(
+    Context&, const http::Request&, const GraphqlHTTPRequest&,
+) -> bool, Resolver: fn(
+    Context&, const http::Request&, const GraphqlHTTPRequest&,
+    const u8[:], const GraphqlNode[:], i64, const u8[:], const i64[:], json::Node?, const u8[:],
+    u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    req:    const http::Request&, body: const u8[:], max_body_bytes: i64, max_depth: i64,
+    config: GeneratorConfig, out: http::Reply, context: Context&,
+) -> i64 {
+    var request = GraphqlHTTPRequest { .. };
+    var error_message: u8[>..] = [];
+    let status = graphql_http_authorize_request(req, body, max_body_bytes, max_depth, request, error_message) {
+        auth_req, decoded => Authorize(context, auth_req, decoded)
+    };
+    if status != 200 {
+        GraphqlHTTPWriteErrorResponse(out, status as i32, error_message);
+        return status;
+    }
+
+    GraphqlHTTPExecuteAuthorizedRequest(req, request, config, out) {
+        resolver_req, decoded, source, nodes, operation_index, response_key, fields, variables, path,
+        field_json, field_errors =>
+        Resolver(
+            context, resolver_req, decoded, source, nodes, operation_index, response_key, fields,
+            variables, path, field_json, field_errors,
+        )
+    };
+    return 200;
 }
 
 // GraphqlExecuteRootFields assembles a GraphQL data/errors response by calling
