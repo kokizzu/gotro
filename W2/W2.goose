@@ -11083,6 +11083,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
             if (name == "include" || name == "skip") && graphql_http_directive_location_is_valid(name, location) {
                 var has_if_argument = false;
                 var has_unknown_argument = false;
+                var unknown_argument_node = -1;
                 var duplicate_if_argument = false;
                 var argument = node.FirstChild;
                 var argument_count = 0;
@@ -11093,6 +11094,7 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                             if has_if_argument { duplicate_if_argument = true; }
                             has_if_argument = true;
                         } else {
+                            if !has_unknown_argument { unknown_argument_node = argument; }
                             has_unknown_argument = true;
                         }
                     }
@@ -11100,12 +11102,31 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                     argument_count++;
                 }
                 if argument != -1 { return false; }
-                if !has_unknown_argument && duplicate_if_argument {
+                if has_unknown_argument {
+                    let unknown_argument_name = graphql_ast_node_name(source, nodes, unknown_argument_node);
+                    let directive_argument_fields: StructField[1] = [
+                        StructField { Name: "If", Type: "bool", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+                    ];
+                    let suggestions = graphql_http_argument_suggestions(unknown_argument_name, directive_argument_fields);
+                    message = [];
+                    message.append("Unknown argument \"");
+                    message.append(unknown_argument_name);
+                    message.append("\" on directive \"@");
+                    message.append(name);
+                    message.append("\".");
+                    if suggestions.len > 0 {
+                        message.append(" Did you mean ");
+                        message.append(suggestions);
+                        message.push('?');
+                    }
+                    return true;
+                }
+                if duplicate_if_argument {
                     message = [];
                     message.append("There can be only one argument named \"if\".");
                     return true;
                 }
-                if !has_unknown_argument && !has_if_argument && node.FirstChild < 0 {
+                if !has_if_argument && node.FirstChild < 0 {
                     message = [];
                     message.append("Directive \"@");
                     message.append(name);

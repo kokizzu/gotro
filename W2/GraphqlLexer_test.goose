@@ -1509,6 +1509,16 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query { ...BadInclude } fragment BadInclude on Query { profile(limit: 1) @include(if: true, iff: true) { name } }\"}",
+        "Unknown argument \\\"iff\\\" on directive \\\"@include\\\". Did you mean \\\"if\\\"?",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query { ...BadSkip } fragment BadSkip on Query { profile(limit: 1) @skip(if: true, unless: true) { name } }\"}",
+        "Unknown argument \\\"unless\\\" on directive \\\"@skip\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"{ profile(limit: 1) }\"}",
         "Field \\\"profile\\\" of type \\\"profileOut\\\" must have a sub selection.",
     ));
@@ -1620,6 +1630,21 @@ fn main() {
     ));
     assert(graphql_http_duplicate_directive_argument_index == -1);
     assert(graphql_http_duplicate_directive_argument_message == "There can be only one argument named \"if\".");
+
+    var graphql_http_unknown_fragment_directive_argument_request = W2::GraphqlHTTPRequest {
+        Query:         "query { ...BadInclude } fragment BadInclude on Query { profile(limit: 1) @include(if: true, iff: true) { name } }",
+        VariablesJson: "{}", ..
+    };
+    var graphql_http_unknown_fragment_directive_argument_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_unknown_fragment_directive_argument_index = -1;
+    var graphql_http_unknown_fragment_directive_argument_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_unknown_fragment_directive_argument_request, schema, graphql_http_unknown_fragment_directive_argument_nodes,
+        graphql_http_unknown_fragment_directive_argument_index, graphql_http_unknown_fragment_directive_argument_message,
+    ));
+    assert(graphql_http_unknown_fragment_directive_argument_index == -1);
+    assert(graphql_http_unknown_fragment_directive_argument_message ==
+        "Unknown argument \"iff\" on directive \"@include\". Did you mean \"if\"?");
 
     let graphql_http_caller_context = W2::RequestContext { RequestId: "req-graphql-context", .. };
     let graphql_http_raw_id_variables = "{\"userId\":18446744073709551615}";
