@@ -393,10 +393,15 @@ by the caller. It returns the matching 405, 415, 400, or 413 status for request
 boundary errors. `W2.GraphqlHTTPQueryExceedsMaxNestingDepth` applies the Go
 handler's delimiter-depth limit (default 64), ignoring comments and quoted or
 block-quoted string contents. Check it after decoding and before authorization.
+`W2.GraphqlHTTPAuthorizeRequest` composes the envelope and depth checks before
+calling the application authorization callback with the request and raw decoded
+envelope. It returns 403 on denial and does not parse GraphQL, so callers only
+parse and validate the query after a 200 result.
 
-The Goose HTTP handler is still incomplete: matching the Go handler also
-requires authorization, context-aware resolver dispatch, execution-error
-envelopes, and response writing. The current supported
+The Goose HTTP handler is still incomplete: matching the Go handler still
+requires GraphQL parsing and schema validation after authorization,
+context-aware resolver dispatch, execution-error envelopes, and response
+writing. The current supported
 handler bridge remains `NewGraphqlHTTPHandler` with generated Go resolvers
 calling Goose HTTP routes while the native Goose execution path is built and
 verified.

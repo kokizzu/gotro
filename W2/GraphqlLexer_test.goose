@@ -1055,5 +1055,50 @@ fn main() {
     assert(W2::GraphqlHTTPQueryExceedsMaxNestingDepth(graphql_depth_65, 0));
     assert(W2::GraphqlHTTPQueryExceedsMaxNestingDepth(graphql_depth_65, -1));
 
-    print("W2 GraphQL HTTP request decoding/depth checks, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
+    var graphql_http_authorized_request = W2::GraphqlHTTPRequest { .. };
+    var graphql_http_authorize_calls = 0;
+    var graphql_http_authorized_query:     u8[>..] = [];
+    var graphql_http_authorized_variables: u8[>..] = [];
+    let graphql_http_authorized_status = W2::GraphqlHTTPAuthorizeRequest(
+        graphql_http_request,
+        "{\"query\":\"query Broken {\",\"variables\":{\"id\":18446744073709551615}}",
+        0,
+        0,
+        graphql_http_authorized_request,
+    ) { request, decoded =>
+        graphql_http_authorize_calls++;
+        assert(request.method == "POST");
+        graphql_http_authorized_query = str(decoded.Query);
+        graphql_http_authorized_variables = str(decoded.VariablesJson);
+        true
+    };
+    assert(graphql_http_authorized_status == 200 && graphql_http_authorize_calls == 1);
+    assert(graphql_http_authorized_query == "query Broken {");
+    assert(graphql_http_authorized_variables == "{\"id\":18446744073709551615}");
+
+    var graphql_http_denied_request = W2::GraphqlHTTPRequest { .. };
+    let graphql_http_denied_status = W2::GraphqlHTTPAuthorizeRequest(
+        graphql_http_request, "{\"query\":\"{ hello }\"}", 0, 0, graphql_http_denied_request,
+    ) { request, decoded => false };
+    assert(graphql_http_denied_status == 403);
+
+    var graphql_http_deep_request = W2::GraphqlHTTPRequest { .. };
+    let graphql_http_deep_status = W2::GraphqlHTTPAuthorizeRequest(
+        graphql_http_request, "{\"query\":\"{ hello { nested } }\"}", 0, 1, graphql_http_deep_request,
+    ) { request, decoded =>
+        graphql_http_authorize_calls++;
+        true
+    };
+    assert(graphql_http_deep_status == 400 && graphql_http_authorize_calls == 1);
+
+    var graphql_http_method_request = W2::GraphqlHTTPRequest { .. };
+    let graphql_http_method_status = W2::GraphqlHTTPAuthorizeRequest(
+        graphql_http_get_request, "{\"query\":\"{ hello }\"}", 0, 0, graphql_http_method_request,
+    ) { request, decoded =>
+        graphql_http_authorize_calls++;
+        true
+    };
+    assert(graphql_http_method_status == 405 && graphql_http_authorize_calls == 1);
+
+    print("W2 GraphQL HTTP decoding, depth/auth boundaries, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
 }

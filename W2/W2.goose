@@ -10633,6 +10633,25 @@ fn GraphqlHTTPQueryExceedsMaxNestingDepth(query: const u8[:], max_depth: i64) ->
     return false;
 }
 
+// GraphqlHTTPAuthorizeRequest applies HTTP envelope and nesting checks before
+// invoking application authorization. It leaves GraphQL syntax and schema
+// validation to the caller, which must only proceed after a 200 result.
+fn GraphqlHTTPAuthorizeRequest<Authorize: fn(
+    const http::Request&, const GraphqlHTTPRequest&,
+) -> bool>(
+    req:            const http::Request&,
+    body:           const u8[:],
+    max_body_bytes: i64,
+    max_depth:      i64,
+    output:         GraphqlHTTPRequest&,
+) -> i64 {
+    let status = GraphqlHTTPDecodeRequest(req, body, max_body_bytes, output);
+    if status != 200 { return status; }
+    if GraphqlHTTPQueryExceedsMaxNestingDepth(output.Query, max_depth) { return 400; }
+    if !Authorize(req, output) { return 403; }
+    return 200;
+}
+
 // GraphqlVariableIDText converts one JSON-variable ID into the exact string
 // seen by an ID resolver. Integer values up to uint64 are formatted in decimal.
 fn GraphqlVariableIDText(variables_json: const u8[:], variable_name: const u8[:], text: u8[>..]&) -> bool {
