@@ -11039,10 +11039,56 @@ fn graphql_http_variable_validation_diagnostic(
     return [];
 }
 
+recursive fn graphql_http_unknown_directive_diagnostic_tree(
+    source:            const u8[:], nodes: const GraphqlNode[:], document: i64, current: i64,
+    visited_fragments: i64[>..]&, message: u8[>..]&, depth: i64,
+) -> bool {
+    if depth > 128 || current < 0 || current >= nodes.len { return false; }
+    let node = nodes[current];
+    if node.Kind == GraphqlNodeKind.Directive {
+        let name = graphql_ast_node_name(source, nodes, current);
+        if name != "include" && name != "skip" && name != "deprecated" {
+            message = [];
+            message.append("Unknown directive \"");
+            message.append(name);
+            message.append("\".");
+            return true;
+        }
+    }
+    var child = node.FirstChild;
+    var visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return false; }
+        if graphql_http_unknown_directive_diagnostic_tree(
+            source, nodes, document, child, visited_fragments, message, depth + 1,
+        ) { return true; }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    if child != -1 { return false; }
+    if node.Kind == GraphqlNodeKind.FragmentSpread {
+        let fragment = graphql_find_fragment(source, nodes, document, graphql_ast_node_name(source, nodes, current));
+        if fragment < 0 { return false; }
+        for index in visited_fragments.len {
+            if visited_fragments[index] == fragment { return false; }
+        }
+        visited_fragments.push(fragment);
+        return graphql_http_unknown_directive_diagnostic_tree(
+            source, nodes, document, fragment, visited_fragments, message, depth + 1,
+        );
+    }
+    return false;
+}
+
 fn graphql_http_directive_validation_diagnostic(
     source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, variables: json::Node?,
 ) -> u8[>..] {
     if operation_index < 0 || operation_index >= nodes.len { return []; }
+    var visited_fragments: i64[>..] = [];
+    var unknown_directive: u8[>..]  = [];
+    if graphql_http_unknown_directive_diagnostic_tree(
+        source, nodes, 0, operation_index, visited_fragments, unknown_directive, 0,
+    ) { return unknown_directive; }
     for directive in nodes.len {
         if nodes[directive].Kind != GraphqlNodeKind.Directive ||
             !graphql_http_node_descends_from(nodes, directive, operation_index) { continue; }

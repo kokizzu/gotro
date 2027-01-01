@@ -269,6 +269,8 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 		{name: "directive value", query: `{ user @include(if: 1) { name } }`, want: "Argument \"if\" has invalid value 1.\nExpected type \"Boolean\", found 1."},
 		{name: "unknown include directive argument with suggestion", query: `{ greet(name: "Ada") @include(if: true, iff: true) }`, want: `Unknown argument "iff" on directive "@include". Did you mean "if"?`},
 		{name: "unknown skip directive argument", query: `{ greet(name: "Ada") @skip(if: true, unless: true) }`, want: `Unknown argument "unless" on directive "@skip".`},
+		{name: "unknown directive", query: `{ profile(limit: 1) @unknown { name } }`, want: `Unknown directive "unknown".`},
+		{name: "unknown directive in referenced fragment", query: `query { ...UnknownProfile } fragment UnknownProfile on Query { profile(limit: 1) @unknown { name } }`, want: `Unknown directive "unknown".`},
 		{name: "resolver", query: `query Greeting($name: String!) { greet(name: $name) }`, variables: map[string]any{"name": "Ada"}, want: "request context did not reach resolver"},
 	}
 	for _, test := range cases {
