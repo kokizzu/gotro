@@ -448,8 +448,9 @@ selection, field/selection, variable-value, and directive failures. Field and
 selection checks also cover unselected operations in the document before the
 selected operation's variables are coerced. Matching Go's `gql-go/graphql` text
 is covered for unselected-operation variable references and position types,
-directive argument/type/value errors, and unknown fields in unreferenced root
-and output fragments before unused-fragment diagnostics, plus EOF syntax errors
+directive argument/type/value errors in operations and fragments referenced only
+by unselected operations, and unknown fields in unreferenced root and output
+fragments before unused-fragment diagnostics, plus EOF syntax errors
 expecting a name, ambiguous operation selection, unknown root fields, invalid
 scalar arguments, unused fragment definitions, missing required variables,
 invalid scalar variable values, unknown root-field arguments with and without gql-go typo suggestions,

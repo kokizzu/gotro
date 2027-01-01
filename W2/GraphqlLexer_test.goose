@@ -1643,6 +1643,31 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad { ...BadSkip } fragment BadSkip on Query { profile(limit: 1) @skip { name } }\",\"operationName\":\"Good\"}",
+        "Directive \\\"@skip\\\" argument \\\"if\\\" of type \\\"Boolean!\\\" is required but not provided.",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad { ...BadSkip } fragment BadSkip on Query { profile(limit: 1) @skip(if: true, if: false) { name } }\",\"operationName\":\"Good\"}",
+        "There can be only one argument named \\\"if\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad { ...BadSkip } fragment BadSkip on Query { profile(limit: 1) @skip(if: true, unless: true) { name } }\",\"operationName\":\"Good\"}",
+        "Unknown argument \\\"unless\\\" on directive \\\"@skip\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad { ...BadSkip } fragment BadSkip on Query { profile(limit: 1) @skip(if: 1) { name } }\",\"operationName\":\"Good\"}",
+        "Argument \\\"if\\\" has invalid value 1.\\nExpected type \\\"Boolean\\\", found 1.",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad($flag: String) { ...BadSkip } fragment BadSkip on Query { profile(limit: 1) @skip(if: $flag) { name } }\",\"operationName\":\"Good\"}",
+        "Variable \\\"$flag\\\" of type \\\"String\\\" used in position expecting type \\\"Boolean!\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query Profile($limit: Int!) { profile(limit: $limit) { name } }\",\"variables\":{\"limit\":\"no\"}}",
         "Variable \\\"$limit\\\" got invalid value \\\"no\\\".\\nExpected type \\\"Int\\\", found \\\"no\\\".",
     ));
