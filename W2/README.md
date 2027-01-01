@@ -315,15 +315,23 @@ fields in source order, using aliases as response keys, expanding root-level
 inline/named fragments, and applying runtime include/skip conditions. Call it
 after field/schema validation; nested selections remain the field resolver's
 responsibility, and a callback returning false stops traversal.
+`W2.GraphqlExecuteRootFields` uses a typed resolver callback to invoke each
+selected root field and assemble a compact GraphQL `data` response. A resolver
+returns one complete JSON value or an error; errors produce `null` for that
+field and an `errors` entry with the root response-key path. Invalid resolver
+JSON is reported the same way. Call the field validator first. The callback
+still owns nested-field projection, argument coercion, application context, and
+resolver-specific behavior. Repeated response keys are rejected because this
+root executor does not merge equivalent GraphQL field selections.
 `Int` values use GraphQL's signed 32-bit range. `ID` accepts strings and JSON
 integer nodes; values above the signed 64-bit range should currently be sent
 as strings because `std/json` widens those integer tokens to floats.
 Model-typed input arguments and custom input objects remain unsupported. The
-helper validates compatibility but does not return a normalized/coerced value
-map or build execution results. The Goose
-executor is still incomplete: matching the generated SDL also requires schema
-validation, input coercion, resolver dispatch, nested field execution, and
-GraphQL error behavior. The current supported handler bridge remains
+helpers do not return a normalized/coerced value map or execute nested
+selections. The Goose HTTP handler is still incomplete: matching the Go handler
+also requires request parsing, body/depth limits, authorization, context-aware
+resolver dispatch, nested field execution, and boundary-status behavior. The
+current supported handler bridge remains
 `NewGraphqlHTTPHandler` with generated Go resolvers calling Goose HTTP routes
 while the native Goose execution path is built and verified.
 

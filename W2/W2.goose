@@ -9673,6 +9673,15 @@ struct GraphqlNode {
     NonNull:     bool,
 }
 
+// GraphqlRootFieldResult is one root resolver's JSON value or execution error.
+// Json must contain one complete JSON value when HasError is false. The
+// slices are borrowed for the duration of GraphqlExecuteRootFields.
+struct GraphqlRootFieldResult {
+    Json:         const u8[:],
+    ErrorMessage: const u8[:],
+    HasError:     bool,
+}
+
 fn graphql_ast_add_node(nodes: GraphqlNode[>..]&, kind: GraphqlNodeKind, parent: i64, start: i64) -> i64 {
     let index = nodes.len;
     nodes.push(GraphqlNode {
@@ -10569,6 +10578,87 @@ fn GraphqlVisitOperationRootFields<Visitor: fn(const u8[:], i64) -> bool>(
         } else { return false; }
     }
     return true;
+}
+
+fn graphql_root_json_value_valid(value: const u8[:]) -> bool {
+    if value.len == 0 { return false; }
+    var nodes:   json::Node[>..] = [];
+    var decoded: u8[>..]         = [];
+    let root, parse_error = json::parse(value, nodes, decoded);
+    return root && parse_error.len == 0;
+}
+
+fn graphql_append_root_execution_error(
+    errors: u8[>..]&, message: const u8[:], response_key: const u8[:],
+) {
+    if errors.len > 0 { errors.push(','); }
+    errors.append("{\"message\":");
+    errors.append(X::ToJson(message));
+    errors.append(",\"path\":[");
+    errors.append(X::ToJson(response_key));
+    errors.append("]}");
+}
+
+// GraphqlExecuteRootFields assembles a GraphQL data/errors response by calling
+// one root resolver per selected field. Call GraphqlValidateOperationFields
+// first to validate schema fields and nested selection shapes. Resolver.Json
+// supplies the already projected JSON value for the field; nested projection,
+// custom input coercion, and request context remain the caller's responsibility.
+// Duplicate response keys stop execution because this root-only helper cannot
+// merge repeated GraphQL field selections.
+fn GraphqlExecuteRootFields<Resolver: fn(
+    const u8[:], const GraphqlNode[:], const u8[:], i64, json::Node?,
+) -> GraphqlRootFieldResult>(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
+) -> u8[>..] {
+    var data:   u8[>..] = [];
+    var errors: u8[>..] = [];
+    var response_keys = A::NewStringList();
+    var field_count = 0;
+    var duplicate_key = false;
+    let unique = GraphqlVisitOperationRootFields(source, nodes, operation, variables) { response_key, field_index =>
+        if A::StringListContains(response_keys, response_key) {
+            duplicate_key = true;
+        } else {
+            A::StringListPush(response_keys, response_key);
+        }
+        !duplicate_key
+    };
+    if duplicate_key { return "{\"errors\":[{\"message\":\"duplicate root response key is unsupported\"}]}"; }
+    if !unique { return "{\"errors\":[{\"message\":\"invalid GraphQL operation\"}]}"; }
+
+    let visited = GraphqlVisitOperationRootFields(source, nodes, operation, variables) { response_key, field_index =>
+        if field_count > 0 { data.push(','); }
+        data.append(X::ToJson(response_key));
+        data.push(':');
+        field_count++;
+
+        let result = Resolver(source, nodes, response_key, field_index, variables);
+        if result.HasError {
+            data.append("null");
+            let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
+            graphql_append_root_execution_error(errors, message, response_key);
+        } else if !graphql_root_json_value_valid(result.Json) {
+            data.append("null");
+            graphql_append_root_execution_error(errors, "resolver returned invalid JSON", response_key);
+        } else {
+            data.append(result.Json);
+        }
+        true
+    };
+    if !visited { return "{\"errors\":[{\"message\":\"invalid GraphQL operation\"}]}"; }
+
+    var output: u8[>..] = [];
+    output.append("{\"data\":{");
+    output.append(data);
+    output.push('}');
+    if errors.len > 0 {
+        output.append(",\"errors\":[");
+        output.append(errors);
+        output.push(']');
+    }
+    output.push('}');
+    return output;
 }
 
 recursive fn graphql_input_value_matches(

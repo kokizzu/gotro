@@ -416,5 +416,45 @@ fn main() {
     };
     assert(!stopped && stopped_visits == 1);
 
-    print("W2 GraphQL parser/input/field/variable/directive validator and root visitor: ok");
+    let execute_source = "query Execute { first: greet { count } second: greet { count } }";
+    let execute_nodes, execute_parsed = W2::GraphqlParseDocument(execute_source);
+    assert(execute_parsed);
+    let execute_operation, execute_selected = W2::GraphqlSelectOperation(execute_source, execute_nodes, "", false);
+    assert(execute_selected);
+    var resolver_calls = 0;
+    let execute_response = W2::GraphqlExecuteRootFields(execute_source, execute_nodes, execute_operation, null) { source, nodes, response_key, field, variables =>
+        resolver_calls++;
+        if response_key == "first" {
+            W2::GraphqlRootFieldResult { Json: "{\"count\":1}", ErrorMessage: "", HasError: false }
+        } else {
+            W2::GraphqlRootFieldResult { Json: "null", ErrorMessage: "", HasError: false }
+        }
+    };
+    assert(resolver_calls == 2);
+    assert(execute_response == "{\"data\":{\"first\":{\"count\":1},\"second\":null}}");
+
+    let error_response = W2::GraphqlExecuteRootFields(stopped_source, stopped_nodes, stopped_operation, null) { source, nodes, response_key, field, variables =>
+        W2::GraphqlRootFieldResult { Json: "", ErrorMessage: "denied \"user\"", HasError: true }
+    };
+    assert(error_response == "{\"data\":{\"first\":null,\"second\":null},\"errors\":[{\"message\":\"denied \\\"user\\\"\",\"path\":[\"first\"]},{\"message\":\"denied \\\"user\\\"\",\"path\":[\"second\"]}]}");
+
+    let invalid_json_response = W2::GraphqlExecuteRootFields(stopped_source, stopped_nodes, stopped_operation, null) { source, nodes, response_key, field, variables =>
+        W2::GraphqlRootFieldResult { Json: "{broken", ErrorMessage: "", HasError: false }
+    };
+    assert(invalid_json_response == "{\"data\":{\"first\":null,\"second\":null},\"errors\":[{\"message\":\"resolver returned invalid JSON\",\"path\":[\"first\"]},{\"message\":\"resolver returned invalid JSON\",\"path\":[\"second\"]}]}");
+
+    let duplicate_source = "query Duplicate { same: greet { count } same: greet { count } }";
+    let duplicate_nodes, duplicate_parsed = W2::GraphqlParseDocument(duplicate_source);
+    assert(duplicate_parsed);
+    let duplicate_operation, duplicate_selected = W2::GraphqlSelectOperation(duplicate_source, duplicate_nodes, "", false);
+    assert(duplicate_selected);
+    var duplicate_resolver_calls = 0;
+    let duplicate_response = W2::GraphqlExecuteRootFields(duplicate_source, duplicate_nodes, duplicate_operation, null) { source, nodes, response_key, field, variables =>
+        duplicate_resolver_calls++;
+        W2::GraphqlRootFieldResult { Json: "{\"count\":1}", ErrorMessage: "", HasError: false }
+    };
+    assert(duplicate_resolver_calls == 0);
+    assert(duplicate_response == "{\"errors\":[{\"message\":\"duplicate root response key is unsupported\"}]}");
+
+    print("W2 GraphQL parser/input/field/variable/directive validator, root visitor, and root execution: ok");
 }
