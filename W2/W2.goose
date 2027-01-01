@@ -10554,6 +10554,11 @@ fn graphql_validate_operation_fields_with_variables_json(
         error_message.append(undefined_variable);
         return false, error_message;
     }
+    let unused_fragment = graphql_http_unused_fragment_diagnostic(source, nodes);
+    if unused_fragment.len > 0 {
+        error_message.append(unused_fragment);
+        return false, error_message;
+    }
     let unused_variable = graphql_http_unused_variable_diagnostic(source, nodes, operation_index);
     if unused_variable.len > 0 {
         error_message.append(unused_variable);
@@ -11741,6 +11746,39 @@ fn graphql_http_unused_variable_diagnostic(
                     message.push('.');
                     return message;
                 }
+            }
+        }
+        definition = nodes[definition].NextSibling;
+        visited++;
+    }
+    return [];
+}
+
+// graphql_http_unused_fragment_diagnostic reports the first fragment definition
+// that no operation or other fragment references anywhere in the document.
+fn graphql_http_unused_fragment_diagnostic(source: const u8[:], nodes: const GraphqlNode[:]) -> u8[>..] {
+    if nodes.len == 0 || nodes[0].Kind != GraphqlNodeKind.Document { return []; }
+    var definition = nodes[0].FirstChild;
+    var visited = 0;
+    while definition >= 0 && visited < nodes.len {
+        if definition >= nodes.len { return []; }
+        if nodes[definition].Kind == GraphqlNodeKind.FragmentDefinition {
+            let name = graphql_ast_node_name(source, nodes, definition);
+            if name.len == 0 { return []; }
+            var referenced = false;
+            for index in nodes.len {
+                if nodes[index].Kind == GraphqlNodeKind.FragmentSpread &&
+                    graphql_ast_node_name(source, nodes, index) == name {
+                    referenced = true;
+                    break;
+                }
+            }
+            if !referenced {
+                var message: u8[>..] = [];
+                message.append("Fragment \"");
+                message.append(name);
+                message.append("\" is never used.");
+                return message;
             }
         }
         definition = nodes[definition].NextSibling;
