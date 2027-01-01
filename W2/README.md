@@ -305,6 +305,13 @@ argument locations. `W2.GraphqlValidateOperationFieldsWithVariables` adds
 checks for a parsed JSON `variables` object: required values, nullable values,
 valid defaults, built-in scalar/list values, scalar values accepted by
 GraphQL's singleton-to-list input coercion, and ignored extra variable keys.
+`W2.GraphqlValidateOperationFieldsWithVariablesJSON` accepts the raw JSON text
+and preserves signed and unsigned 64-bit integer tokens for numeric `ID`
+variables, including values through `uint64`. `W2.GraphqlVariableIDText` reads
+one string or integer ID variable from that same raw JSON and returns its exact
+string form for a resolver. The parsed-node validator cannot recover an
+oversized integer after the standard JSON parser has rounded it; numeric IDs
+beyond `uint64` should be sent as strings.
 Both field validators check the built-in `@include` and `@skip` directives,
 including their locations, required Boolean `if` argument, variable type rules,
 and duplicate use on one location. The variables-aware validator also checks

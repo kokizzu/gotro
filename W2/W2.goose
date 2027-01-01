@@ -10279,7 +10279,8 @@ recursive fn graphql_json_value_matches_type(
 }
 
 fn graphql_validate_operation_variables(
-    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
+    source:          const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
+    exact_variables: X::Any&, exact_id_numbers: bool,
 ) -> bool {
     if variables {
         match variables.val { Null => {}, Obj => {}, _ => { return false; } }
@@ -10308,12 +10309,77 @@ fn graphql_validate_operation_variables(
             let supplied = graphql_json_object_member(variables, name);
             if !supplied {
                 if nodes[type_node].NonNull && default_node < 0 { return false; }
-            } else if !graphql_json_value_matches_type(source, nodes, type_node, supplied, 0) { return false; }
+            } else if !graphql_json_value_matches_type(source, nodes, type_node, supplied, 0) &&
+                (!exact_id_numbers || !graphql_exact_large_id_variable_matches(source, nodes, type_node, name, supplied, exact_variables)) {
+                return false;
+            }
         }
         definition = nodes[definition].NextSibling;
         visited++;
     }
     return definition == -1;
+}
+
+fn graphql_exact_large_id_variable_matches(
+    source: const u8[:], nodes: const GraphqlNode[:], type_node: i64, name: const u8[:],
+    value:  json::Node?, variables: X::Any&,
+) -> bool {
+    if type_node < 0 || type_node >= nodes.len || nodes[type_node].Kind != GraphqlNodeKind.NamedType ||
+        graphql_ast_node_name(source, nodes, type_node) != "ID" { return false; }
+    guard value else { return false; }
+    match value.val { Num _ => {}, _ => { return false; } }
+    let exact, found = X::AnyMapGetString(variables, name);
+    return found && X::AnyKind(exact) == X::AnyKindUInt;
+}
+
+// GraphqlValidateOperationFieldsWithVariablesJSON validates a raw JSON variables
+// object with exact signed/unsigned integer tokens. It avoids the standard
+// json::Node parser's f64 fallback for integer ID values above the signed i64 range.
+fn GraphqlValidateOperationFieldsWithVariablesJSON(
+    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64,
+    config: GeneratorConfig, variables_json: const u8[:],
+) -> bool {
+    var variable_nodes: json::Node[>..] = [];
+    var decoded:        u8[>..]         = [];
+    let variables, parse_error = json::parse(variables_json, variable_nodes, decoded);
+    if parse_error.len > 0 { return false; }
+    let exact_variables, exact_valid = X::AnyFromJsonExact(variables_json);
+    if !exact_valid || !GraphqlValidateOperationFields(source, nodes, operation_index, config) ||
+        !graphql_validate_operation_variables(source, nodes, operation_index, variables, exact_variables, true) {
+        return false;
+    }
+    return graphql_validate_operation_directives(source, nodes, operation_index, variables);
+}
+
+// GraphqlVariableIDText converts one JSON-variable ID into the exact string
+// seen by an ID resolver. Integer values up to uint64 are formatted in decimal.
+fn GraphqlVariableIDText(variables_json: const u8[:], variable_name: const u8[:], text: u8[>..]&) -> bool {
+    text = [];
+    let variables, parsed = X::AnyFromJsonExact(variables_json);
+    if !parsed || X::AnyKind(variables) != X::AnyKindMap { return false; }
+    let value, found = X::AnyMapGetString(variables, variable_name);
+    if !found { return false; }
+    let kind = X::AnyKind(value);
+    if kind == X::AnyKindString {
+        let string_value, valid = X::AnyAsString(value);
+        if !valid { return false; }
+        text.append(string_value);
+        return true;
+    }
+    if kind == X::AnyKindInt || kind == X::AnyKindUInt {
+        let number_text, valid = X::AnyToJson(value);
+        if !valid { return false; }
+        text.append(number_text);
+        return true;
+    }
+    if kind == X::AnyKindJsonNumber {
+        let number_text, valid = X::AnyAsJsonNumber(value);
+        if valid && number_text == "-0" {
+            text.append("0");
+            return true;
+        }
+    }
+    return false;
 }
 
 fn graphql_input_leaf_type(field: StructField) -> const u8[:] {
@@ -10524,7 +10590,8 @@ fn graphql_visit_selection_fields<Visitor: fn(const u8[:], i64) -> bool>(
 ) -> bool {
     if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return false; }
     if nodes[operation].Operation != GraphqlOperationKind.Query && nodes[operation].Operation != GraphqlOperationKind.Mutation { return false; }
-    if !graphql_validate_operation_variables(source, nodes, operation, variables) ||
+    var exact_variables: X::Any = X::Any { .. };
+    if !graphql_validate_operation_variables(source, nodes, operation, variables, exact_variables, false) ||
         !graphql_validate_operation_directives(source, nodes, operation, variables) { return false; }
     if selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return false; }
     var stack: graphql_root_selection_frame[>..] = [];
@@ -11222,8 +11289,9 @@ fn GraphqlValidateOperationFieldsWithVariables(
     source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64,
     config: GeneratorConfig, variables: json::Node?,
 ) -> bool {
+    var exact_variables: X::Any = X::Any { .. };
     return GraphqlValidateOperationFields(source, nodes, operation_index, config) &&
-        graphql_validate_operation_variables(source, nodes, operation_index, variables) &&
+        graphql_validate_operation_variables(source, nodes, operation_index, variables, exact_variables, false) &&
         graphql_validate_operation_directives(source, nodes, operation_index, variables);
 }
 

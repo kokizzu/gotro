@@ -27,6 +27,16 @@ fn graphql_test_variables_valid(
     return W2::GraphqlValidateOperationFieldsWithVariables(source, nodes, operation, config, variables);
 }
 
+fn graphql_test_variables_json_valid(
+    source: const u8[:], config: W2::GeneratorConfig, variables_json: const u8[:],
+) -> bool {
+    let nodes, parsed = W2::GraphqlParseDocument(source);
+    if !parsed { return false; }
+    let operation, selected = W2::GraphqlSelectOperation(source, nodes, "", false);
+    if !selected { return false; }
+    return W2::GraphqlValidateOperationFieldsWithVariablesJSON(source, nodes, operation, config, variables_json);
+}
+
 fn graphql_test_visit_root_fields(
     source: const u8[:], variables_json: const u8[:], output: A::StringList&,
 ) -> bool {
@@ -362,6 +372,35 @@ fn main() {
     assert(graphql_test_variables_valid(
         "query Identifier($userId: ID!) { greet(userId: $userId) { count } }", schema,
         "{\"userId\":1,\"userId\":\"last-wins\"}",
+    ));
+    assert(graphql_test_variables_json_valid(
+        "query Identifier($userId: ID!) { greet(userId: $userId) { count } }", schema,
+        "{\"userId\":18446744073709551615}",
+    ));
+    assert(!graphql_test_variables_valid(
+        "query Identifier($userId: ID!) { greet(userId: $userId) { count } }", schema,
+        "{\"userId\":18446744073709551615}",
+    ));
+    var exact_id_text: u8[>..] = [];
+    assert(W2::GraphqlVariableIDText("{\"userId\":18446744073709551615}", "userId", exact_id_text));
+    assert(exact_id_text == "18446744073709551615");
+    assert(W2::GraphqlVariableIDText("{\"userId\":\"acct-7\"}", "userId", exact_id_text));
+    assert(exact_id_text == "acct-7");
+    assert(W2::GraphqlVariableIDText("{\"userId\":-9223372036854775808}", "userId", exact_id_text));
+    assert(exact_id_text == "-9223372036854775808");
+    assert(W2::GraphqlVariableIDText("{\"userId\":-0}", "userId", exact_id_text));
+    assert(exact_id_text == "0");
+    assert(graphql_test_variables_json_valid(
+        "query IdentifierWithDirective($userId: ID!, $show: Boolean!) { greet(userId: $userId) @include(if: $show) { count } }",
+        schema, "{\"userId\":18446744073709551615,\"show\":true}",
+    ));
+    assert(!graphql_test_variables_json_valid(
+        "query Identifier($userId: ID!) { greet(userId: $userId) { count } }", schema,
+        "{\"userId\":18446744073709551616}",
+    ));
+    assert(!graphql_test_variables_json_valid(
+        "query Identifier($userId: ID!) { greet(userId: $userId) { count } }", schema,
+        "{\"userId\":1.5}",
     ));
     for invalid_variables in [
         "{}",
@@ -806,5 +845,5 @@ fn main() {
     assert(invalid_list_path_status.ErrorMessage == "invalid GraphQL response path");
     assert(invalid_list_path_json == "null" && invalid_list_path_errors == "[]");
 
-    print("W2 GraphQL parser/input/field/variable/directive validation, visitors, and root/object/list execution: ok");
+    print("W2 GraphQL parser/input/field/variable/directive/ID precision validation, visitors, and root/object/list execution: ok");
 }
