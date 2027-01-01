@@ -397,11 +397,14 @@ block-quoted string contents. Check it after decoding and before authorization.
 calling the application authorization callback with the request and raw decoded
 envelope. It returns 403 on denial and does not parse GraphQL, so callers only
 parse and validate the query after a 200 result.
+`W2.GraphqlHTTPSelectAndValidateOperation` performs that next step: it parses
+the document, selects the named or only operation, and validates route/model
+fields, raw variables, and directives. It sets the operation index only when
+all checks pass. Raw variable JSON remains available for exact integer IDs.
 
 The Goose HTTP handler is still incomplete: matching the Go handler still
-requires GraphQL parsing and schema validation after authorization,
-context-aware resolver dispatch, execution-error envelopes, and response
-writing. The current supported
+requires resolver dispatch with caller context, execution-error envelopes, and
+HTTP response writing. The current supported
 handler bridge remains `NewGraphqlHTTPHandler` with generated Go resolvers
 calling Goose HTTP routes while the native Goose execution path is built and
 verified.

@@ -10652,6 +10652,31 @@ fn GraphqlHTTPAuthorizeRequest<Authorize: fn(
     return 200;
 }
 
+// GraphqlHTTPSelectAndValidateOperation parses and validates a decoded request
+// after GraphqlHTTPAuthorizeRequest succeeds. The operation index remains -1
+// unless syntax, selection, field shapes, variables, and directives all pass.
+fn GraphqlHTTPSelectAndValidateOperation(
+    request:         const GraphqlHTTPRequest&,
+    config:          GeneratorConfig,
+    nodes:           GraphqlNode[>..]&,
+    operation_index: i64&,
+) -> bool {
+    operation_index = -1;
+    let parsed_nodes, parsed = GraphqlParseDocument(request.Query);
+    if !parsed { return false; }
+    let selected_operation, selected = GraphqlSelectOperation(
+        request.Query, parsed_nodes, request.OperationName, request.HasOperationName,
+    );
+    if !selected || !GraphqlValidateOperationFieldsWithVariablesJSON(
+        request.Query, parsed_nodes, selected_operation, config, request.VariablesJson,
+    ) {
+        return false;
+    }
+    nodes = copy(parsed_nodes);
+    operation_index = selected_operation;
+    return true;
+}
+
 // GraphqlVariableIDText converts one JSON-variable ID into the exact string
 // seen by an ID resolver. Integer values up to uint64 are formatted in decimal.
 fn GraphqlVariableIDText(variables_json: const u8[:], variable_name: const u8[:], text: u8[>..]&) -> bool {

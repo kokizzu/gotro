@@ -1100,5 +1100,61 @@ fn main() {
     };
     assert(graphql_http_method_status == 405 && graphql_http_authorize_calls == 1);
 
-    print("W2 GraphQL HTTP decoding, depth/auth boundaries, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
+    var graphql_http_operation_request = W2::GraphqlHTTPRequest {
+        Query:         "query First { greet { count } } query Second { greet { count } }",
+        OperationName: "Second", HasOperationName: true, VariablesJson: "{}", ..
+    };
+    var graphql_http_operation_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_operation_index = -1;
+    assert(W2::GraphqlHTTPSelectAndValidateOperation(
+        graphql_http_operation_request, schema, graphql_http_operation_nodes, graphql_http_operation_index,
+    ));
+    assert(graphql_http_operation_index >= 0);
+    assert(graphql_http_operation_nodes[graphql_http_operation_index].Operation == W2::GraphqlOperationKind.Query);
+    assert(graphql_http_operation_request.Query[
+        graphql_http_operation_nodes[graphql_http_operation_index].NameStart..
+        graphql_http_operation_nodes[graphql_http_operation_index].NameEnd
+    ] == "Second");
+
+    var graphql_http_mutation_request = W2::GraphqlHTTPRequest {
+        Query: "mutation Change { rename { name } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_mutation_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_mutation_index = -1;
+    assert(W2::GraphqlHTTPSelectAndValidateOperation(
+        graphql_http_mutation_request, schema, graphql_http_mutation_nodes, graphql_http_mutation_index,
+    ));
+    assert(graphql_http_mutation_nodes[graphql_http_mutation_index].Operation == W2::GraphqlOperationKind.Mutation);
+
+    var graphql_http_id_request = W2::GraphqlHTTPRequest {
+        Query:         "query ById($userId: ID!) { greet(userId: $userId) { count } }",
+        VariablesJson: "{\"userId\":18446744073709551615}", ..
+    };
+    var graphql_http_id_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_id_index = -1;
+    assert(W2::GraphqlHTTPSelectAndValidateOperation(
+        graphql_http_id_request, schema, graphql_http_id_nodes, graphql_http_id_index,
+    ));
+
+    var graphql_http_invalid_request = W2::GraphqlHTTPRequest {
+        Query: "query Broken {", VariablesJson: "{}", ..
+    };
+    var graphql_http_invalid_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_invalid_index = 42;
+    assert(!W2::GraphqlHTTPSelectAndValidateOperation(
+        graphql_http_invalid_request, schema, graphql_http_invalid_nodes, graphql_http_invalid_index,
+    ));
+    assert(graphql_http_invalid_index == -1);
+
+    var graphql_http_ambiguous_request = W2::GraphqlHTTPRequest {
+        Query: "query First { greet { count } } query Second { greet { count } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_ambiguous_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_ambiguous_index = 42;
+    assert(!W2::GraphqlHTTPSelectAndValidateOperation(
+        graphql_http_ambiguous_request, schema, graphql_http_ambiguous_nodes, graphql_http_ambiguous_index,
+    ));
+    assert(graphql_http_ambiguous_index == -1);
+
+    print("W2 GraphQL HTTP decoding, depth/auth/operation-validation boundaries, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
 }
