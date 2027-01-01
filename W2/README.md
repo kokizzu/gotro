@@ -459,7 +459,8 @@ missing object selections,
 unknown arguments on `@include`/`@skip` with and without typo suggestions,
 invalid `@include`/`@skip` Boolean values and locations, including literal and
 variable-type diagnostics inside referenced fragments, `@deprecated` on an
-executable field, required and duplicate `@include`/`@skip` arguments, unknown
+executable field, required and duplicate `@include`/`@skip` arguments, repeated
+`@include`/`@skip` directives with gql-go's last-condition behavior, unknown
 directive arguments in referenced fragments, and unknown directives in the
 selected operation and referenced fragments.
 Goose orders multiple root-argument

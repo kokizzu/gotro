@@ -12208,16 +12208,6 @@ fn graphql_validate_boolean_directive(
     if parent < 0 || parent >= nodes.len ||
         (nodes[parent].Kind != GraphqlNodeKind.Field && nodes[parent].Kind != GraphqlNodeKind.FragmentSpread &&
             nodes[parent].Kind != GraphqlNodeKind.InlineFragment) { return false; }
-    var sibling = nodes[parent].FirstChild;
-    var sibling_count = 0;
-    while sibling >= 0 && sibling_count < nodes.len {
-        if sibling >= nodes.len { return false; }
-        if sibling != directive && nodes[sibling].Kind == GraphqlNodeKind.Directive &&
-            graphql_ast_node_name(source, nodes, sibling) == name { return false; }
-        sibling = nodes[sibling].NextSibling;
-        sibling_count++;
-    }
-    if sibling != -1 { return false; }
     var argument = nodes[directive].FirstChild;
     var if_argument = -1;
     var argument_count = 0;
@@ -12309,10 +12299,15 @@ fn graphql_directive_condition_value(
     return false, false;
 }
 
+// graphql_selection_directives_include uses the last repeated include/skip condition, matching gql-go.
 fn graphql_selection_directives_include(
     source: const u8[:], nodes: const GraphqlNode[:], operation: i64, selection: i64, variables: json::Node?,
 ) -> bool, bool {
     if selection < 0 || selection >= nodes.len { return false, false; }
+    var include_seen = false;
+    var include_value = true;
+    var skip_seen = false;
+    var skip_value = false;
     var child = nodes[selection].FirstChild;
     var visited = 0;
     while child >= 0 && visited < nodes.len {
@@ -12321,12 +12316,19 @@ fn graphql_selection_directives_include(
             let valid, condition = graphql_directive_condition_value(source, nodes, operation, child, variables);
             if !valid { return false, false; }
             let name = graphql_ast_node_name(source, nodes, child);
-            if (name == "include" && !condition) || (name == "skip" && condition) { return true, false; }
+            if name == "include" {
+                include_seen = true;
+                include_value = condition;
+            } else if name == "skip" {
+                skip_seen = true;
+                skip_value = condition;
+            }
         }
         child = nodes[child].NextSibling;
         visited++;
     }
     if child != -1 { return false, false; }
+    if (include_seen && !include_value) || (skip_seen && skip_value) { return true, false; }
     return true, true;
 }
 

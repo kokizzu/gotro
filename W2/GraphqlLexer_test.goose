@@ -185,6 +185,30 @@ fn graphql_http_expect_diagnostic(
     return true;
 }
 
+fn graphql_http_expect_body(
+    request:       const http::Request&, schema: W2::GeneratorConfig, body: const u8[:],
+    expected_body: const u8[:], expected_resolver_calls: i64,
+) -> bool {
+    var response_buf: u8[>..] = [];
+    var keep_alive = true;
+    var stream = http::Stream { .. };
+    var reply = http::Reply { buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: false, stream: stream, .. };
+    var state = GraphqlHTTPHandleTestState { Allowed: true, .. };
+    let status = W2::GraphqlHTTPHandleRequest(
+        request, body, 0, 0, schema, reply, state, graphql_http_handle_authorize, graphql_http_handle_resolver,
+    );
+    if status != 200 || state.AuthorizeCalls != 1 || state.ResolverCalls != expected_resolver_calls { return false; }
+    if find(response_buf, "HTTP/1.1 200 ") != 0 || find(response_buf, "Cache-Control: no-store\r\n") < 0 { return false; }
+    let body_at = find(response_buf, "\r\n\r\n");
+    if body_at < 0 { return false; }
+    if response_buf[body_at + 4..] != expected_body {
+        print("GraphQL response expected:", expected_body);
+        print("GraphQL response actual:", response_buf[body_at + 4..]);
+        return false;
+    }
+    return true;
+}
+
 fn main() {
     graphql_test_recursive_model_schema();
     let operation = "# header\nquery Greeting($name: String!,) { greet(name: $name,) }";
@@ -420,6 +444,8 @@ fn main() {
         "query Find($userId: ID) { greet(userId: $userId) { count } }",
         "query Include($show: Boolean!) { greet @include(if: $show) { count } }",
         "query IncludeDefault($show: Boolean = false) { greet @include(if: $show) { count } }",
+        "{ greet(name: \"Ada\") @include(if: false) @include(if: true) { count } }",
+        "{ greet(name: \"Ada\") @skip(if: true) @skip(if: false) { count } }",
         "{ ... on Query @skip(if: false) { greet { count } } }",
         "{ greet { count } }",
         "query Find { result: greet { user { ...UserFields } } } fragment UserFields on rqAuth_User { id: userId name }",
@@ -455,7 +481,6 @@ fn main() {
         "{ greet @include { count } }",
         "{ greet @include(if: \"yes\") { count } }",
         "{ greet @include(if: true, extra: false) { count } }",
-        "{ greet @include(if: true) @include(if: false) { count } }",
         "{ greet @custom(flag: true) { count } }",
         "query WrongLocation @include(if: true) { greet { count } }",
         "query NullableDirective($show: Boolean) { greet @include(if: $show) { count } }",
@@ -727,6 +752,27 @@ fn main() {
     var default_directive_fields = A::NewStringList();
     assert(graphql_test_visit_root_fields(default_directive_source, "{}", default_directive_fields));
     assert(A::StringListLen(default_directive_fields) == 1 && A::StringListAt(default_directive_fields, 0) == "second");
+
+    let repeated_include_last_true = "{ greet(name: \"Ada\") @include(if: false) @include(if: true) }";
+    var repeated_include_true_fields = A::NewStringList();
+    assert(graphql_test_visit_root_fields(repeated_include_last_true, "{}", repeated_include_true_fields));
+    assert(A::StringListLen(repeated_include_true_fields) == 1 && A::StringListAt(repeated_include_true_fields, 0) == "greet");
+    let repeated_include_last_false = "{ greet(name: \"Ada\") @include(if: true) @include(if: false) }";
+    var repeated_include_false_fields = A::NewStringList();
+    assert(graphql_test_visit_root_fields(repeated_include_last_false, "{}", repeated_include_false_fields));
+    assert(A::StringListLen(repeated_include_false_fields) == 0);
+    let repeated_skip_last_false = "{ greet(name: \"Ada\") @skip(if: true) @skip(if: false) }";
+    var repeated_skip_false_fields = A::NewStringList();
+    assert(graphql_test_visit_root_fields(repeated_skip_last_false, "{}", repeated_skip_false_fields));
+    assert(A::StringListLen(repeated_skip_false_fields) == 1 && A::StringListAt(repeated_skip_false_fields, 0) == "greet");
+    let repeated_skip_last_true = "{ greet(name: \"Ada\") @skip(if: false) @skip(if: true) }";
+    var repeated_skip_true_fields = A::NewStringList();
+    assert(graphql_test_visit_root_fields(repeated_skip_last_true, "{}", repeated_skip_true_fields));
+    assert(A::StringListLen(repeated_skip_true_fields) == 0);
+    let repeated_fragment_directive = "query DirectiveCase { ...DirectiveCaseFragment } fragment DirectiveCaseFragment on Query { greet(name: \"Ada\") @skip(if: true) @skip(if: false) }";
+    var repeated_fragment_fields = A::NewStringList();
+    assert(graphql_test_visit_root_fields(repeated_fragment_directive, "{}", repeated_fragment_fields));
+    assert(A::StringListLen(repeated_fragment_fields) == 1 && A::StringListAt(repeated_fragment_fields, 0) == "greet");
 
     var stopped_visits = 0;
     let stopped_source = "query Stop { first: greet { count } second: greet { count } }";
@@ -2015,6 +2061,26 @@ fn main() {
     let graphql_http_handle_body_at = find(graphql_http_handle_buf, "\r\n\r\n");
     assert(graphql_http_handle_body_at >= 0);
     assert(graphql_http_handle_buf[graphql_http_handle_body_at + 4..] == "{\"data\":{\"greet\":{\"count\":7}}}");
+    assert(graphql_http_expect_body(
+        graphql_http_request, schema,
+        "{\"query\":\"{ greet @include(if: false) @include(if: true) { count } }\"}",
+        "{\"data\":{\"greet\":{\"count\":7}}}", 1,
+    ));
+    assert(graphql_http_expect_body(
+        graphql_http_request, schema,
+        "{\"query\":\"{ greet @include(if: true) @include(if: false) { count } }\"}",
+        "{\"data\":{}}", 0,
+    ));
+    assert(graphql_http_expect_body(
+        graphql_http_request, schema,
+        "{\"query\":\"{ greet @skip(if: true) @skip(if: false) { count } }\"}",
+        "{\"data\":{\"greet\":{\"count\":7}}}", 1,
+    ));
+    assert(graphql_http_expect_body(
+        graphql_http_request, schema,
+        "{\"query\":\"query Repeat { ...RepeatedDirective } fragment RepeatedDirective on Query { greet @skip(if: true) @skip(if: false) { count } }\"}",
+        "{\"data\":{\"greet\":{\"count\":7}}}", 1,
+    ));
 
     graphql_http_handle_state.AuthorizeCalls = 0;
     graphql_http_handle_state.ResolverCalls = 0;

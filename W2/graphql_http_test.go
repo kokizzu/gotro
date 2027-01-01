@@ -359,6 +359,63 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 	}
 }
 
+func TestGraphqlHTTPHandlerRepeatedDirectiveCompatibility(t *testing.T) {
+	var greets atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, nil, nil)
+	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
+		Schema: schema,
+		Authorize: func(context.Context, GraphqlRequest) error {
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGraphqlHTTPHandler: %v", err)
+	}
+	ctx := context.WithValue(context.Background(), graphqlHTTPTestContextKey{}, "caller")
+	cases := []struct {
+		name         string
+		query        string
+		wantIncluded bool
+	}{
+		{name: "include last true", query: `{ greet(name: "Ada") @include(if: false) @include(if: true) }`, wantIncluded: true},
+		{name: "include last false", query: `{ greet(name: "Ada") @include(if: true) @include(if: false) }`},
+		{name: "skip last false", query: `{ greet(name: "Ada") @skip(if: true) @skip(if: false) }`, wantIncluded: true},
+		{name: "skip last true", query: `{ greet(name: "Ada") @skip(if: false) @skip(if: true) }`},
+		{name: "directive repeated in fragment", query: `query { ...Repeat } fragment Repeat on Query { greet(name: "Ada") @skip(if: true) @skip(if: false) }`, wantIncluded: true},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			greets.Store(0)
+			response := postGraphqlRequest(handler, `{"query":`+mustJSONString(t, test.query)+`}`, ctx)
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%q", response.Code, response.Body.String())
+			}
+			payload := decodeGraphqlResponse(t, response)
+			if payload["errors"] != nil {
+				t.Fatalf("response has GraphQL errors: %#v", payload)
+			}
+			data, ok := payload["data"].(map[string]any)
+			if !ok {
+				t.Fatalf("data = %#v, want object", payload["data"])
+			}
+			got, included := data["greet"]
+			if included != test.wantIncluded {
+				t.Fatalf("greet included = %t, want %t; body=%q", included, test.wantIncluded, response.Body.String())
+			}
+			if test.wantIncluded && got != "Hello, Ada" {
+				t.Fatalf("data.greet = %#v, want Hello, Ada", got)
+			}
+			wantCalls := int64(0)
+			if test.wantIncluded {
+				wantCalls = 1
+			}
+			if calls := greets.Load(); calls != wantCalls {
+				t.Fatalf("resolver calls = %d, want %d", calls, wantCalls)
+			}
+		})
+	}
+}
+
 func TestGraphqlHTTPHandlerBooleanVariableCoercion(t *testing.T) {
 	var greets, mutations atomic.Int64
 	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
