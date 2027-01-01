@@ -10917,15 +10917,18 @@ struct graphql_root_selection_frame {
 }
 
 fn graphql_visit_selection_fields<Visitor: fn(const u8[:], i64) -> bool>(
-    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, selection: i64,
-    object_type: const u8[:], sanitize_model_name: bool, variables: json::Node?,
+    source:                 const u8[:], nodes: const GraphqlNode[:], operation: i64, selection: i64,
+    object_type:            const u8[:], sanitize_model_name: bool, variables: json::Node?,
+    variables_prevalidated: bool = false,
 ) -> bool {
     if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return false; }
     if nodes[operation].Operation != GraphqlOperationKind.Query && nodes[operation].Operation != GraphqlOperationKind.Mutation { return false; }
-    var exact_variables: X::Any = X::Any { .. };
-    let empty_models: const ModelSpec[0] = [];
-    if !graphql_validate_operation_variables(source, nodes, operation, variables, exact_variables, false, empty_models) ||
-        !graphql_validate_operation_directives(source, nodes, operation, variables) { return false; }
+    if !variables_prevalidated {
+        var exact_variables: X::Any = X::Any { .. };
+        let empty_models: const ModelSpec[0] = [];
+        if !graphql_validate_operation_variables(source, nodes, operation, variables, exact_variables, false, empty_models) { return false; }
+    }
+    if !graphql_validate_operation_directives(source, nodes, operation, variables) { return false; }
     if selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return false; }
     var stack: graphql_root_selection_frame[>..] = [];
     stack.push(graphql_root_selection_frame { NextSelection: nodes[selection].FirstChild });
@@ -11131,8 +11134,9 @@ fn graphql_ast_field_response_key(source: const u8[:], nodes: const GraphqlNode[
 }
 
 fn graphql_visit_selection_field_groups<Visitor: fn(const u8[:], const i64[:]) -> bool>(
-    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, selections: const i64[:],
-    object_type: const u8[:], sanitize_model_name: bool, variables: json::Node?, conflicting_key: bool&,
+    source:                 const u8[:], nodes: const GraphqlNode[:], operation: i64, selections: const i64[:],
+    object_type:            const u8[:], sanitize_model_name: bool, variables: json::Node?, conflicting_key: bool&,
+    variables_prevalidated: bool = false,
 ) -> bool {
     conflicting_key = false;
     if selections.len == 0 { return false; }
@@ -11140,7 +11144,9 @@ fn graphql_visit_selection_field_groups<Visitor: fn(const u8[:], const i64[:]) -
     var occurrence_keys = A::NewStringList();
     var occurrence_fields: i64[>..] = [];
     for selection in selections {
-        let visited = graphql_visit_selection_fields(source, nodes, operation, selection, object_type, sanitize_model_name, variables) { key, field =>
+        let visited = graphql_visit_selection_fields(
+            source, nodes, operation, selection, object_type, sanitize_model_name, variables, variables_prevalidated,
+        ) { key, field =>
             A::StringListPush(occurrence_keys, key);
             occurrence_fields.push(field);
             if !A::StringListContains(response_keys, key) { A::StringListPush(response_keys, key); }
@@ -11168,7 +11174,8 @@ fn graphql_visit_selection_field_groups<Visitor: fn(const u8[:], const i64[:]) -
 }
 
 fn graphql_visit_operation_field_groups<Visitor: fn(const u8[:], const i64[:]) -> bool>(
-    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?, conflicting_key: bool&,
+    source:                 const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?, conflicting_key: bool&,
+    variables_prevalidated: bool = false,
 ) -> bool {
     if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation ||
         (nodes[operation].Operation != GraphqlOperationKind.Query && nodes[operation].Operation != GraphqlOperationKind.Mutation) { return false; }
@@ -11177,14 +11184,17 @@ fn graphql_visit_operation_field_groups<Visitor: fn(const u8[:], const i64[:]) -
     if selection < 0 { return false; }
     var selections: i64[>..] = [];
     selections.push(selection);
-    return graphql_visit_selection_field_groups(source, nodes, operation, selections, object_type, false, variables, conflicting_key) { key, fields =>
+    return graphql_visit_selection_field_groups(
+        source, nodes, operation, selections, object_type, false, variables, conflicting_key, variables_prevalidated,
+    ) { key, fields =>
         Visitor(key, fields)
     };
 }
 
 fn graphql_visit_merged_object_field_groups<Visitor: fn(const u8[:], const i64[:]) -> bool>(
-    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, parent_fields: const i64[:],
-    object_type: const u8[:], variables: json::Node?, conflicting_key: bool&,
+    source:                 const u8[:], nodes: const GraphqlNode[:], operation: i64, parent_fields: const i64[:],
+    object_type:            const u8[:], variables: json::Node?, conflicting_key: bool&,
+    variables_prevalidated: bool = false,
 ) -> bool {
     conflicting_key = false;
     if parent_fields.len == 0 || object_type.len == 0 { return false; }
@@ -11203,7 +11213,9 @@ fn graphql_visit_merged_object_field_groups<Visitor: fn(const u8[:], const i64[:
         if selection < 0 { return false; }
         selections.push(selection);
     }
-    return graphql_visit_selection_field_groups(source, nodes, operation, selections, object_type, true, variables, conflicting_key) { key, fields =>
+    return graphql_visit_selection_field_groups(
+        source, nodes, operation, selections, object_type, true, variables, conflicting_key, variables_prevalidated,
+    ) { key, fields =>
         Visitor(key, fields)
     };
 }
@@ -11453,17 +11465,12 @@ fn GraphqlExecuteObjectFields<Resolver: fn(
     return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
 }
 
-// GraphqlExecuteObjectFieldsWithMergedSelections executes each compatible
-// response-key group once. parent_fields must contain the compatible occurrences
-// of one parent object field; their child selections are merged before a child
-// resolver is called. The resolver can recursively pass a received field group
-// here. Call GraphqlValidateOperationFields before execution.
-fn GraphqlExecuteObjectFieldsWithMergedSelections<Resolver: fn(
+fn graphql_execute_object_fields_with_merged_selections<Resolver: fn(
     const u8[:], const GraphqlNode[:], const u8[:], const i64[:], json::Node?, const u8[:], u8[>..]&, u8[>..]&,
 ) -> GraphqlResolverStatus>(
     source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, parent_fields: const i64[:],
     object_type: const u8[:], variables: json::Node?, path_prefix: const u8[:],
-    object_json: u8[>..]&, errors_json: u8[>..]&,
+    object_json: u8[>..]&, errors_json: u8[>..]&, variables_prevalidated: bool,
 ) -> GraphqlResolverStatus {
     object_json = [];
     errors_json = [];
@@ -11473,7 +11480,9 @@ fn GraphqlExecuteObjectFieldsWithMergedSelections<Resolver: fn(
         return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL response path", HasError: true };
     }
     var conflicting_key = false;
-    let unique = graphql_visit_merged_object_field_groups(source, nodes, operation, parent_fields, object_type, variables, conflicting_key) { key, fields => true };
+    let unique = graphql_visit_merged_object_field_groups(
+        source, nodes, operation, parent_fields, object_type, variables, conflicting_key, variables_prevalidated,
+    ) { key, fields => true };
     if conflicting_key || !unique {
         object_json.append("null");
         errors_json.append("[]");
@@ -11484,7 +11493,9 @@ fn GraphqlExecuteObjectFieldsWithMergedSelections<Resolver: fn(
     object_json.push('{');
     errors_json.push('[');
     var field_count = 0;
-    let visited = graphql_visit_merged_object_field_groups(source, nodes, operation, parent_fields, object_type, variables, conflicting_key) { key, fields =>
+    let visited = graphql_visit_merged_object_field_groups(
+        source, nodes, operation, parent_fields, object_type, variables, conflicting_key, variables_prevalidated,
+    ) { key, fields =>
         var path: u8[>..] = [];
         let path_valid = graphql_append_response_path(path, path_prefix, key);
         assert(path_valid);
@@ -11524,6 +11535,42 @@ fn GraphqlExecuteObjectFieldsWithMergedSelections<Resolver: fn(
     object_json.push('}');
     errors_json.push(']');
     return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
+}
+
+// GraphqlExecuteObjectFieldsWithMergedSelections executes each compatible
+// response-key group once. parent_fields must contain compatible occurrences
+// of one parent object field. Call GraphqlValidateOperationFields first.
+fn GraphqlExecuteObjectFieldsWithMergedSelections<Resolver: fn(
+    const u8[:], const GraphqlNode[:], const u8[:], const i64[:], json::Node?, const u8[:], u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, parent_fields: const i64[:],
+    object_type: const u8[:], variables: json::Node?, path_prefix: const u8[:],
+    object_json: u8[>..]&, errors_json: u8[>..]&,
+) -> GraphqlResolverStatus {
+    return graphql_execute_object_fields_with_merged_selections(
+        source, nodes, operation, parent_fields, object_type, variables, path_prefix, object_json, errors_json, false,
+    ) { child_source, child_nodes, child_key, child_fields, child_variables, child_path, child_json, child_errors =>
+        Resolver(child_source, child_nodes, child_key, child_fields, child_variables, child_path, child_json, child_errors)
+    };
+}
+
+// GraphqlExecuteObjectFieldsWithMergedSelectionsAfterValidation is the nested
+// execution form for a request already validated from exact raw variable JSON.
+// It still applies runtime directives from variables, but avoids revalidating
+// numeric IDs through json::Node's floating-point representation. Use only
+// after GraphqlValidateOperationFieldsWithVariablesJSON succeeds.
+fn GraphqlExecuteObjectFieldsWithMergedSelectionsAfterValidation<Resolver: fn(
+    const u8[:], const GraphqlNode[:], const u8[:], const i64[:], json::Node?, const u8[:], u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, parent_fields: const i64[:],
+    object_type: const u8[:], variables: json::Node?, path_prefix: const u8[:],
+    object_json: u8[>..]&, errors_json: u8[>..]&,
+) -> GraphqlResolverStatus {
+    return graphql_execute_object_fields_with_merged_selections(
+        source, nodes, operation, parent_fields, object_type, variables, path_prefix, object_json, errors_json, true,
+    ) { child_source, child_nodes, child_key, child_fields, child_variables, child_path, child_json, child_errors =>
+        Resolver(child_source, child_nodes, child_key, child_fields, child_variables, child_path, child_json, child_errors)
+    };
 }
 
 // GraphqlExecuteListItems projects a resolver-owned list by calling Resolver
@@ -11664,20 +11711,17 @@ fn GraphqlExecuteRootFieldsWithNestedErrors<Resolver: fn(
     return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
 }
 
-// GraphqlExecuteRootFieldsWithMergedSelections executes compatible root fields
-// sharing a response key once and passes all AST field indexes to the resolver.
-// Object resolvers can forward those indexes to
-// GraphqlExecuteObjectFieldsWithMergedSelections to combine child selections.
-// Call GraphqlValidateOperationFields before execution.
-fn GraphqlExecuteRootFieldsWithMergedSelections<Resolver: fn(
+fn graphql_execute_root_fields_with_merged_selections<Resolver: fn(
     const u8[:], const GraphqlNode[:], const u8[:], const i64[:], json::Node?, const u8[:], u8[>..]&, u8[>..]&,
 ) -> GraphqlResolverStatus>(
     source:   const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
-    response: u8[>..]&,
+    response: u8[>..]&, variables_prevalidated: bool,
 ) -> GraphqlResolverStatus {
     response = [];
     var conflicting_key = false;
-    let unique = graphql_visit_operation_field_groups(source, nodes, operation, variables, conflicting_key) { key, fields => true };
+    let unique = graphql_visit_operation_field_groups(
+        source, nodes, operation, variables, conflicting_key, variables_prevalidated,
+    ) { key, fields => true };
     if conflicting_key {
         response.append("{\"errors\":[{\"message\":\"conflicting root response key is unsupported\"}]}");
         return GraphqlResolverStatus { ErrorMessage: "conflicting root response key is unsupported", HasError: true };
@@ -11691,7 +11735,9 @@ fn GraphqlExecuteRootFieldsWithMergedSelections<Resolver: fn(
     var errors: u8[>..] = [];
     errors.push('[');
     var field_count = 0;
-    let visited = graphql_visit_operation_field_groups(source, nodes, operation, variables, conflicting_key) { key, fields =>
+    let visited = graphql_visit_operation_field_groups(
+        source, nodes, operation, variables, conflicting_key, variables_prevalidated,
+    ) { key, fields =>
         var path: u8[>..] = [];
         let path_valid = graphql_append_response_path(path, "[]", key);
         assert(path_valid);
@@ -11736,6 +11782,101 @@ fn GraphqlExecuteRootFieldsWithMergedSelections<Resolver: fn(
     }
     response.push('}');
     return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
+}
+
+// GraphqlExecuteRootFieldsWithMergedSelections executes compatible root fields
+// sharing a response key once and passes all AST field indexes to the resolver.
+// Object resolvers can use GraphqlExecuteObjectFieldsWithMergedSelections for
+// nested selections. Call GraphqlValidateOperationFields before execution.
+fn GraphqlExecuteRootFieldsWithMergedSelections<Resolver: fn(
+    const u8[:], const GraphqlNode[:], const u8[:], const i64[:], json::Node?, const u8[:], u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?, response: u8[>..]&,
+) -> GraphqlResolverStatus {
+    return graphql_execute_root_fields_with_merged_selections(source, nodes, operation, variables, response, false) {
+        root_source, root_nodes, response_key, fields, root_variables, path, field_json, field_errors =>
+        Resolver(root_source, root_nodes, response_key, fields, root_variables, path, field_json, field_errors)
+    };
+}
+
+// GraphqlExecuteRootFieldsWithMergedSelectionsAfterValidation is the root
+// execution form for a request already validated from exact raw variable JSON.
+// It still applies runtime directives from variables, but avoids revalidating
+// numeric IDs through json::Node's floating-point representation. Use only
+// after GraphqlValidateOperationFieldsWithVariablesJSON succeeds.
+fn GraphqlExecuteRootFieldsWithMergedSelectionsAfterValidation<Resolver: fn(
+    const u8[:], const GraphqlNode[:], const u8[:], const i64[:], json::Node?, const u8[:], u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?, response: u8[>..]&,
+) -> GraphqlResolverStatus {
+    return graphql_execute_root_fields_with_merged_selections(source, nodes, operation, variables, response, true) {
+        root_source, root_nodes, response_key, fields, root_variables, path, field_json, field_errors =>
+        Resolver(root_source, root_nodes, response_key, fields, root_variables, path, field_json, field_errors)
+    };
+}
+
+// GraphqlHTTPWriteJSONResponse emits one compact JSON HTTP response with the
+// same content type and no-store policy as NewGraphqlHTTPHandler. Use this for
+// both HTTP boundary errors and HTTP 200 GraphQL result/error envelopes.
+fn GraphqlHTTPWriteJSONResponse(out: http::Reply, status: i32, body: const u8[:]) {
+    W2Http::StartResponse(out, status);
+    W2Http::WriteResponseHeader(out, "Content-Type", "application/json; charset=utf-8");
+    W2Http::WriteResponseHeader(out, "Cache-Control", "no-store");
+    W2Http::FinishResponse(out, body, true);
+}
+
+// GraphqlHTTPWriteErrorResponse writes a public GraphQL-style error envelope.
+// Callers should pass a safe client-facing message rather than internal details.
+fn GraphqlHTTPWriteErrorResponse(out: http::Reply, status: i32, message: const u8[:]) {
+    var body: u8[>..] = [];
+    body.append("{\"errors\":[{\"message\":");
+    body.append(X::ToJson(message));
+    body.append("}]}");
+    GraphqlHTTPWriteJSONResponse(out, status, body);
+}
+
+// GraphqlHTTPExecuteAuthorizedRequest selects and validates an already
+// authorized request, then dispatches each merged root field to Resolver.
+// Resolver receives the transport request and unchanged decoded envelope so
+// it can read request-scoped metadata and exact raw variable tokens. Capture
+// any additional application context in the callback closure. GraphQL parse,
+// validation, and resolver errors stay HTTP 200; false means operation
+// selection or validation failed, or the executor rejected an invalid tree.
+// The function always writes a JSON response with Cache-Control: no-store.
+fn GraphqlHTTPExecuteAuthorizedRequest<Resolver: fn(
+    const http::Request&, const GraphqlHTTPRequest&,
+    const u8[:], const GraphqlNode[:], i64, const u8[:], const i64[:], json::Node?, const u8[:],
+    u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    req: const http::Request&, request: const GraphqlHTTPRequest&, config: GeneratorConfig,
+    out: http::Reply,
+) -> bool {
+    var nodes: GraphqlNode[>..] = [];
+    var operation_index = -1;
+    if !GraphqlHTTPSelectAndValidateOperation(request, config, nodes, operation_index) {
+        GraphqlHTTPWriteErrorResponse(out, 200, "invalid GraphQL operation");
+        return false;
+    }
+
+    var variable_nodes:   json::Node[>..] = [];
+    var variable_decoded: u8[>..]         = [];
+    let variables, parse_error = json::parse(request.VariablesJson, variable_nodes, variable_decoded);
+    if parse_error.len > 0 {
+        GraphqlHTTPWriteErrorResponse(out, 200, "invalid GraphQL variables");
+        return false;
+    }
+
+    var body: u8[>..] = [];
+    let execution = GraphqlExecuteRootFieldsWithMergedSelectionsAfterValidation(
+        request.Query, nodes, operation_index, variables, body,
+    ) { source, root_nodes, response_key, fields, resolved_variables, path, field_json, field_errors =>
+        Resolver(
+            req, request, source, root_nodes, operation_index, response_key, fields, resolved_variables, path,
+            field_json, field_errors,
+        )
+    };
+    GraphqlHTTPWriteJSONResponse(out, 200, body);
+    return !execution.HasError;
 }
 
 // GraphqlExecuteRootFields assembles a GraphQL data/errors response by calling

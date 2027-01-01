@@ -1127,7 +1127,7 @@ fn main() {
     assert(graphql_http_mutation_nodes[graphql_http_mutation_index].Operation == W2::GraphqlOperationKind.Mutation);
 
     var graphql_http_id_request = W2::GraphqlHTTPRequest {
-        Query:         "query ById($userId: ID!) { greet(userId: $userId) { count } }",
+        Query:         "query ById { greet { count } }",
         VariablesJson: "{\"userId\":18446744073709551615}", ..
     };
     var graphql_http_id_nodes: W2::GraphqlNode[>..] = [];
@@ -1156,5 +1156,125 @@ fn main() {
     ));
     assert(graphql_http_ambiguous_index == -1);
 
-    print("W2 GraphQL HTTP decoding, depth/auth/operation-validation boundaries, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
+    let graphql_http_caller_context = W2::RequestContext { RequestId: "req-graphql-context", .. };
+    let graphql_http_raw_id_variables = "{\"userId\":18446744073709551615}";
+    var graphql_http_execute_request = W2::GraphqlHTTPRequest {
+        Query:         "query ById($userId: ID!) { greet(userId: $userId) { count } }",
+        VariablesJson: graphql_http_raw_id_variables, ..
+    };
+    var graphql_http_execute_calls = 0;
+    var graphql_http_nested_execute_calls = 0;
+    var graphql_http_execute_buf: u8[>..] = [];
+    var graphql_http_execute_keep_alive = true;
+    var graphql_http_execute_stream = http::Stream { .. };
+    var graphql_http_execute_reply = http::Reply {
+        buf:   graphql_http_execute_buf, common: "", keep_alive: graphql_http_execute_keep_alive,
+        minor: 1, head: false, stream: graphql_http_execute_stream, ..
+    };
+    let graphql_http_execute_ok = W2::GraphqlHTTPExecuteAuthorizedRequest(
+        graphql_http_request, graphql_http_execute_request, schema, graphql_http_execute_reply,
+    ) { req, decoded, source, nodes, operation_index, response_key, fields, variables, path, field_json, field_errors =>
+        graphql_http_execute_calls++;
+        assert(req.method == "POST" && response_key == "greet" && fields.len == 1);
+        assert(decoded.VariablesJson == graphql_http_raw_id_variables);
+        assert(graphql_http_caller_context.RequestId == "req-graphql-context");
+        W2::GraphqlExecuteObjectFieldsWithMergedSelectionsAfterValidation(
+            source, nodes, operation_index, fields, "greetOut", variables, path, field_json, field_errors,
+        ) { child_source, child_nodes, child_key, child_fields, child_variables, child_path, child_json, child_errors =>
+            graphql_http_nested_execute_calls++;
+            assert(child_key == "count" && child_fields.len == 1);
+            child_json.append("7");
+            W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+        }
+    };
+    assert(graphql_http_execute_calls == 1 && graphql_http_nested_execute_calls == 1);
+    assert(graphql_http_execute_ok);
+    assert(find(graphql_http_execute_buf, "HTTP/1.1 200 ") == 0);
+    assert(find(graphql_http_execute_buf, "Content-Type: application/json; charset=utf-8\r\n") >= 0);
+    assert(find(graphql_http_execute_buf, "Cache-Control: no-store\r\n") >= 0);
+    let graphql_http_execute_body_at = find(graphql_http_execute_buf, "\r\n\r\n");
+    assert(graphql_http_execute_body_at >= 0);
+    assert(graphql_http_execute_buf[graphql_http_execute_body_at + 4..] == "{\"data\":{\"greet\":{\"count\":7}}}");
+
+    var graphql_http_resolver_error_buf: u8[>..] = [];
+    var graphql_http_resolver_error_keep_alive = true;
+    var graphql_http_resolver_error_stream = http::Stream { .. };
+    var graphql_http_resolver_error_reply = http::Reply {
+        buf:   graphql_http_resolver_error_buf, common: "", keep_alive: graphql_http_resolver_error_keep_alive,
+        minor: 1, head: false, stream: graphql_http_resolver_error_stream, ..
+    };
+    assert(W2::GraphqlHTTPExecuteAuthorizedRequest(
+        graphql_http_request, graphql_http_execute_request, schema, graphql_http_resolver_error_reply,
+    ) { req, decoded, source, nodes, operation_index, response_key, fields, variables, path, field_json, field_errors =>
+        W2::GraphqlResolverStatus { ErrorMessage: "resolver unavailable", HasError: true }
+    });
+    assert(find(graphql_http_resolver_error_buf, "HTTP/1.1 200 ") == 0);
+    let graphql_http_resolver_error_body_at = find(graphql_http_resolver_error_buf, "\r\n\r\n");
+    assert(graphql_http_resolver_error_body_at >= 0);
+    assert(find(graphql_http_resolver_error_buf[graphql_http_resolver_error_body_at + 4..], "\"message\":\"resolver unavailable\"") >= 0);
+    assert(find(graphql_http_resolver_error_buf[graphql_http_resolver_error_body_at + 4..], "\"path\":[\"greet\"]") >= 0);
+
+    var graphql_http_mutation_request = W2::GraphqlHTTPRequest {
+        Query: "mutation Change { rename { name } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_mutation_buf: u8[>..] = [];
+    var graphql_http_mutation_keep_alive = true;
+    var graphql_http_mutation_stream = http::Stream { .. };
+    var graphql_http_mutation_reply = http::Reply {
+        buf:   graphql_http_mutation_buf, common: "", keep_alive: graphql_http_mutation_keep_alive,
+        minor: 1, head: false, stream: graphql_http_mutation_stream, ..
+    };
+    let graphql_http_mutation_ok = W2::GraphqlHTTPExecuteAuthorizedRequest(
+        graphql_http_request, graphql_http_mutation_request, schema, graphql_http_mutation_reply,
+    ) { req, decoded, source, nodes, operation_index, response_key, fields, variables, path, field_json, field_errors =>
+        assert(response_key == "rename" && fields.len == 1);
+        W2::GraphqlExecuteObjectFieldsWithMergedSelectionsAfterValidation(
+            source, nodes, operation_index, fields, "renameOut", variables, path, field_json, field_errors,
+        ) { child_source, child_nodes, child_key, child_fields, child_variables, child_path, child_json, child_errors =>
+            assert(child_key == "name" && child_fields.len == 1);
+            child_json.append("\"Ada\"");
+            W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+        }
+    };
+    assert(graphql_http_mutation_ok);
+    let graphql_http_mutation_body_at = find(graphql_http_mutation_buf, "\r\n\r\n");
+    assert(graphql_http_mutation_body_at >= 0);
+    assert(graphql_http_mutation_buf[graphql_http_mutation_body_at + 4..] == "{\"data\":{\"rename\":{\"name\":\"Ada\"}}}");
+
+    var graphql_http_invalid_exec_request = W2::GraphqlHTTPRequest { Query: "{ unknown }", VariablesJson: "{}", .. };
+    var graphql_http_invalid_exec_buf: u8[>..] = [];
+    var graphql_http_invalid_exec_keep_alive = true;
+    var graphql_http_invalid_exec_stream = http::Stream { .. };
+    var graphql_http_invalid_exec_reply = http::Reply {
+        buf:   graphql_http_invalid_exec_buf, common: "", keep_alive: graphql_http_invalid_exec_keep_alive,
+        minor: 1, head: false, stream: graphql_http_invalid_exec_stream, ..
+    };
+    var graphql_http_invalid_exec_calls = 0;
+    assert(!W2::GraphqlHTTPExecuteAuthorizedRequest(
+        graphql_http_request, graphql_http_invalid_exec_request, schema, graphql_http_invalid_exec_reply,
+    ) { req, decoded, source, nodes, operation_index, response_key, fields, variables, path, field_json, field_errors =>
+        graphql_http_invalid_exec_calls++;
+        W2::GraphqlResolverStatus { ErrorMessage: "unexpected invalid operation resolver", HasError: true }
+    });
+    assert(graphql_http_invalid_exec_calls == 0);
+    assert(find(graphql_http_invalid_exec_buf, "HTTP/1.1 200 ") == 0);
+    let graphql_http_invalid_exec_body_at = find(graphql_http_invalid_exec_buf, "\r\n\r\n");
+    assert(graphql_http_invalid_exec_body_at >= 0);
+    assert(find(graphql_http_invalid_exec_buf[graphql_http_invalid_exec_body_at + 4..], "\"errors\"") >= 0);
+
+    var graphql_http_denied_buf: u8[>..] = [];
+    var graphql_http_denied_keep_alive = true;
+    var graphql_http_denied_stream = http::Stream { .. };
+    var graphql_http_denied_reply = http::Reply {
+        buf:   graphql_http_denied_buf, common: "", keep_alive: graphql_http_denied_keep_alive,
+        minor: 1, head: false, stream: graphql_http_denied_stream, ..
+    };
+    W2::GraphqlHTTPWriteErrorResponse(graphql_http_denied_reply, 403, "forbidden");
+    assert(find(graphql_http_denied_buf, "HTTP/1.1 403 ") == 0);
+    assert(find(graphql_http_denied_buf, "Cache-Control: no-store\r\n") >= 0);
+    let graphql_http_denied_body_at = find(graphql_http_denied_buf, "\r\n\r\n");
+    assert(graphql_http_denied_body_at >= 0);
+    assert(graphql_http_denied_buf[graphql_http_denied_body_at + 4..] == "{\"errors\":[{\"message\":\"forbidden\"}]}");
+
+    print("W2 GraphQL HTTP decoding, depth/auth/operation validation/execution/response boundaries, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
 }

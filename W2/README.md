@@ -401,13 +401,27 @@ parse and validate the query after a 200 result.
 the document, selects the named or only operation, and validates route/model
 fields, raw variables, and directives. It sets the operation index only when
 all checks pass. Raw variable JSON remains available for exact integer IDs.
+After authorization succeeds, `W2.GraphqlHTTPExecuteAuthorizedRequest` selects
+and validates the operation, dispatches each compatible query or mutation root
+field, and writes the GraphQL result as HTTP 200 JSON with
+`Cache-Control: no-store`. Its resolver callback receives the transport
+request, the unchanged decoded envelope (including raw variable JSON), and the
+selected operation index; capture additional application context in the
+callback closure. Use
+`W2.GraphqlExecuteObjectFieldsWithMergedSelectionsAfterValidation` for nested
+object projections so large numeric IDs are not rechecked after standard JSON
+nodes have rounded them. The existing non-HTTP object executor continues to
+validate variables itself.
+`W2.GraphqlHTTPWriteErrorResponse` writes a safe public error envelope for
+earlier 405/415/400/413/403 boundary results, using the same JSON content type
+and no-store policy. The execution helper currently returns a generic GraphQL
+error message for parse or validation failures; matching Go's detailed
+`gql-go/graphql` error text and exposing one generated end-to-end route adapter
+remain open.
 
-The Goose HTTP handler is still incomplete: matching the Go handler still
-requires resolver dispatch with caller context, execution-error envelopes, and
-HTTP response writing. The current supported
-handler bridge remains `NewGraphqlHTTPHandler` with generated Go resolvers
-calling Goose HTTP routes while the native Goose execution path is built and
-verified.
+The current supported Go-side handler bridge remains `NewGraphqlHTTPHandler`
+with generated Go resolvers calling Goose HTTP routes while those remaining
+native handler gaps are closed.
 
 Set `GooseSourceOptions.UploadFields` by Go handler method name to carry a
 multipart field into the generated `RouteSpec`. The upload-enabled generated
