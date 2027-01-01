@@ -250,6 +250,11 @@ fields to `String`, floating-point widths to `Float`, and integer widths and
 aliases (`byte`, `rune`, and `uintptr` included) to `Int`. Integer fields whose
 names end in `Id` or `By` use `ID`. Array wrappers remain lists, and map-of-array
 fields retain the existing `[String]` SDL representation in both generators.
+Model-typed route arguments use distinct `ModelInput` object types in both
+generators; nested fields refer to matching input types. The Go schema uses
+gql-go input objects, and Goose emits the same SDL shape. Model input fields
+tagged `graphql:"-"` and the W2 `Adapter` field are omitted from these input
+types. Goose's generated route bindings currently reject recursive model graphs.
 
 For example, adapt a generated resolver to a GraphQL field with
 `Resolve: func(p graphql.ResolveParams) (any, error) { return resolvers["Login"](p.Context, p.Args) }`.
@@ -304,7 +309,12 @@ built-in scalar/list literal types, and variable definition types against their
 argument locations. `W2.GraphqlValidateOperationFieldsWithVariables` adds
 checks for a parsed JSON `variables` object: required values, nullable values,
 valid defaults, built-in scalar/list values, scalar values accepted by
-GraphQL's singleton-to-list input coercion, and ignored extra variable keys.
+GraphQL's singleton-to-list input coercion, custom model input objects and their
+nested fields, and ignored extra variable keys. Goose checks model input field
+names, scalar/list value shapes, nested model values, and duplicate or unknown
+fields in query literals; the raw-JSON variables variant checks corresponding
+object shapes too. These helpers validate inputs but do not return normalized or
+coerced argument values.
 `W2.GraphqlValidateOperationFieldsWithVariablesJSON` accepts the raw JSON text
 and preserves signed and unsigned 64-bit integer tokens for numeric `ID`
 variables, including values through `uint64`. `W2.GraphqlVariableIDText` reads
@@ -366,16 +376,16 @@ are formed. `GraphqlValidateOperationFields` checks response-key conflicts and
 merged child selections through known object levels before execution. Each
 executor also checks the group it receives before invoking that group's
 resolver. These variants require byte-identical argument value spellings and
-do not coerce custom model inputs. Call the field validator first.
+do not return normalized or coerced argument values. Call the field validator
+first, then let the application callback decode the validated arguments.
 `Int` values use GraphQL's signed 32-bit range. `ID` accepts strings and JSON
 integer nodes. For raw request text, use
 `GraphqlValidateOperationFieldsWithVariablesJSON` and
 `GraphqlVariableIDText` to preserve integer tokens through `uint64`; the
 parsed-node validator cannot recover tokens above `int64` after `std/json`
 widens them to floats. Send numeric IDs beyond `uint64` as strings.
-Model-typed input arguments and custom input objects remain unsupported. The
-helpers do not return a normalized/coerced value map. The Goose HTTP handler is
-still incomplete: matching the Go handler also requires request parsing,
+The Goose HTTP handler is still incomplete: matching the Go handler also
+requires request parsing,
 body/depth limits, authorization, context-aware resolver dispatch, and
 boundary-status behavior. The current supported handler bridge remains
 `NewGraphqlHTTPHandler` with generated Go resolvers calling Goose HTTP routes

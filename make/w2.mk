@@ -51,9 +51,9 @@ test-w2-js-client:
 test-w2-api-client-codegen:
 	node scripts/w2_api_client_codegen_verify.mjs run
 
-# GraphQL-over-HTTP handler parsing, authorization, validation, and execution tests.
+# GraphQL schema generation, handler parsing, authorization, validation, and execution tests.
 test-w2-graphql:
-	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|WriteUrlAndGraphqlHelpers)'
+	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|WriteUrlAndGraphqlHelpers|GenerateFiberCliApiDocsAndGraphql)'
 
 # Match Go's net/http cookie count GODEBUG override in ParseCookie, request cookies, and both response-cookie adapters.
 test-w2-cookie-limit:

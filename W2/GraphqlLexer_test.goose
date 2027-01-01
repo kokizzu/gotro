@@ -202,17 +202,21 @@ fn main() {
         assert(!invalid_ok);
     }
 
-    let user_fields: W2::StructField[3] = [
+    let user_fields: W2::StructField[4] = [
         W2::StructField { Name: "UserId", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Location", Type: "Location", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Adapter", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
     ];
+    let location_fields: W2::StructField[1] = [
+        W2::StructField { Name: "City", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+    ];
     let greet_fields: W2::StructField[3] = [
-        W2::StructField { Name: "User", Type: "User", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "User", Type: "rqAuth.User", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Count", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Adapter", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
     ];
-    let greet_inputs: W2::StructField[7] = [
+    let greet_inputs: W2::StructField[9] = [
         W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Limit", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Secret", Type: "string", MapKeyType: "", Tags: "graphql:\"-\"", Comment: "", IsArray: false, IsMap: false },
@@ -220,6 +224,8 @@ fn main() {
         W2::StructField { Name: "Enabled", Type: "bool", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "UserId", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Score", Type: "float64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Profile", Type: "rqAuth.User", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Profiles", Type: "rqAuth.User", MapKeyType: "", Tags: "", Comment: "", IsArray: true, IsMap: false },
     ];
     let rename_fields: W2::StructField[1] = [
         W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
@@ -229,8 +235,9 @@ fn main() {
     var mutation_names: const u8[:][>..] = [];
     mutation_names.push("User");
     let empty_errors: W2::ErrorSpec[0] = [];
-    let models: W2::ModelSpec[1] = [
-        W2::ModelSpec { Name: "User", Fields: user_fields },
+    let models: W2::ModelSpec[2] = [
+        W2::ModelSpec { Name: "rqAuth.User", Fields: user_fields },
+        W2::ModelSpec { Name: "rqAuth.Location", Fields: location_fields },
     ];
     let routes: W2::RouteSpec[2] = [
         W2::RouteSpec {
@@ -250,14 +257,20 @@ fn main() {
         Routes:      routes, Models: models, ThirdParties: empty_names,
     };
     let test_sdl = W2::BuildGraphqlSDL(schema);
-    assert(find(test_sdl, "greet(name: String, limit: Int, names: [String], enabled: Boolean, userId: ID, score: Float): greetOut!") >= 0);
-    assert(find(test_sdl, "user: User") >= 0 && find(test_sdl, "adapter: String") >= 0);
-    assert(find(test_sdl, "secret:") < 0 && find(test_sdl, "User {\n  userId: ID") >= 0);
+    assert(find(test_sdl, "greet(name: String, limit: Int, names: [String], enabled: Boolean, userId: ID, score: Float, profile: rqAuth_UserInput, profiles: [rqAuth_UserInput]): greetOut!") >= 0);
+    assert(find(test_sdl, "user: rqAuth_User") >= 0 && find(test_sdl, "adapter: String") >= 0);
+    assert(find(test_sdl, "secret:") < 0 && find(test_sdl, "rqAuth_User {\n  userId: ID") >= 0);
+    assert(find(test_sdl, "input rqAuth_UserInput {\n  userId: ID\n  name: String\n  location: rqAuth_LocationInput\n}") >= 0);
+    assert(find(test_sdl, "input rqAuth_LocationInput {\n  city: String\n}") >= 0);
 
     for valid in [
         "{ greet { user { userId name } count } }",
+        "{ greet { user { location { city } } } }",
         "{ greet { adapter } }",
         "{ greet(name: \"Ada\", limit: 5) { count } }",
+        "{ greet(profile: { userId: 7, name: \"Ada\", location: { city: \"London\" } }) { count } }",
+        "{ greet(profiles: [{ name: \"Ada\" }, { location: { city: \"London\" } }]) { count } }",
+        "{ greet(profiles: { name: \"Ada\" }) { count } }",
         "{ greet(name: null, limit: -2147483648, names: \"Ada\", enabled: true, userId: 5) { count } }",
         "query Find($limit: Int!, $names: [String!]!) { greet(limit: $limit, names: $names) { count } }",
         "query Find($userId: ID) { greet(userId: $userId) { count } }",
@@ -265,8 +278,8 @@ fn main() {
         "query IncludeDefault($show: Boolean = false) { greet @include(if: $show) { count } }",
         "{ ... on Query @skip(if: false) { greet { count } } }",
         "{ greet { count } }",
-        "query Find { result: greet { user { ...UserFields } } } fragment UserFields on User { id: userId name }",
-        "{ ... on Query { greet { ... on greetOut { user { ... on User { name } } } } } }",
+        "query Find { result: greet { user { ...UserFields } } } fragment UserFields on rqAuth_User { id: userId name }",
+        "{ ... on Query { greet { ... on greetOut { user { ... on rqAuth_User { name } } } } } }",
         "mutation Change { rename { name } }",
         "{ greet { __typename user { __typename name } } }",
     ] {
@@ -282,6 +295,12 @@ fn main() {
         "{ greet(secret: \"not-exposed\") { count } }",
         "{ greet(name: \"Ada\", name: \"Grace\") { count } }",
         "{ greet(name: 5) { count } }",
+        "{ greet(profile: { unknown: \"Ada\" }) { count } }",
+        "{ greet(profile: { location: { unknown: \"London\" } }) { count } }",
+        "{ greet(profile: { location: \"London\" }) { count } }",
+        "{ greet(profile: { name: \"Ada\", name: \"Grace\" }) { count } }",
+        "query WrongModel($profile: rqAuth_LocationInput) { greet(profile: $profile) { count } }",
+        "query WrongModel($profile: String) { greet(profile: $profile) { count } }",
         "{ greet(limit: \"5\") { count } }",
         "{ greet(limit: 1.5) { count } }",
         "{ greet(limit: 2147483648) { count } }",
@@ -304,9 +323,10 @@ fn main() {
         "{ greet { user } }",
         "{ greet { count { nested } } }",
         "{ greet { user { name { nested } } } }",
+        "{ greet { user { location { unknown } } } }",
         "{ greet { user(name: \"Ada\") { name } } }",
         "{ greet { user { adapter } } }",
-        "{ greet { ...UserFields } } fragment UserFields on User { name }",
+        "{ greet { ...UserFields } } fragment UserFields on rqAuth_User { name }",
         "{ greet { ...UserFields } } fragment UserFields on Query { name }",
         "{ greet { ...Loop } } fragment Loop on greetOut { ...Loop }",
     ] {
@@ -323,6 +343,26 @@ fn main() {
     assert(graphql_test_variables_valid(
         variables_query, schema,
         "{\"limit\":5,\"names\":\"Ada\",\"enabled\":true,\"userId\":7,\"score\":1.5,\"extra\":{\"ignored\":true}}",
+    ));
+    assert(graphql_test_variables_json_valid(
+        "query ModelInput($profile: rqAuth_UserInput!, $profiles: [rqAuth_UserInput!]) { greet(profile: $profile, profiles: $profiles) { count } }",
+        schema,
+        "{\"profile\":{\"userId\":7,\"name\":\"Ada\",\"location\":{\"city\":\"London\"}},\"profiles\":[{\"name\":\"Grace\"}]}",
+    ));
+    assert(graphql_test_variables_json_valid(
+        "query ModelInput($profile: rqAuth_UserInput, $profiles: [rqAuth_UserInput!]) { greet(profile: $profile, profiles: $profiles) { count } }",
+        schema,
+        "{\"profiles\":{\"name\":\"Grace\"}}",
+    ));
+    assert(!graphql_test_variables_json_valid(
+        "query ModelInput($profile: rqAuth_UserInput!) { greet(profile: $profile) { count } }",
+        schema,
+        "{\"profile\":{\"location\":\"London\"}}",
+    ));
+    assert(!graphql_test_variables_json_valid(
+        "query ModelInput($profile: rqAuth_UserInput!) { greet(profile: $profile) { count } }",
+        schema,
+        "{\"profile\":{\"unknown\":\"Ada\"}}",
     ));
     assert(graphql_test_variables_valid(
         "query List($names: [String!]!, $score: Float) { greet(names: $names, score: $score) { count } }", schema,
@@ -353,7 +393,7 @@ fn main() {
         "query IncludeDefault($show: Boolean = false) { greet @include(if: $show) { count } }", schema, "{}",
     ));
     assert(graphql_test_variables_valid(
-        "query IncludeFragment($show: Boolean!) { greet { user { ...UserFields @include(if: $show) } } } fragment UserFields on User { name }", schema,
+        "query IncludeFragment($show: Boolean!) { greet { user { ...UserFields @include(if: $show) } } } fragment UserFields on rqAuth_User { name }", schema,
         "{\"show\":false}",
     ));
     assert(graphql_test_variables_valid(
@@ -684,7 +724,7 @@ fn main() {
     assert(conflicting_duplicate_status.ErrorMessage == "conflicting root response key is unsupported");
     assert(conflicting_duplicate_response == "{\"errors\":[{\"message\":\"conflicting root response key is unsupported\"}]}");
 
-    let merged_source = "query Merged($show: Boolean = true) { ... on Query { same: greet(name: \"Ada\", limit: 5) { ...GreetMergedFields } } ... on Query { same: greet(limit: 5, name: \"Ada\") { ... on greetOut { user { ... on User { userId } } } } } } fragment GreetMergedFields on greetOut { count user { ... on User { sameName: name @include(if: $show) } } }";
+    let merged_source = "query Merged($show: Boolean = true) { ... on Query { same: greet(name: \"Ada\", limit: 5) { ...GreetMergedFields } } ... on Query { same: greet(limit: 5, name: \"Ada\") { ... on greetOut { user { ... on rqAuth_User { userId } } } } } } fragment GreetMergedFields on greetOut { count user { ... on rqAuth_User { sameName: name @include(if: $show) } } }";
     let merged_nodes, merged_parsed = W2::GraphqlParseDocument(merged_source);
     assert(merged_parsed);
     let merged_operation, merged_selected = W2::GraphqlSelectOperation(merged_source, merged_nodes, "", false);
@@ -706,7 +746,7 @@ fn main() {
                 W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
             } else if child_key == "user" {
                 assert(child_fields.len == 2);
-                W2::GraphqlExecuteObjectFieldsWithMergedSelections(child_source, child_nodes, merged_operation, child_fields, "User", child_variables, child_path, child_json, child_errors) { user_source, user_nodes, user_key, user_fields, user_variables, user_path, user_json, user_errors =>
+                W2::GraphqlExecuteObjectFieldsWithMergedSelections(child_source, child_nodes, merged_operation, child_fields, "rqAuth_User", child_variables, child_path, child_json, child_errors) { user_source, user_nodes, user_key, user_fields, user_variables, user_path, user_json, user_errors =>
                     assert(user_fields.len == 1);
                     if user_key == "sameName" {
                         user_json.append("\"Ada\"");

@@ -1807,6 +1807,136 @@ func (r *RoutesArgs) graphqlType(sf *StructField, imports, types M.SB) (res stri
 	return `graphql.` + typ
 }
 
+func graphqlModelTypeName(name string) string {
+	var out strings.Builder
+	if len(name) > 0 && name[0] >= '0' && name[0] <= '9' {
+		out.WriteByte('_')
+	}
+	for i := 0; i < len(name); i++ {
+		b := name[i]
+		if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' {
+			out.WriteByte(b)
+		} else {
+			out.WriteByte('_')
+		}
+	}
+	return out.String()
+}
+
+func graphqlInputModelTypeVar(name string) string {
+	return `graphqlInputType_` + graphqlModelTypeName(name)
+}
+
+func graphqlInputModelFields(fields []StructField) []StructField {
+	result := make([]StructField, 0, len(fields))
+	for _, field := range fields {
+		if field.Name == `Adapter` || graphqlFieldHidden(field) {
+			continue
+		}
+		result = append(result, field)
+	}
+	return result
+}
+
+func graphqlInputModelName(fieldType, parentModelName string, models map[string][]StructField) string {
+	if _, ok := models[fieldType]; ok {
+		return fieldType
+	}
+	if dot := strings.LastIndexByte(parentModelName, '.'); dot >= 0 {
+		candidate := parentModelName[:dot+1] + fieldType
+		if _, ok := models[candidate]; ok {
+			return candidate
+		}
+	}
+	return ``
+}
+
+func collectGraphqlInputModels(fields []StructField, parentModelName string, models map[string][]StructField, found M.SB) {
+	for _, field := range fields {
+		if field.Name == `Adapter` || graphqlFieldHidden(field) || field.IsMap {
+			continue
+		}
+		modelName := graphqlInputModelName(field.Type, parentModelName, models)
+		if modelName == `` || found[modelName] {
+			continue
+		}
+		found[modelName] = true
+		collectGraphqlInputModels(models[modelName], modelName, models, found)
+	}
+}
+
+func (r *RoutesArgs) graphqlInputModelNames() []string {
+	if r.models == nil {
+		return nil
+	}
+	found := M.SB{}
+	for _, fields := range r.inputFieldsByMethod {
+		collectGraphqlInputModels(fields, ``, r.models.fieldsByModel, found)
+	}
+	return found.SortedKeys()
+}
+
+func (r *RoutesArgs) graphqlInputType(sf *StructField, parentModelName string, types M.SB) (res string) {
+	typ := graphqlTypes[sf.Type]
+	modelInput := false
+	modelName := ``
+	if sf.IsMap {
+		typ = `String`
+	} else if r.models != nil {
+		modelName = graphqlInputModelName(sf.Type, parentModelName, r.models.fieldsByModel)
+	}
+	if modelName != `` && len(graphqlInputModelFields(r.models.fieldsByModel[modelName])) > 0 {
+		typ = graphqlInputModelTypeVar(modelName)
+		types[typ] = true
+		modelInput = true
+	}
+	defer func() {
+		if sf.IsArray {
+			res = `graphql.NewList(` + res + `)`
+		}
+		res += `, // ` + r.graphqlTypeComment(sf)
+	}()
+	if !sf.IsMap && typ == `Int` && (S.EndsWith(sf.Name, `By`) || S.EndsWith(sf.Name, `Id`)) {
+		return `graphql.ID`
+	}
+	if typ == `` {
+		typ = `String`
+	}
+	if modelInput {
+		return typ
+	}
+	return `graphql.` + typ
+}
+
+func (r *RoutesArgs) writeGraphqlInputModelTypes(tBuf *bytes.Buffer, types M.SB) {
+	if r.models == nil {
+		return
+	}
+	for _, modelName := range r.graphqlInputModelNames() {
+		modelFields := graphqlInputModelFields(r.models.fieldsByModel[modelName])
+		if len(modelFields) == 0 {
+			continue
+		}
+		modelVar := graphqlInputModelTypeVar(modelName)
+		types[modelVar] = true
+		tBuf.WriteString(`
+var ` + modelVar + ` = graphql.NewInputObject(graphql.InputObjectConfig{
+	Name: ` + S.BT(graphqlModelTypeName(modelName)+`Input`) + `,
+	Fields: graphql.InputObjectConfigFieldMapThunk(func() graphql.InputObjectConfigFieldMap {
+		return graphql.InputObjectConfigFieldMap{`)
+		for _, field := range modelFields {
+			tBuf.WriteString(`
+			` + S.BT(lowerFirstLetter(field.Name)) + `: &graphql.InputObjectFieldConfig{
+				Type: ` + r.graphqlInputType(&field, modelName, types) + `
+			},`)
+		}
+		tBuf.WriteString(`
+		}
+	}),
+})`)
+	}
+}
+
 func (r *RoutesArgs) graphqlTypeComment(sf *StructField) string {
 	if sf.IsArray {
 		return ` []` + sf.Type
@@ -1930,7 +2060,7 @@ var graphqlType` + methodName + `Out = graphql.NewObject(graphql.ObjectConfig{
 			}
 			toBuf.WriteString(`
 					` + S.BT(S.LowerFirst(in.Name)) + `: &graphql.ArgumentConfig{
-						Type: ` + r.graphqlType(&in, imports, types) + `
+						Type: ` + r.graphqlInputType(&in, ``, types) + `
 					},`)
 		}
 
@@ -1963,6 +2093,7 @@ var graphqlType` + methodName + `Out = graphql.NewObject(graphql.ObjectConfig{
 			},`)
 
 	}
+	r.writeGraphqlInputModelTypes(&tBuf, types)
 
 	cBuf.WriteString(`
 		},

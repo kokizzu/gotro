@@ -497,9 +497,15 @@ type User struct {
 	Name string ` + "`json:\"name\"`" + `
 	Age int64 ` + "`json:\"age\"`" + `
 	Location Location ` + "`json:\"location\"`" + `
+	Private HiddenProfile ` + "`json:\"private\" graphql:\"-\"`" + `
+	Adapter string ` + "`json:\"adapter\"`" + `
+	Hidden string ` + "`json:\"hidden\" graphql:\"-\"`" + `
 }
 type Location struct {
 	City string ` + "`json:\"city\"`" + `
+}
+type HiddenProfile struct {
+	Value string ` + "`json:\"value\"`" + `
 }
 type Preferences struct {
 	Metadata map[string]string ` + "`json:\"metadata\"`" + `
@@ -666,13 +672,31 @@ type LoginStat struct {
 		t.Fatalf("read graphql failed: %v", err)
 	}
 	webGraphqlStr := string(webGraphql)
-	if !strings.Contains(webGraphqlStr, "`github.com/gql-go/graphql`") ||
-		!strings.Contains(webGraphqlStr, `graphqlTypeLoginOut`) ||
-		!strings.Contains(webGraphqlStr, "`Login`: &graphql.Field") ||
-		!strings.Contains(webGraphqlStr, "`example/project/model/mAuth/rqAuth`") ||
-		strings.Contains(webGraphqlStr, "`password`: &graphql.ArgumentConfig") ||
-		strings.Contains(webGraphqlStr, "`accessToken`: &graphql.Field") {
+	for _, want := range []string{
+		"`github.com/gql-go/graphql`", `graphqlTypeLoginOut`, "`Login`: &graphql.Field",
+		"`example/project/model/mAuth/rqAuth`", "`profile`: &graphql.ArgumentConfig{\n\t\t\t\t\t\tType: graphqlInputType_rqAuth_User",
+		`var graphqlInputType_rqAuth_User = graphql.NewInputObject(graphql.InputObjectConfig{`, "Name: `rqAuth_UserInput`",
+		"`location`: &graphql.InputObjectFieldConfig{", "Type: graphqlInputType_rqAuth_Location, // Location",
+		"`age`: &graphql.InputObjectFieldConfig{", "Type: graphql.Int, // int64",
+	} {
+		if !strings.Contains(webGraphqlStr, want) {
+			t.Errorf("generated GraphQL source missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{
+		"`password`: &graphql.ArgumentConfig", "`accessToken`: &graphql.Field",
+		"`adapter`: &graphql.InputObjectFieldConfig", "`hidden`: &graphql.InputObjectFieldConfig",
+		`var graphqlInputType_rqAuth_HiddenProfile = graphql.NewInputObject`,
+	} {
+		if strings.Contains(webGraphqlStr, forbidden) {
+			t.Errorf("generated GraphQL source unexpectedly contains %q", forbidden)
+		}
+	}
+	if t.Failed() {
 		t.Fatalf("graphql content mismatch:\n%s", webGraphqlStr)
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), webGraphqlPath, webGraphql, parser.AllErrors); err != nil {
+		t.Fatalf("generated GraphQL Go source has invalid syntax: %v\n%s", err, webGraphqlStr)
 	}
 
 	gooseSourcePath := filepath.Join(tmp, "w2_codegen.goose")
