@@ -10506,6 +10506,39 @@ fn graphql_validate_operation_variables(
     return definition == -1;
 }
 
+fn graphql_http_duplicate_variable_diagnostic(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64,
+) -> u8[>..] {
+    if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return []; }
+    var definition = nodes[operation].FirstChild;
+    var visited = 0;
+    while definition >= 0 && visited < nodes.len {
+        if definition >= nodes.len { return []; }
+        if nodes[definition].Kind == GraphqlNodeKind.VariableDefinition {
+            let name = graphql_ast_node_name(source, nodes, definition);
+            var prior = nodes[operation].FirstChild;
+            var prior_count = 0;
+            while prior >= 0 && prior != definition && prior_count < nodes.len {
+                if prior >= nodes.len { return []; }
+                if nodes[prior].Kind == GraphqlNodeKind.VariableDefinition &&
+                    graphql_ast_node_name(source, nodes, prior) == name {
+                    var message: u8[>..] = [];
+                    message.append("There can only be one variable named \"");
+                    message.append(name);
+                    message.append("\".");
+                    return message;
+                }
+                prior = nodes[prior].NextSibling;
+                prior_count++;
+            }
+            if prior != definition { return []; }
+        }
+        definition = nodes[definition].NextSibling;
+        visited++;
+    }
+    return [];
+}
+
 fn graphql_exact_large_id_variable_matches(
     source: const u8[:], nodes: const GraphqlNode[:], type_node: i64, name: const u8[:],
     value:  json::Node?, variables: X::Any&,
@@ -10537,6 +10570,11 @@ fn graphql_validate_operation_fields_with_variables_json(
     let exact_variables, exact_valid = X::AnyFromJsonExact(variables_json);
     if !exact_valid {
         error_message.append("GraphQL variables JSON is invalid");
+        return false, error_message;
+    }
+    let duplicate_variable = graphql_http_duplicate_variable_diagnostic(source, nodes, operation_index);
+    if duplicate_variable.len > 0 {
+        error_message.append(duplicate_variable);
         return false, error_message;
     }
     if !graphql_validate_operation_field_shapes(source, nodes, operation_index, config) {
@@ -11562,6 +11600,10 @@ fn graphql_http_document_validation_diagnostic(
     var visited = 0;
     while definition >= 0 && visited < nodes.len {
         if definition >= nodes.len { return []; }
+        if nodes[definition].Kind == GraphqlNodeKind.Operation && definition != selected_operation {
+            let duplicate_variable = graphql_http_duplicate_variable_diagnostic(source, nodes, definition);
+            if duplicate_variable.len > 0 { return duplicate_variable; }
+        }
         if nodes[definition].Kind == GraphqlNodeKind.Operation && definition != selected_operation &&
             !graphql_validate_operation_field_shapes(source, nodes, definition, config) {
             let message = graphql_http_field_validation_diagnostic(source, nodes, definition, config);

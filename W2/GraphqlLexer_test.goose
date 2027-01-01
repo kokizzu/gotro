@@ -1623,6 +1623,16 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad($name: String, $name: Int) { profile(limit: 1, name: $name) { name } }\",\"operationName\":\"Good\"}",
+        "There can only be one variable named \\\"name\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Bad($name: String, $name: Int) { profile(limit: 1, name: $name) { name } }\"}",
+        "There can only be one variable named \\\"name\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad { profile(limit: 1) @skip { name } }\",\"operationName\":\"Good\"}",
         "Directive \\\"@skip\\\" argument \\\"if\\\" of type \\\"Boolean!\\\" is required but not provided.",
     ));
