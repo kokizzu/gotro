@@ -287,9 +287,11 @@ http.Handle("/graphql", handler)
 
 The authorization callback owns the application policy; individual resolvers
 must still enforce resource-level access where needed. Pure Goose code can
-generate SDL and HTTP resolver adapters, but it does not parse or execute
-GraphQL documents. A Goose executor is not bundled: matching the generated SDL
-requires a lexer/parser, operation and variable handling, input coercion,
+generate SDL and HTTP resolver adapters. `W2.GraphqlTokenize` and
+`W2.GraphqlTokenText` are available for source tooling; they return lexical
+tokens as byte spans into the original query and do not parse or execute a
+GraphQL document. A Goose executor is not bundled: matching the generated SDL
+requires a full document parser, operation and variable handling, input coercion,
 schema validation, fragments/directives, nested field execution, and GraphQL
 error behavior. A narrow hand-written subset would accept only some valid
 documents and could diverge from the generated schema's semantics. That would

@@ -9452,6 +9452,172 @@ fn GraphqlModelName(name: const u8[:]) -> u8[>..] {
     return output;
 }
 
+// GraphqlTokenKind identifies one GraphQL source token. Commas and comments
+// are ignored by GraphqlTokenize, while token offsets always refer to the
+// original source bytes.
+enum GraphqlTokenKind {
+    Name,
+    Int,
+    Float,
+    String,
+    BlockString,
+    Punctuator,
+    Spread,
+}
+
+struct GraphqlToken {
+    Kind:  GraphqlTokenKind,
+    Start: i64,
+    End:   i64,
+}
+
+// GraphqlTokenText returns a token's source spelling, or an empty slice when
+// its offsets do not fit the supplied source.
+fn GraphqlTokenText(source: const u8[:], token: GraphqlToken) -> const u8[:] {
+    if token.Start < 0 || token.End < token.Start || token.End > source.len { return ""; }
+    return source[token.Start..token.End];
+}
+
+fn graphql_name_start(byte: u8) -> bool {
+    return byte == '_' || (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
+}
+
+fn graphql_name_continue(byte: u8) -> bool {
+    return graphql_name_start(byte) || (byte >= '0' && byte <= '9');
+}
+
+fn graphql_hex_digit(byte: u8) -> bool {
+    return (byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'f') ||
+        (byte >= 'A' && byte <= 'F');
+}
+
+fn graphql_quoted_string_end(source: const u8[:], start: i64) -> i64 {
+    var position = start + 1;
+    while position < source.len {
+        let byte = source[position];
+        if byte == '"' { return position + 1; }
+        if byte < 0x20 { return -1; }
+        if byte == '\\' {
+            position++;
+            if position >= source.len { return -1; }
+            let escaped = source[position];
+            if escaped == 'u' {
+                if position + 4 >= source.len { return -1; }
+                for offset in 4 {
+                    if !graphql_hex_digit(source[position + 1 + offset]) { return -1; }
+                }
+                position += 5;
+                continue;
+            }
+            if escaped != '"' && escaped != '\\' && escaped != '/' && escaped != 'b' &&
+                escaped != 'f' && escaped != 'n' && escaped != 'r' && escaped != 't' { return -1; }
+        }
+        position++;
+    }
+    return -1;
+}
+
+// GraphqlTokenize scans GraphQL tokens and rejects malformed numbers, string
+// escapes, and unknown punctuation. A false result may include earlier tokens.
+fn GraphqlTokenize(source: const u8[:]) -> GraphqlToken[>..], bool {
+    var tokens: GraphqlToken[>..] = [];
+    var position = 0;
+    if source.len >= 3 && source[0] == 0xef && source[1] == 0xbb && source[2] == 0xbf { position = 3; }
+    while position < source.len {
+        let byte = source[position];
+        if byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n' || byte == ',' {
+            position++;
+            continue;
+        }
+        if byte == '#' {
+            while position < source.len && source[position] != '\r' && source[position] != '\n' {
+                position++;
+            }
+            continue;
+        }
+
+        let start = position;
+        if graphql_name_start(byte) {
+            position++;
+            while position < source.len && graphql_name_continue(source[position]) { position++; }
+            tokens.push(GraphqlToken { Kind: GraphqlTokenKind.Name, Start: start, End: position, .. });
+            continue;
+        }
+        if byte == '"' {
+            if position + 2 < source.len && source[position + 1] == '"' && source[position + 2] == '"' {
+                position += 3;
+                var closed = false;
+                while position < source.len {
+                    if source[position] == '\\' && position + 3 < source.len &&
+                        source[position + 1] == '"' && source[position + 2] == '"' && source[position + 3] == '"' {
+                        position += 4;
+                        continue;
+                    }
+                    if position + 2 < source.len && source[position] == '"' &&
+                        source[position + 1] == '"' && source[position + 2] == '"' {
+                        position += 3;
+                        closed = true;
+                        break;
+                    }
+                    position++;
+                }
+                if !closed { return tokens, false; }
+                tokens.push(GraphqlToken { Kind: GraphqlTokenKind.BlockString, Start: start, End: position, .. });
+                continue;
+            }
+            let string_end = graphql_quoted_string_end(source, position);
+            if string_end < 0 { return tokens, false; }
+            position = string_end;
+            tokens.push(GraphqlToken { Kind: GraphqlTokenKind.String, Start: start, End: position, .. });
+            continue;
+        }
+        if byte == '-' || (byte >= '0' && byte <= '9') {
+            var kind = GraphqlTokenKind.Int;
+            if byte == '-' { position++; }
+            if position >= source.len || source[position] < '0' || source[position] > '9' { return tokens, false; }
+            if source[position] == '0' {
+                position++;
+                if position < source.len && source[position] >= '0' && source[position] <= '9' { return tokens, false; }
+            } else {
+                while position < source.len && source[position] >= '0' && source[position] <= '9' { position++; }
+            }
+            if position < source.len && source[position] == '.' {
+                kind = GraphqlTokenKind.Float;
+                position++;
+                let fraction_start = position;
+                while position < source.len && source[position] >= '0' && source[position] <= '9' { position++; }
+                if position == fraction_start { return tokens, false; }
+            }
+            if position < source.len && (source[position] == 'e' || source[position] == 'E') {
+                kind = GraphqlTokenKind.Float;
+                position++;
+                if position < source.len && (source[position] == '+' || source[position] == '-') { position++; }
+                let exponent_start = position;
+                while position < source.len && source[position] >= '0' && source[position] <= '9' { position++; }
+                if position == exponent_start { return tokens, false; }
+            }
+            if position < source.len && (graphql_name_continue(source[position]) || source[position] == '.') {
+                return tokens, false;
+            }
+            tokens.push(GraphqlToken { Kind: kind, Start: start, End: position, .. });
+            continue;
+        }
+        if position + 2 < source.len && byte == '.' && source[position + 1] == '.' && source[position + 2] == '.' {
+            position += 3;
+            tokens.push(GraphqlToken { Kind: GraphqlTokenKind.Spread, Start: start, End: position, .. });
+            continue;
+        }
+        if byte == '!' || byte == '$' || byte == '&' || byte == '(' || byte == ')' || byte == ':' ||
+            byte == '=' || byte == '@' || byte == '[' || byte == ']' || byte == '{' || byte == '|' || byte == '}' {
+            position++;
+            tokens.push(GraphqlToken { Kind: GraphqlTokenKind.Punctuator, Start: start, End: position, .. });
+            continue;
+        }
+        return tokens, false;
+    }
+    return tokens, true;
+}
+
 fn graphql_integer_type(field_type: const u8[:]) -> bool {
     return field_type == "int" || field_type == "int8" || field_type == "int16" ||
         field_type == "int32" || field_type == "int64" || field_type == "uint" ||
