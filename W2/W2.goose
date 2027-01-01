@@ -10028,12 +10028,12 @@ fn graphql_ast_parse_fragment(source: const u8[:], tokens: const GraphqlToken[:]
     return true;
 }
 
-// GraphqlParseDocument returns a flat, source-span executable-document tree.
-// Child and sibling indexes link nodes without nested resizable fields.
-fn GraphqlParseDocument(source: const u8[:]) -> GraphqlNode[>..], bool {
+// graphql_parse_document_with_failure records the byte offset for an HTTP
+// syntax diagnostic while keeping the public parser's return shape unchanged.
+fn graphql_parse_document_with_failure(source: const u8[:]) -> GraphqlNode[>..], bool, i64, bool {
     var nodes: GraphqlNode[>..] = [];
     let tokens, ok = GraphqlTokenize(source);
-    if !ok || tokens.len == 0 { return nodes, false; }
+    if !ok || tokens.len == 0 { return nodes, false, source.len, false; }
     let document = graphql_ast_add_node(nodes, GraphqlNodeKind.Document, -1, 0);
     var position = 0;
     while position < tokens.len {
@@ -10041,10 +10041,23 @@ fn GraphqlParseDocument(source: const u8[:]) -> GraphqlNode[>..], bool {
         let parsed = if graphql_token_matches(source, tokens, position, GraphqlTokenKind.Name, "fragment") {
             graphql_ast_parse_fragment(source, tokens, position, nodes, document)
         } else { graphql_ast_parse_operation(source, tokens, position, nodes, document) };
-        if !parsed || position <= start { return nodes, false; }
+        if !parsed || position <= start {
+            let at_eof = position >= tokens.len;
+            let last_text = if tokens.len > 0 { GraphqlTokenText(source, tokens[tokens.len - 1]) } else { "" };
+            let expects_name = at_eof && (last_text == "(" || last_text == "{" || last_text == "@" || last_text == "$" || last_text == "on");
+            let offset = if position >= 0 && position < tokens.len { tokens[position].Start } else { source.len };
+            return nodes, false, offset, expects_name;
+        }
     }
     nodes[document].End = source.len;
-    return nodes, true;
+    return nodes, true, -1, false;
+}
+
+// GraphqlParseDocument returns a flat, source-span executable-document tree.
+// Child and sibling indexes link nodes without nested resizable fields.
+fn GraphqlParseDocument(source: const u8[:]) -> GraphqlNode[>..], bool {
+    let nodes, parsed, _, _ = graphql_parse_document_with_failure(source);
+    return nodes, parsed;
 }
 
 // GraphqlSelectOperation selects the named operation or the sole operation
@@ -10476,15 +10489,21 @@ fn graphql_validate_operation_fields_with_variables_json(
         return false, error_message;
     }
     if !graphql_validate_operation_field_shapes(source, nodes, operation_index, config) {
-        error_message.append("GraphQL field or selection validation failed");
+        let diagnostic = graphql_http_field_validation_diagnostic(source, nodes, operation_index, config);
+        if diagnostic.len > 0 { error_message.append(diagnostic); }
+        else { error_message.append("GraphQL field or selection validation failed"); }
         return false, error_message;
     }
     if !graphql_validate_operation_variables(source, nodes, operation_index, variables, exact_variables, true, config.Models) {
-        error_message.append("GraphQL variable values do not match the operation");
+        let diagnostic = graphql_http_variable_validation_diagnostic(source, nodes, operation_index, variables);
+        if diagnostic.len > 0 { error_message.append(diagnostic); }
+        else { error_message.append("GraphQL variable values do not match the operation"); }
         return false, error_message;
     }
     if !graphql_validate_operation_directives(source, nodes, operation_index, variables) {
-        error_message.append("GraphQL directive validation failed");
+        let diagnostic = graphql_http_directive_validation_diagnostic(source, nodes, operation_index, variables);
+        if diagnostic.len > 0 { error_message.append(diagnostic); }
+        else { error_message.append("GraphQL directive validation failed"); }
         return false, error_message;
     }
     return true, error_message;
@@ -10724,15 +10743,208 @@ fn graphql_http_document_operation_count(nodes: const GraphqlNode[:]) -> i64 {
     return operation_count;
 }
 
+fn graphql_http_syntax_error_message(source: const u8[:], error_offset: i64, expects_name: bool) -> u8[>..] {
+    if !expects_name { return "invalid GraphQL syntax"; }
+    let offset = if error_offset < 0 { 0 } else if error_offset > source.len { source.len } else { error_offset };
+    var line_number = 1;
+    var line_start = 0;
+    for index in offset {
+        if source[index] == '\n' {
+            line_number++;
+            line_start = index + 1;
+        }
+    }
+    var line_end = line_start;
+    while line_end < source.len && source[line_end] != '\n' && source[line_end] != '\r' { line_end++; }
+    let column = offset - line_start + 1;
+    let line_text = X::ToJson(line_number);
+    let column_text = X::ToJson(column);
+    var message: u8[>..] = [];
+    message.append("Syntax Error GraphQL request (");
+    message.append(line_text);
+    message.push(':');
+    message.append(column_text);
+    message.append(") Expected Name, found EOF\n\n");
+    message.append(line_text);
+    message.append(": ");
+    message.append(source[line_start..line_end]);
+    message.push('\n');
+    for _ in line_text.len + 2 + column - 1 { message.push(' '); }
+    message.append("^\n");
+    return message;
+}
+
+fn graphql_http_node_descends_from(nodes: const GraphqlNode[:], node_index: i64, ancestor: i64) -> bool {
+    if node_index < 0 || node_index >= nodes.len || ancestor < 0 || ancestor >= nodes.len { return false; }
+    var parent = nodes[node_index].Parent;
+    var visited = 0;
+    while parent >= 0 && visited < nodes.len {
+        if parent == ancestor { return true; }
+        if parent >= nodes.len { return false; }
+        parent = nodes[parent].Parent;
+        visited++;
+    }
+    return false;
+}
+
+fn graphql_http_graphql_source_value(source: const u8[:], nodes: const GraphqlNode[:], value_node: i64) -> const u8[:] {
+    if value_node < 0 || value_node >= nodes.len { return ""; }
+    let start = nodes[value_node].Start;
+    let end = nodes[value_node].End;
+    if start < 0 || end < start || end > source.len { return ""; }
+    return source[start..end];
+}
+
+fn graphql_http_field_validation_diagnostic(
+    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
+) -> u8[>..] {
+    if operation_index < 0 || operation_index >= nodes.len { return []; }
+    let operation = nodes[operation_index].Operation;
+    if operation != GraphqlOperationKind.Query && operation != GraphqlOperationKind.Mutation { return []; }
+    let root_type = if operation == GraphqlOperationKind.Mutation { "Mutation" } else { "Query" };
+    let selection = graphql_ast_child_kind(nodes, operation_index, GraphqlNodeKind.SelectionSet);
+    if selection < 0 { return []; }
+    var field_node = nodes[selection].FirstChild;
+    // Keep detailed text tied to the sole selected root field; broader
+    // failures retain the generic stage message rather than guessing order.
+    if field_node < 0 || nodes[field_node].NextSibling >= 0 { return []; }
+    var visited = 0;
+    while field_node >= 0 && visited < nodes.len {
+        if field_node >= nodes.len { return []; }
+        if nodes[field_node].Kind == GraphqlNodeKind.Field {
+            let field_name = graphql_ast_node_name(source, nodes, field_node);
+            if field_name != "__typename" {
+                let route_index = graphql_route_index(source, nodes, field_node, config.Routes, operation);
+                if route_index < 0 {
+                    var message: u8[>..] = [];
+                    message.append("Cannot query field \"");
+                    message.append(field_name);
+                    message.append("\" on type \"");
+                    message.append(root_type);
+                    message.append("\".");
+                    return message;
+                }
+                let fields = config.Routes[route_index].InputFields;
+                var argument = nodes[field_node].FirstChild;
+                var argument_count = 0;
+                while argument >= 0 && argument_count < nodes.len {
+                    if argument >= nodes.len { return []; }
+                    if nodes[argument].Kind == GraphqlNodeKind.Argument {
+                        let argument_name = graphql_ast_node_name(source, nodes, argument);
+                        var input_index = -1;
+                        for index in fields.len {
+                            if !field_graphql_hidden(fields[index]) && LowerFirstLetter(fields[index].Name) == argument_name {
+                                input_index = index;
+                                break;
+                            }
+                        }
+                        if input_index >= 0 {
+                            let input = fields[input_index];
+                            let value_node = nodes[argument].FirstChild;
+                            if value_node >= 0 && !graphql_input_value_matches(
+                                source, nodes, operation_index, value_node, input, config.Models, "", input.IsArray, 0,
+                            ) {
+                                if nodes[value_node].Kind == GraphqlNodeKind.Variable || input.IsArray ||
+                                    graphql_model_index_for_field(input, config.Models, "") >= 0 { return []; }
+                                let expected = graphql_input_leaf_type(input);
+                                let value = graphql_http_graphql_source_value(source, nodes, value_node);
+                                var message: u8[>..] = [];
+                                message.append("Argument \"");
+                                message.append(argument_name);
+                                message.append("\" has invalid value ");
+                                message.append(value);
+                                message.append(".\nExpected type \"");
+                                message.append(expected);
+                                message.append("\", found ");
+                                message.append(value);
+                                message.push('.');
+                                return message;
+                            }
+                        }
+                    }
+                    argument = nodes[argument].NextSibling;
+                    argument_count++;
+                }
+            }
+        }
+        field_node = nodes[field_node].NextSibling;
+        visited++;
+    }
+    return [];
+}
+
+fn graphql_http_variable_validation_diagnostic(
+    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, variables: json::Node?,
+) -> u8[>..] {
+    if operation_index < 0 || operation_index >= nodes.len { return []; }
+    var definition = nodes[operation_index].FirstChild;
+    var visited = 0;
+    while definition >= 0 && visited < nodes.len {
+        if definition >= nodes.len { return []; }
+        if nodes[definition].Kind == GraphqlNodeKind.VariableDefinition {
+            let type_node = graphql_variable_type_node(nodes, definition);
+            let default_node = graphql_variable_default_node(nodes, definition);
+            let name = graphql_ast_node_name(source, nodes, definition);
+            let supplied = graphql_json_object_member(variables, name);
+            if type_node >= 0 && nodes[type_node].NonNull && default_node < 0 && !supplied {
+                let start = nodes[type_node].Start;
+                let end = nodes[type_node].End;
+                if start < 0 || end < start || end > source.len { return []; }
+                var message: u8[>..] = [];
+                message.append("Variable \"$");
+                message.append(name);
+                message.append("\" of required type \"");
+                message.append(source[start..end]);
+                message.append("\" was not provided.");
+                return message;
+            }
+        }
+        definition = nodes[definition].NextSibling;
+        visited++;
+    }
+    return [];
+}
+
+fn graphql_http_directive_validation_diagnostic(
+    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, variables: json::Node?,
+) -> u8[>..] {
+    if operation_index < 0 || operation_index >= nodes.len { return []; }
+    for directive in nodes.len {
+        if nodes[directive].Kind != GraphqlNodeKind.Directive ||
+            !graphql_http_node_descends_from(nodes, directive, operation_index) { continue; }
+        let name = graphql_ast_node_name(source, nodes, directive);
+        if name != "include" && name != "skip" { continue; }
+        if graphql_validate_boolean_directive(source, nodes, operation_index, directive, variables) { continue; }
+        let argument = nodes[directive].FirstChild;
+        if argument < 0 || argument >= nodes.len || graphql_ast_node_name(source, nodes, argument) != "if" { continue; }
+        let value_node = nodes[argument].FirstChild;
+        if value_node < 0 || value_node >= nodes.len || nodes[value_node].Kind == GraphqlNodeKind.Variable { continue; }
+        if nodes[value_node].Kind == GraphqlNodeKind.EnumValue {
+            let literal = graphql_ast_node_name(source, nodes, value_node);
+            if literal == "true" || literal == "false" { continue; }
+        }
+        let value = graphql_http_graphql_source_value(source, nodes, value_node);
+        if value.len == 0 { continue; }
+        var message: u8[>..] = [];
+        message.append("Argument \"if\" has invalid value ");
+        message.append(value);
+        message.append(".\nExpected type \"Boolean\", found ");
+        message.append(value);
+        message.push('.');
+        return message;
+    }
+    return [];
+}
+
 // graphql_http_select_and_validate_operation returns a validated document tree
 // or a public stage-level diagnostic. The operation index is -1 on failure.
 fn graphql_http_select_and_validate_operation(
     request: const GraphqlHTTPRequest&,
     config:  GeneratorConfig,
 ) -> GraphqlNode[>..], i64, u8[>..], bool {
-    let parsed_nodes, parsed = GraphqlParseDocument(request.Query);
+    let parsed_nodes, parsed, syntax_offset, expects_name = graphql_parse_document_with_failure(request.Query);
     if !parsed {
-        return [], -1, "invalid GraphQL syntax", false;
+        return [], -1, graphql_http_syntax_error_message(request.Query, syntax_offset, expects_name), false;
     }
     let selected_operation, selected = GraphqlSelectOperation(
         request.Query, parsed_nodes, request.OperationName, request.HasOperationName,
@@ -10744,7 +10956,7 @@ fn graphql_http_select_and_validate_operation(
         } else if operation_count == 0 {
             return [], -1, "GraphQL document contains no operation", false;
         } else if operation_count > 1 {
-            return [], -1, "operationName is required when multiple GraphQL operations are present", false;
+            return [], -1, "Must provide operation name if query contains multiple operations.", false;
         } else {
             return [], -1, "GraphQL operation selection failed", false;
         }

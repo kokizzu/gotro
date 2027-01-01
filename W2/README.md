@@ -422,7 +422,13 @@ earlier 405/415/400/413/403 boundary results, using the same JSON content type
 and no-store policy. `W2.GraphqlHTTPSelectAndValidateOperationWithError` and
 the HTTP executor return stage-level public diagnostics for syntax, operation
 selection, field/selection, variable-value, and directive failures. Matching
-Go's detailed `gql-go/graphql` error text remains open.
+Go's `gql-go/graphql` text is covered for EOF syntax errors expecting a name,
+ambiguous operation selection, unknown root fields, invalid scalar arguments,
+missing required variables, and invalid `@include`/`@skip` Boolean values.
+Other validation failures keep their stage-level fallback text; complete
+message parity across every GraphQL validation rule remains open. Resolver
+error messages pass through unchanged, and GraphQL failures retain HTTP 200
+with `Cache-Control: no-store`.
 
 `W2.GraphqlHTTPHandleRequest` is the one-call native Goose route entry point.
 It composes body decoding, nesting checks, authorization, operation validation,

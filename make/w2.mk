@@ -53,7 +53,7 @@ test-w2-api-client-codegen:
 
 # GraphQL schema generation, handler parsing, authorization, validation, and execution tests.
 test-w2-graphql:
-	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|WriteUrlAndGraphqlHelpers|GenerateFiberCliApiDocsAndGraphql|GooseInputBindingsUseAnyForRecursiveModelGraph)'
+	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|GraphqlHTTPHandlerDiagnosticCompatibility|WriteUrlAndGraphqlHelpers|GenerateFiberCliApiDocsAndGraphql|GooseInputBindingsUseAnyForRecursiveModelGraph)'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/GraphqlLexer_test.goose
 
 # Match Go's net/http cookie count GODEBUG override in ParseCookie, request cookies, and both response-cookie adapters.

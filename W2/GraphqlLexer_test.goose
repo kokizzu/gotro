@@ -1232,7 +1232,7 @@ fn main() {
     ));
 
     var graphql_http_invalid_request = W2::GraphqlHTTPRequest {
-        Query: "query Broken {", VariablesJson: "{}", ..
+        Query: "{ greet(", VariablesJson: "{}", ..
     };
     var graphql_http_invalid_nodes: W2::GraphqlNode[>..] = [];
     var graphql_http_invalid_index = 42;
@@ -1259,7 +1259,7 @@ fn main() {
         graphql_http_ambiguous_error_index, graphql_http_ambiguous_error_message,
     ));
     assert(graphql_http_ambiguous_error_index == -1);
-    assert(graphql_http_ambiguous_error_message == "operationName is required when multiple GraphQL operations are present");
+    assert(graphql_http_ambiguous_error_message == "Must provide operation name if query contains multiple operations.");
 
     var graphql_http_syntax_error_nodes: W2::GraphqlNode[>..] = [];
     var graphql_http_syntax_error_index = -1;
@@ -1269,7 +1269,7 @@ fn main() {
         graphql_http_syntax_error_index, graphql_http_syntax_error_message,
     ));
     assert(graphql_http_syntax_error_index == -1);
-    assert(graphql_http_syntax_error_message == "invalid GraphQL syntax");
+    assert(graphql_http_syntax_error_message == "Syntax Error GraphQL request (1:9) Expected Name, found EOF\n\n1: { greet(\n           ^\n");
 
     var graphql_http_field_error_request = W2::GraphqlHTTPRequest { Query: "{ unknown }", VariablesJson: "{}", .. };
     var graphql_http_field_error_nodes: W2::GraphqlNode[>..] = [];
@@ -1280,11 +1280,24 @@ fn main() {
         graphql_http_field_error_index, graphql_http_field_error_message,
     ));
     assert(graphql_http_field_error_index == -1);
-    assert(graphql_http_field_error_message == "GraphQL field or selection validation failed");
+    assert(graphql_http_field_error_message == "Cannot query field \"unknown\" on type \"Query\".");
+
+    var graphql_http_input_error_request = W2::GraphqlHTTPRequest {
+        Query: "{ greet(name: 5) { count } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_input_error_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_input_error_index = -1;
+    var graphql_http_input_error_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_input_error_request, schema, graphql_http_input_error_nodes,
+        graphql_http_input_error_index, graphql_http_input_error_message,
+    ));
+    assert(graphql_http_input_error_index == -1);
+    assert(graphql_http_input_error_message == "Argument \"name\" has invalid value 5.\nExpected type \"String\", found 5.");
 
     var graphql_http_variable_error_request = W2::GraphqlHTTPRequest {
-        Query:         "query ById($userId: ID!) { greet(userId: $userId) { count } }",
-        VariablesJson: "{\"userId\":true}", ..
+        Query:         "query Greeting($name: String!) { greet(name: $name) { count } }",
+        VariablesJson: "{}", ..
     };
     var graphql_http_variable_error_nodes: W2::GraphqlNode[>..] = [];
     var graphql_http_variable_error_index = -1;
@@ -1294,7 +1307,7 @@ fn main() {
         graphql_http_variable_error_index, graphql_http_variable_error_message,
     ));
     assert(graphql_http_variable_error_index == -1);
-    assert(graphql_http_variable_error_message == "GraphQL variable values do not match the operation");
+    assert(graphql_http_variable_error_message == "Variable \"$name\" of required type \"String!\" was not provided.");
 
     var graphql_http_directive_error_request = W2::GraphqlHTTPRequest {
         Query: "{ greet @include(if: 1) { count } }", VariablesJson: "{}", ..
@@ -1307,7 +1320,7 @@ fn main() {
         graphql_http_directive_error_index, graphql_http_directive_error_message,
     ));
     assert(graphql_http_directive_error_index == -1);
-    assert(graphql_http_directive_error_message == "GraphQL directive validation failed");
+    assert(graphql_http_directive_error_message == "Argument \"if\" has invalid value 1.\nExpected type \"Boolean\", found 1.");
 
     let graphql_http_caller_context = W2::RequestContext { RequestId: "req-graphql-context", .. };
     let graphql_http_raw_id_variables = "{\"userId\":18446744073709551615}";
@@ -1412,8 +1425,9 @@ fn main() {
     assert(graphql_http_handle_bad_query_body_at >= 0);
     assert(find(
         graphql_http_handle_bad_query_buf[graphql_http_handle_bad_query_body_at + 4..],
-        "\"message\":\"invalid GraphQL syntax\"",
+        "Expected Name, found EOF",
     ) >= 0);
+    assert(find(graphql_http_handle_bad_query_buf, "Cache-Control: no-store\r\n") >= 0);
 
     graphql_http_handle_state.AuthorizeCalls = 0;
     graphql_http_handle_state.ResolverCalls = 0;
@@ -1460,12 +1474,12 @@ fn main() {
     assert(W2::GraphqlHTTPExecuteAuthorizedRequest(
         graphql_http_request, graphql_http_execute_request, schema, graphql_http_resolver_error_reply,
     ) { req, decoded, source, nodes, operation_index, response_key, fields, variables, path, field_json, field_errors =>
-        W2::GraphqlResolverStatus { ErrorMessage: "resolver unavailable", HasError: true }
+        W2::GraphqlResolverStatus { ErrorMessage: "request context did not reach resolver", HasError: true }
     });
     assert(find(graphql_http_resolver_error_buf, "HTTP/1.1 200 ") == 0);
     let graphql_http_resolver_error_body_at = find(graphql_http_resolver_error_buf, "\r\n\r\n");
     assert(graphql_http_resolver_error_body_at >= 0);
-    assert(find(graphql_http_resolver_error_buf[graphql_http_resolver_error_body_at + 4..], "\"message\":\"resolver unavailable\"") >= 0);
+    assert(find(graphql_http_resolver_error_buf[graphql_http_resolver_error_body_at + 4..], "\"message\":\"request context did not reach resolver\"") >= 0);
     assert(find(graphql_http_resolver_error_buf[graphql_http_resolver_error_body_at + 4..], "\"path\":[\"greet\"]") >= 0);
 
     var graphql_http_mutation_request = W2::GraphqlHTTPRequest {
@@ -1516,8 +1530,9 @@ fn main() {
     assert(graphql_http_invalid_exec_body_at >= 0);
     assert(find(
         graphql_http_invalid_exec_buf[graphql_http_invalid_exec_body_at + 4..],
-        "\"message\":\"GraphQL field or selection validation failed\"",
+        "Cannot query field",
     ) >= 0);
+    assert(find(graphql_http_invalid_exec_buf, "Cache-Control: no-store\r\n") >= 0);
 
     var graphql_http_denied_buf: u8[>..] = [];
     var graphql_http_denied_keep_alive = true;

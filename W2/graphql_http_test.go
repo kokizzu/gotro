@@ -219,6 +219,64 @@ func TestGraphqlHTTPHandlerRejectsParseAndValidationErrorsBeforeResolvers(t *tes
 	}
 }
 
+func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
+	var greets, mutations atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
+	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
+		Schema: schema,
+		Authorize: func(context.Context, GraphqlRequest) error {
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGraphqlHTTPHandler: %v", err)
+	}
+
+	cases := []struct {
+		name      string
+		query     string
+		variables map[string]any
+		want      string
+	}{
+		{name: "syntax", query: `{ greet(`, want: "Syntax Error GraphQL request (1:9) Expected Name, found EOF\n\n1: { greet(\n           ^\n"},
+		{name: "operation selection", query: `query First { user { name } } query Second { user { name } }`, want: "Must provide operation name if query contains multiple operations."},
+		{name: "unknown field", query: `{ missing }`, want: `Cannot query field "missing" on type "Query".`},
+		{name: "input value", query: `{ greet(name: 5) }`, want: "Argument \"name\" has invalid value 5.\nExpected type \"String\", found 5."},
+		{name: "variable value", query: `query Greeting($name: String!) { greet(name: $name) }`, variables: map[string]any{}, want: `Variable "$name" of required type "String!" was not provided.`},
+		{name: "directive value", query: `{ user @include(if: 1) { name } }`, want: "Argument \"if\" has invalid value 1.\nExpected type \"Boolean\", found 1."},
+		{name: "resolver", query: `query Greeting($name: String!) { greet(name: $name) }`, variables: map[string]any{"name": "Ada"}, want: "request context did not reach resolver"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			body := `{"query":` + mustJSONString(t, test.query)
+			if test.variables != nil {
+				variables, err := json.Marshal(test.variables)
+				if err != nil {
+					t.Fatalf("encode variables: %v", err)
+				}
+				body += `,"variables":` + string(variables)
+			}
+			body += `}`
+			response := postGraphqlRequest(handler, body, nil)
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body=%q", response.Code, response.Body.String())
+			}
+			if got := response.Header().Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("Cache-Control = %q, want no-store", got)
+			}
+			payload := decodeGraphqlResponse(t, response)
+			errors, ok := payload["errors"].([]any)
+			if !ok || len(errors) == 0 {
+				t.Fatalf("response has no GraphQL errors: %#v", payload)
+			}
+			got, ok := errors[0].(map[string]any)["message"].(string)
+			if !ok || got != test.want {
+				t.Fatalf("message = %q, want %q; body=%q", got, test.want, response.Body.String())
+			}
+		})
+	}
+}
+
 func TestGraphqlHTTPHandlerBlocksUnauthorizedRequestsBeforeResolvers(t *testing.T) {
 	var greets, mutations atomic.Int64
 	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
