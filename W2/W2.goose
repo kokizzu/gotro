@@ -10454,7 +10454,7 @@ recursive fn graphql_json_value_matches_type(
     }
     if named_type == "Int" {
         let number, valid = graphql_json_number_coerce(value);
-        return valid && !(number < -2147483648.0 || number > 2147483647.0);
+        return valid && number == number && !(number < -2147483648.0 || number > 2147483647.0);
     }
     let model_index = graphql_input_model_index(named_type, models);
     if model_index >= 0 { return graphql_json_model_value_matches(value, model_index, models, depth + 1); }
@@ -11389,19 +11389,134 @@ fn GraphqlHTTPSelectAndValidateOperation(
     return GraphqlHTTPSelectAndValidateOperationWithError(request, config, nodes, operation_index, error_message);
 }
 
-// GraphqlVariableIDText converts one string or numeric JSON-variable ID to text.
-// Integer tokens through uint64 remain exact; decimal/exponent tokens use f64 formatting.
-fn GraphqlVariableIDText(variables_json: const u8[:], variable_name: const u8[:], text: u8[>..]&) -> bool {
-    text = [];
+fn graphql_variable_json_value(variables_json: const u8[:], variable_name: const u8[:]) -> X::Any, bool {
     let variables, parsed = X::AnyFromJsonExact(variables_json);
-    if !parsed || X::AnyKind(variables) != X::AnyKindMap { return false; }
-    let value, found = X::AnyMapGetString(variables, variable_name);
-    if !found { return false; }
+    if !parsed || X::AnyKind(variables) != X::AnyKindMap { return X::AnyInvalid(), false; }
+    return X::AnyMapGetString(variables, variable_name);
+}
+
+fn graphql_variable_number_coerce(value: X::Any&) -> f64, bool {
+    let kind = X::AnyKind(value);
+    if kind == X::AnyKindBool {
+        let boolean, valid = X::AnyAsBool(value);
+        return if boolean { 1.0 } else { 0.0 }, valid;
+    }
+    if kind == X::AnyKindString {
+        let text, valid = X::AnyAsString(value);
+        if !valid { return 0.0, false; }
+        return S::AsF(text);
+    }
+    if kind == X::AnyKindInt || kind == X::AnyKindUInt || kind == X::AnyKindFloat || kind == X::AnyKindJsonNumber {
+        return X::AnyAsFloat(value);
+    }
+    return 0.0, false;
+}
+
+// GraphqlVariableAsBool follows gql-go's Boolean ParseValue conversions. JSON
+// arrays and objects are accepted and coerce to false; null is not a value.
+fn GraphqlVariableAsBool(value: X::Any&) -> bool, bool {
+    let kind = X::AnyKind(value);
+    if kind == X::AnyKindBool { return X::AnyAsBool(value); }
+    if kind == X::AnyKindString {
+        let text, valid = X::AnyAsString(value);
+        return valid && text.len > 0 && text != "false", valid;
+    }
+    if kind == X::AnyKindInt || kind == X::AnyKindUInt || kind == X::AnyKindFloat || kind == X::AnyKindJsonNumber {
+        let number, valid = graphql_variable_number_coerce(value);
+        return valid && number != 0.0, valid;
+    }
+    if kind == X::AnyKindArray || kind == X::AnyKindMap { return false, true; }
+    return false, false;
+}
+
+// GraphqlVariableAsInt follows gql-go's signed 32-bit range and truncates
+// fractional numeric values toward zero, matching Go's int conversion.
+fn GraphqlVariableAsInt(value: X::Any&) -> i64, bool {
+    let number, valid = graphql_variable_number_coerce(value);
+    // Goose rejects NaN before casting because float-to-int results are runtime-specific.
+    if !valid || number != number || number < -2147483648.0 || number > 2147483647.0 { return 0, false; }
+    return number as! i64, true;
+}
+
+// GraphqlVariableAsFloat accepts booleans, numbers, and numeric strings.
+fn GraphqlVariableAsFloat(value: X::Any&) -> f64, bool {
+    return graphql_variable_number_coerce(value);
+}
+
+fn graphql_variable_float_text(value: f64) -> u8[>..] {
+    let rendered = str(value);
+    var text: u8[>..] = [];
+    if ends_with(rendered, ".0") { text.append(rendered[..rendered.len - 2]); }
+    else { text.append(rendered); }
+    return text;
+}
+
+recursive fn graphql_json_node_go_text(value: json::Node?, depth: i64, text: u8[>..]&) -> bool {
+    if depth > 64 { return false; }
+    guard value else { text.append("<nil>"); return true; }
+    match value.val {
+        Null => { text.append("<nil>"); },
+        Bool boolean => { text.append(if boolean.v { "true" } else { "false" }); },
+        Int => {
+            let number, valid = json::as_i64(value);
+            if !valid { return false; }
+            text.append(X::ToS(number));
+        },
+        Num => {
+            let number, valid = json::as_f64(value);
+            if !valid { return false; }
+            text.append(graphql_variable_float_text(number));
+        },
+        Str => {
+            let string_value, valid = json::as_string(value);
+            if !valid { return false; }
+            text.append(string_value);
+        },
+        Arr => {
+            text.push('[');
+            var first = true;
+            var valid = true;
+            json::each(value) { item =>
+                if !first { text.push(' '); }
+                if !graphql_json_node_go_text(item, depth + 1, text) { valid = false; }
+                first = false;
+            };
+            if !valid { return false; }
+            text.push(']');
+        },
+        Obj => {
+            text.append("map[");
+            var first = true;
+            var valid = true;
+            json::each(value) { item =>
+                if !first { text.push(' '); }
+                text.append(item.key);
+                text.push(':');
+                if !graphql_json_node_go_text(item, depth + 1, text) { valid = false; }
+                first = false;
+            };
+            if !valid { return false; }
+            text.push(']');
+        },
+    }
+    return true;
+}
+
+// GraphqlVariableAsText uses Go's %v-style spelling for JSON strings, scalar
+// values, arrays, and string-keyed objects; it backs both String and ID inputs.
+fn GraphqlVariableAsText(value: X::Any&, text: u8[>..]&) -> bool {
+    text = [];
     let kind = X::AnyKind(value);
     if kind == X::AnyKindString {
         let string_value, valid = X::AnyAsString(value);
         if !valid { return false; }
         text.append(string_value);
+        return true;
+    }
+    if kind == X::AnyKindBool {
+        let boolean, valid = X::AnyAsBool(value);
+        if !valid { return false; }
+        text.append(if boolean { "true" } else { "false" });
         return true;
     }
     if kind == X::AnyKindInt || kind == X::AnyKindUInt {
@@ -11410,20 +11525,35 @@ fn GraphqlVariableIDText(variables_json: const u8[:], variable_name: const u8[:]
         text.append(number_text);
         return true;
     }
-    if kind == X::AnyKindJsonNumber {
-        let number_text, valid = X::AnyAsJsonNumber(value);
-        if valid && number_text == "-0" {
-            text.append("0");
-            return true;
+    if kind == X::AnyKindFloat || kind == X::AnyKindJsonNumber {
+        var number = 0.0;
+        var valid = false;
+        if kind == X::AnyKindFloat { number, valid = X::AnyAsFloat(value); }
+        else {
+            let number_text, text_valid = X::AnyAsJsonNumber(value);
+            if !text_valid { return false; }
+            if number_text == "-0" { text.append("0"); return true; }
+            number, valid = S::AsF(number_text);
         }
-        if valid {
-            let number, number_valid = S::AsF(number_text);
-            if !number_valid { return false; }
-            text.append(X::ToS(number));
-            return true;
-        }
+        if !valid { return false; }
+        text.append(graphql_variable_float_text(number));
+        return true;
     }
-    return false;
+    if kind != X::AnyKindArray && kind != X::AnyKindMap { return false; }
+    let json_text, json_valid = X::AnyToJson(value);
+    if !json_valid { return false; }
+    var nodes:   json::Node[>..] = [];
+    var decoded: u8[>..]         = [];
+    let root, parse_error = json::parse(json_text, nodes, decoded);
+    if parse_error.len > 0 { return false; }
+    return graphql_json_node_go_text(root, 0, text);
+}
+
+// GraphqlVariableIDText converts one raw JSON ID variable to the text seen by
+// a resolver, preserving integer tokens through uint64 and coercing composites.
+fn GraphqlVariableIDText(variables_json: const u8[:], variable_name: const u8[:], text: u8[>..]&) -> bool {
+    let value, found = graphql_variable_json_value(variables_json, variable_name);
+    return found && GraphqlVariableAsText(value, text);
 }
 
 fn graphql_input_leaf_type(field: StructField) -> const u8[:] {

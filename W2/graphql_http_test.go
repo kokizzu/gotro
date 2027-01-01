@@ -420,6 +420,7 @@ func TestGraphqlHTTPHandlerScalarVariableCoercion(t *testing.T) {
 		{name: "float from numeric string", query: `query Coerce($value: Float!) { echoFloat(value: $value) }`, value: "2.5", want: json.Number("2.5")},
 		{name: "id from boolean", query: `query Coerce($value: ID!) { echoID(value: $value) }`, value: true, want: "true"},
 		{name: "id from number", query: `query Coerce($value: ID!) { echoID(value: $value) }`, value: 2.5, want: "2.5"},
+		{name: "id from large number", query: `query Coerce($value: ID!) { echoID(value: $value) }`, value: 1e20, want: "1e+20"},
 		{name: "id from object", query: `query Coerce($value: ID!) { echoID(value: $value) }`, value: map[string]any{"key": "value"}, want: "map[key:value]"},
 	}
 	for _, test := range cases {

@@ -37,6 +37,12 @@ fn graphql_test_variables_json_valid(
     return W2::GraphqlValidateOperationFieldsWithVariablesJSON(source, nodes, operation, config, variables_json);
 }
 
+fn graphql_test_variable_any(variables_json: const u8[:], name: const u8[:]) -> X::Any, bool {
+    let variables, parsed = X::AnyFromJsonExact(variables_json);
+    if !parsed || X::AnyKind(variables) != X::AnyKindMap { return X::AnyInvalid(), false; }
+    return X::AnyMapGetString(variables, name);
+}
+
 fn graphql_test_visit_root_fields(
     source: const u8[:], variables_json: const u8[:], output: A::StringList&,
 ) -> bool {
@@ -572,6 +578,59 @@ fn main() {
     assert(exact_id_text == "2.5");
     assert(W2::GraphqlVariableIDText("{\"userId\":1.0}", "userId", exact_id_text));
     assert(exact_id_text == "1");
+    assert(W2::GraphqlVariableIDText("{\"userId\":1e20}", "userId", exact_id_text));
+    assert(exact_id_text == "1e+20");
+    let composite_id, composite_id_found = graphql_test_variable_any("{\"userId\":{\"z\":2,\"a\":[true,null,\"x\"]}}", "userId");
+    assert(composite_id_found && W2::GraphqlVariableAsText(composite_id, exact_id_text));
+    assert(exact_id_text == "map[a:[true <nil> x] z:2]");
+    var scalar_text: u8[>..] = [];
+    let composite_string, composite_string_found = graphql_test_variable_any("{\"value\":{\"z\":2,\"a\":[true,null,\"x\"]}}", "value");
+    assert(composite_string_found && W2::GraphqlVariableAsText(composite_string, scalar_text));
+    assert(scalar_text == "map[a:[true <nil> x] z:2]");
+    let string_bool, string_bool_found = graphql_test_variable_any("{\"value\":true}", "value");
+    assert(string_bool_found && W2::GraphqlVariableAsText(string_bool, scalar_text));
+    assert(scalar_text == "true");
+    let string_array, string_array_found = graphql_test_variable_any("{\"value\":[\"a\",2]}", "value");
+    assert(string_array_found && W2::GraphqlVariableAsText(string_array, scalar_text));
+    assert(scalar_text == "[a 2]");
+    let bool_arg, bool_found = graphql_test_variable_any("{\"value\":\"no\"}", "value");
+    let coerced_bool, bool_valid = W2::GraphqlVariableAsBool(bool_arg);
+    assert(bool_found && bool_valid && coerced_bool);
+    let false_string_arg, false_string_found = graphql_test_variable_any("{\"value\":\"false\"}", "value");
+    let false_string, false_string_valid = W2::GraphqlVariableAsBool(false_string_arg);
+    assert(false_string_found && false_string_valid && !false_string);
+    let zero_bool_arg, zero_bool_found = graphql_test_variable_any("{\"value\":0}", "value");
+    let zero_bool, zero_bool_valid = W2::GraphqlVariableAsBool(zero_bool_arg);
+    assert(zero_bool_found && zero_bool_valid && !zero_bool);
+    let object_arg, object_found = graphql_test_variable_any("{\"value\":{}}", "value");
+    let coerced_false, false_valid = W2::GraphqlVariableAsBool(object_arg);
+    assert(object_found && false_valid && !coerced_false);
+    let int_arg, int_found = graphql_test_variable_any("{\"value\":\"-2.5\"}", "value");
+    let coerced_int, int_valid = W2::GraphqlVariableAsInt(int_arg);
+    assert(int_found && int_valid && coerced_int == -2);
+    let bool_int_arg, bool_int_found = graphql_test_variable_any("{\"value\":true}", "value");
+    let bool_int, bool_int_valid = W2::GraphqlVariableAsInt(bool_int_arg);
+    assert(bool_int_found && bool_int_valid && bool_int == 1);
+    let large_int_arg, large_int_found = graphql_test_variable_any("{\"value\":2147483648}", "value");
+    let invalid_int, invalid_int_valid = W2::GraphqlVariableAsInt(large_int_arg);
+    assert(large_int_found && !invalid_int_valid && invalid_int == 0);
+    let nan_int_arg, nan_int_found = graphql_test_variable_any("{\"value\":\"NaN\"}", "value");
+    let nan_int, nan_int_valid = W2::GraphqlVariableAsInt(nan_int_arg);
+    assert(nan_int_found && !nan_int_valid && nan_int == 0);
+    assert(!graphql_test_variables_valid(
+        "query Coerce($value: Int!) { greet(limit: $value) { count } }", schema, "{\"value\":\"NaN\"}",
+    ));
+    let float_arg, float_arg_found = graphql_test_variable_any("{\"value\":true}", "value");
+    let coerced_float, float_valid = W2::GraphqlVariableAsFloat(float_arg);
+    assert(float_arg_found && float_valid && coerced_float == 1.0);
+    let string_float_arg, string_float_found = graphql_test_variable_any("{\"value\":\"2.5\"}", "value");
+    let string_float, string_float_valid = W2::GraphqlVariableAsFloat(string_float_arg);
+    assert(string_float_found && string_float_valid && string_float == 2.5);
+    let array_float_arg, array_float_found = graphql_test_variable_any("{\"value\":[]}", "value");
+    let invalid_float, invalid_float_valid = W2::GraphqlVariableAsFloat(array_float_arg);
+    assert(array_float_found && !invalid_float_valid && invalid_float == 0.0);
+    let null_text, null_text_found = graphql_test_variable_any("{\"value\":null}", "value");
+    assert(null_text_found && !W2::GraphqlVariableAsText(null_text, scalar_text));
     assert(graphql_test_variables_json_valid(
         "query IdentifierWithDirective($userId: ID!, $show: Boolean!) { greet(userId: $userId) @include(if: $show) { count } }",
         schema, "{\"userId\":18446744073709551615,\"show\":true}",

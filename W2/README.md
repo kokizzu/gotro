@@ -323,18 +323,25 @@ object shapes too. These helpers validate inputs but do not return normalized or
 coerced argument values. For built-in scalar variables, validation accepts the
 same coercible JSON categories as `gql-go/graphql`: String and ID accept any
 non-null JSON value; Int accepts booleans, numbers, and numeric strings within
-the signed 32-bit range; Float accepts booleans, numbers, and numeric strings;
+the signed 32-bit range (non-finite values are rejected before integer casts);
+Float accepts booleans, numbers, and numeric strings;
 Boolean accepts the same boolean, string, and numeric categories described
 below. Goose resolver callbacks still receive raw JSON values, so applications
-must perform the corresponding conversion before using them.
+can use the scalar accessors below when they need gql-go-normalized values.
 `W2.GraphqlValidateOperationFieldsWithVariablesJSON` accepts the raw JSON text
 and preserves signed and unsigned 64-bit integer tokens for numeric `ID`
 variables, including values through `uint64`. `W2.GraphqlVariableIDText` reads
-one string or numeric ID variable from that same raw JSON; it preserves integer
+one JSON ID variable from that same raw JSON; it preserves integer
 tokens through `uint64` and formats decimal/exponent values as floating-point
 text. The parsed-node validator cannot recover an oversized integer after the
 standard JSON parser has rounded it; numeric IDs beyond `uint64` should be sent
-as strings.
+as strings. For a callback that reads multiple variables, parse its raw
+`VariablesJson` once with `X::AnyFromJsonExact`, retrieve a value with
+`X::AnyMapGetString`, then pass that `X::Any` to `GraphqlVariableAsBool`,
+`GraphqlVariableAsInt`, `GraphqlVariableAsFloat`, or `GraphqlVariableAsText`.
+The text helper serves both String and ID and formats arrays and objects with
+Go-style `%v` spelling. Missing or null values return an invalid result for
+the caller to handle as GraphQL null or absence.
 Both field validators check the built-in `@include` and `@skip` directives,
 including their locations, required Boolean `if` argument, variable type rules,
 and duplicate use on one location. Boolean directive variables follow
