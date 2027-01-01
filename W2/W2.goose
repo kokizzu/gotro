@@ -11048,8 +11048,38 @@ fn graphql_http_directive_validation_diagnostic(
             !graphql_http_node_descends_from(nodes, directive, operation_index) { continue; }
         let name = graphql_ast_node_name(source, nodes, directive);
         if name != "include" && name != "skip" { continue; }
+
+        let directive_argument_fields: StructField[1] = [
+            StructField { Name: "If", Type: "bool", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        ];
+        var argument = nodes[directive].FirstChild;
+        var argument_count = 0;
+        while argument >= 0 && argument_count < nodes.len {
+            if argument >= nodes.len { return []; }
+            if nodes[argument].Kind == GraphqlNodeKind.Argument {
+                let argument_name = graphql_ast_node_name(source, nodes, argument);
+                if argument_name != "if" {
+                    let suggestions = graphql_http_argument_suggestions(argument_name, directive_argument_fields);
+                    var message: u8[>..] = [];
+                    message.append("Unknown argument \"");
+                    message.append(argument_name);
+                    message.append("\" on directive \"@");
+                    message.append(name);
+                    message.append("\".");
+                    if suggestions.len > 0 {
+                        message.append(" Did you mean ");
+                        message.append(suggestions);
+                        message.push('?');
+                    }
+                    return message;
+                }
+            }
+            argument = nodes[argument].NextSibling;
+            argument_count++;
+        }
+
         if graphql_validate_boolean_directive(source, nodes, operation_index, directive, variables) { continue; }
-        let argument = nodes[directive].FirstChild;
+        argument = nodes[directive].FirstChild;
         if argument < 0 || argument >= nodes.len || graphql_ast_node_name(source, nodes, argument) != "if" { continue; }
         let value_node = nodes[argument].FirstChild;
         if value_node < 0 || value_node >= nodes.len || nodes[value_node].Kind == GraphqlNodeKind.Variable { continue; }

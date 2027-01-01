@@ -164,7 +164,12 @@ fn graphql_http_expect_diagnostic(
     if find(response_buf, "HTTP/1.1 200 ") != 0 || find(response_buf, "Cache-Control: no-store\r\n") < 0 { return false; }
     let body_at = find(response_buf, "\r\n\r\n");
     if body_at < 0 { return false; }
-    return find(response_buf[body_at + 4..], encoded_message) >= 0;
+    if find(response_buf[body_at + 4..], encoded_message) < 0 {
+        print("GraphQL diagnostic expected:", encoded_message);
+        print("GraphQL diagnostic response:", response_buf[body_at + 4..]);
+        return false;
+    }
+    return true;
 }
 
 fn main() {
@@ -1449,6 +1454,16 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"{ greet(name: \\\"Ada\\\") @include(if: true, iff: true) { count } }\"}",
+        "Unknown argument \\\"iff\\\" on directive \\\"@include\\\". Did you mean \\\"if\\\"?",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ greet(name: \\\"Ada\\\") @skip(if: true, unless: true) { count } }\"}",
+        "Unknown argument \\\"unless\\\" on directive \\\"@skip\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"{ profile(limit: 1) }\"}",
         "Field \\\"profile\\\" of type \\\"profileOut\\\" must have a sub selection.",
     ));
@@ -1465,6 +1480,34 @@ fn main() {
     ));
     assert(graphql_http_directive_error_index == -1);
     assert(graphql_http_directive_error_message == "Argument \"if\" has invalid value 1.\nExpected type \"Boolean\", found 1.");
+
+    var graphql_http_unknown_directive_argument_request = W2::GraphqlHTTPRequest {
+        Query: "{ greet(name: \"Ada\") @include(if: true, iff: true) { count } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_unknown_directive_argument_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_unknown_directive_argument_index = -1;
+    var graphql_http_unknown_directive_argument_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_unknown_directive_argument_request, schema, graphql_http_unknown_directive_argument_nodes,
+        graphql_http_unknown_directive_argument_index, graphql_http_unknown_directive_argument_message,
+    ));
+    assert(graphql_http_unknown_directive_argument_index == -1);
+    assert(graphql_http_unknown_directive_argument_message ==
+        "Unknown argument \"iff\" on directive \"@include\". Did you mean \"if\"?");
+
+    var graphql_http_distant_directive_argument_request = W2::GraphqlHTTPRequest {
+        Query: "{ greet(name: \"Ada\") @skip(if: true, unless: true) { count } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_distant_directive_argument_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_distant_directive_argument_index = -1;
+    var graphql_http_distant_directive_argument_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_distant_directive_argument_request, schema, graphql_http_distant_directive_argument_nodes,
+        graphql_http_distant_directive_argument_index, graphql_http_distant_directive_argument_message,
+    ));
+    assert(graphql_http_distant_directive_argument_index == -1);
+    assert(graphql_http_distant_directive_argument_message ==
+        "Unknown argument \"unless\" on directive \"@skip\".");
 
     let graphql_http_caller_context = W2::RequestContext { RequestId: "req-graphql-context", .. };
     let graphql_http_raw_id_variables = "{\"userId\":18446744073709551615}";
