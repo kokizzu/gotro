@@ -237,8 +237,10 @@ Apply `graphql:"-"` to route input/output or model fields that must not appear
 in the Go GraphQL schema or Goose SDL; the tag does not remove them from request
 binding or API docs. Implement the named Goose handler functions in the
 application. Goose W2 generates SDL and exposes GraphQL parsing,
-field-validation, execution, and HTTP request-decoding helpers, but it does not
-yet provide the Go handler's complete HTTP execution path. Set
+field-validation, execution, and HTTP request-decoding helpers. The native
+`GraphqlHTTPHandleRequest` entry point composes those stages with authorization,
+resolver dispatch, and response writing; the application supplies the callbacks
+and still owns its server lifecycle and domain logic. Set
 `GooseSourceOptions.GraphqlResolversPath` to also generate a Go file containing
 one HTTP resolver per route. Those resolvers POST GraphQL field
 arguments as JSON to the matching Goose route and return its JSON object, so a
