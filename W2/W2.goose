@@ -10542,7 +10542,16 @@ fn graphql_validate_operation_fields_with_variables_json(
     if !graphql_validate_operation_field_shapes(source, nodes, operation_index, config) {
         let diagnostic = graphql_http_field_validation_diagnostic(source, nodes, operation_index, config);
         if diagnostic.len > 0 { error_message.append(diagnostic); }
-        else { error_message.append("GraphQL field or selection validation failed"); }
+        else {
+            let undefined_variable = graphql_http_undefined_variable_diagnostic(source, nodes, operation_index);
+            if undefined_variable.len > 0 { error_message.append(undefined_variable); }
+            else { error_message.append("GraphQL field or selection validation failed"); }
+        }
+        return false, error_message;
+    }
+    let undefined_variable = graphql_http_undefined_variable_diagnostic(source, nodes, operation_index);
+    if undefined_variable.len > 0 {
+        error_message.append(undefined_variable);
         return false, error_message;
     }
     if !graphql_validate_operation_variables(source, nodes, operation_index, variables, exact_variables, true, config.Models) {
@@ -11585,6 +11594,83 @@ fn graphql_find_variable_definition(
     }
     if child != -1 { return -1; }
     return found;
+}
+
+fn graphql_operation_has_variable_definition(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, name: const u8[:],
+) -> bool {
+    if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return false; }
+    var child = nodes[operation].FirstChild;
+    var visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return false; }
+        if nodes[child].Kind == GraphqlNodeKind.VariableDefinition &&
+            graphql_ast_node_name(source, nodes, child) == name { return true; }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    return false;
+}
+
+recursive fn graphql_http_undefined_variable_diagnostic_tree(
+    source:            const u8[:], nodes: const GraphqlNode[:], document: i64, operation: i64, current: i64,
+    visited_fragments: i64[>..]&, message: u8[>..]&, depth: i64,
+) -> bool {
+    if depth > 128 || current < 0 || current >= nodes.len { return false; }
+    let node = nodes[current];
+    if node.Kind == GraphqlNodeKind.Variable {
+        let name = graphql_ast_node_name(source, nodes, current);
+        if name.len == 0 { return false; }
+        if !graphql_operation_has_variable_definition(source, nodes, operation, name) {
+            message = [];
+            message.append("Variable \"$");
+            message.append(name);
+            message.append("\" is not defined");
+            let operation_name = graphql_ast_node_name(source, nodes, operation);
+            if operation_name.len > 0 {
+                message.append(" by operation \"");
+                message.append(operation_name);
+                message.push('"');
+            }
+            message.push('.');
+            return true;
+        }
+    }
+    var child = node.FirstChild;
+    var visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return false; }
+        if graphql_http_undefined_variable_diagnostic_tree(
+            source, nodes, document, operation, child, visited_fragments, message, depth + 1,
+        ) { return true; }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    if child != -1 { return false; }
+    if node.Kind == GraphqlNodeKind.FragmentSpread {
+        let fragment = graphql_find_fragment(source, nodes, document, graphql_ast_node_name(source, nodes, current));
+        if fragment < 0 { return false; }
+        for index in visited_fragments.len {
+            if visited_fragments[index] == fragment { return false; }
+        }
+        visited_fragments.push(fragment);
+        return graphql_http_undefined_variable_diagnostic_tree(
+            source, nodes, document, operation, fragment, visited_fragments, message, depth + 1,
+        );
+    }
+    return false;
+}
+
+fn graphql_http_undefined_variable_diagnostic(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64,
+) -> u8[>..] {
+    if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return []; }
+    var visited_fragments: i64[>..] = [];
+    var message:           u8[>..]  = [];
+    if graphql_http_undefined_variable_diagnostic_tree(
+        source, nodes, 0, operation, operation, visited_fragments, message, 0,
+    ) { return message; }
+    return [];
 }
 
 fn graphql_variable_type_matches(

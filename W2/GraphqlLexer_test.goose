@@ -1548,6 +1548,21 @@ fn main() {
     assert(graphql_http_extra_diagnostics_match);
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query Greeting { greet(name: $name) }\"}",
+        "Variable \\\"$name\\\" is not defined by operation \\\"Greeting\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ greet(name: $name) }\"}",
+        "Variable \\\"$name\\\" is not defined.",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Greeting { ...GreetingFragment } fragment GreetingFragment on Query { greet(name: $name) }\"}",
+        "Variable \\\"$name\\\" is not defined by operation \\\"Greeting\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query Profile($limit: Int!) { profile(limit: $limit) { name } }\",\"variables\":{\"limit\":\"no\"}}",
         "Variable \\\"$limit\\\" got invalid value \\\"no\\\".\\nExpected type \\\"Int\\\", found \\\"no\\\".",
     ));

@@ -268,6 +268,9 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 	}{
 		{name: "syntax", query: `{ greet(`, want: "Syntax Error GraphQL request (1:9) Expected Name, found EOF\n\n1: { greet(\n           ^\n"},
 		{name: "operation selection", query: `query First { user { name } } query Second { user { name } }`, want: "Must provide operation name if query contains multiple operations."},
+		{name: "undefined variable", query: `query Greeting { greet(name: $name) }`, want: `Variable "$name" is not defined by operation "Greeting".`},
+		{name: "undefined variable in anonymous operation", query: `{ greet(name: $name) }`, want: `Variable "$name" is not defined.`},
+		{name: "undefined variable in referenced fragment", query: `query Greeting { ...GreetingFragment } fragment GreetingFragment on Query { greet(name: $name) }`, want: `Variable "$name" is not defined by operation "Greeting".`},
 		{name: "unknown field", query: `{ missing }`, want: `Cannot query field "missing" on type "Query".`},
 		{name: "input value", query: `{ greet(name: 5) }`, want: "Argument \"name\" has invalid value 5.\nExpected type \"String\", found 5."},
 		{name: "variable value", query: `query Greeting($name: String!) { greet(name: $name) }`, variables: map[string]any{}, want: `Variable "$name" of required type "String!" was not provided.`},
