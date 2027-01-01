@@ -315,6 +315,11 @@ fields in source order, using aliases as response keys, expanding root-level
 inline/named fragments, and applying runtime include/skip conditions. Call it
 after field/schema validation; nested selections remain the field resolver's
 responsibility, and a callback returning false stops traversal.
+`W2.GraphqlVisitObjectSelectionFields` does the same for one nested object
+selection, matching inline/named fragment type conditions against the supplied
+model name. A resolver can use it to project only selected child fields; it
+still owns constructing each child value and recursively handling deeper
+selections.
 `W2.GraphqlExecuteRootFields` uses a typed resolver callback to invoke each
 selected root field and assemble a compact GraphQL `data` response. A resolver
 returns one complete JSON value or an error; errors produce `null` for that

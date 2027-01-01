@@ -10512,26 +10512,19 @@ struct graphql_root_selection_frame {
     NextSelection: i64,
 }
 
-// GraphqlVisitOperationRootFields visits selected top-level fields in source
-// order after field validation. It expands compatible root fragments and
-// evaluates built-in @include/@skip conditions from variables/defaults. The
-// callback receives the response key (alias when present) and field node; it
-// can return false to stop traversal. Nested selection sets are left to the
-// field resolver.
-fn GraphqlVisitOperationRootFields<Visitor: fn(const u8[:], i64) -> bool>(
-    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
+fn graphql_visit_selection_fields<Visitor: fn(const u8[:], i64) -> bool>(
+    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, selection: i64,
+    object_type: const u8[:], sanitize_model_name: bool, variables: json::Node?,
 ) -> bool {
     if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return false; }
     if nodes[operation].Operation != GraphqlOperationKind.Query && nodes[operation].Operation != GraphqlOperationKind.Mutation { return false; }
     if !graphql_validate_operation_variables(source, nodes, operation, variables) ||
         !graphql_validate_operation_directives(source, nodes, operation, variables) { return false; }
-    let selection = graphql_ast_child_kind(nodes, operation, GraphqlNodeKind.SelectionSet);
-    if selection < 0 { return false; }
+    if selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return false; }
     var stack: graphql_root_selection_frame[>..] = [];
     stack.push(graphql_root_selection_frame { NextSelection: nodes[selection].FirstChild });
     var visited_fragments: i64[>..] = [];
     var visited_nodes = 0;
-    let object_type = if nodes[operation].Operation == GraphqlOperationKind.Query { "Query" } else { "Mutation" };
     while stack.len > 0 {
         let child = stack[stack.len - 1].NextSelection;
         if child < 0 { stack.pop(); continue; }
@@ -10551,7 +10544,7 @@ fn GraphqlVisitOperationRootFields<Visitor: fn(const u8[:], i64) -> bool>(
             let valid, include = graphql_selection_directives_include(source, nodes, operation, child, variables);
             if !valid { return false; }
             let condition = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.NamedType);
-            if include && graphql_inline_type_matches(source, nodes, condition, object_type, false) {
+            if include && graphql_inline_type_matches(source, nodes, condition, object_type, sanitize_model_name) {
                 let nested = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.SelectionSet);
                 if nested < 0 { return false; }
                 stack.push(graphql_root_selection_frame { NextSelection: nodes[nested].FirstChild });
@@ -10562,7 +10555,7 @@ fn GraphqlVisitOperationRootFields<Visitor: fn(const u8[:], i64) -> bool>(
             if !valid { return false; }
             let fragment = graphql_find_fragment(source, nodes, 0, graphql_ast_node_name(source, nodes, child));
             if fragment < 0 { return false; }
-            if include && graphql_fragment_type_matches(source, nodes, fragment, object_type, false) {
+            if include && graphql_fragment_type_matches(source, nodes, fragment, object_type, sanitize_model_name) {
                 var seen = false;
                 for index in visited_fragments.len {
                     if visited_fragments[index] == fragment { seen = true; }
@@ -10578,6 +10571,35 @@ fn GraphqlVisitOperationRootFields<Visitor: fn(const u8[:], i64) -> bool>(
         } else { return false; }
     }
     return true;
+}
+
+// GraphqlVisitOperationRootFields visits selected query/mutation root fields
+// in source order after field validation. It expands compatible root fragments
+// and applies runtime @include/@skip values/defaults. The callback receives the
+// response key (alias when present) and field node; false stops traversal.
+fn GraphqlVisitOperationRootFields<Visitor: fn(const u8[:], i64) -> bool>(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
+) -> bool {
+    if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return false; }
+    let object_type = if nodes[operation].Operation == GraphqlOperationKind.Query { "Query" } else { "Mutation" };
+    let selection = graphql_ast_child_kind(nodes, operation, GraphqlNodeKind.SelectionSet);
+    return graphql_visit_selection_fields(source, nodes, operation, selection, object_type, false, variables) { key, field =>
+        Visitor(key, field)
+    };
+}
+
+// GraphqlVisitObjectSelectionFields visits the selected children of one object
+// field, including compatible inline/named fragments and runtime directives.
+// object_type is the W2 model name for the selected object; response keys use
+// aliases. Call GraphqlValidateOperationFields first and stop by returning false.
+fn GraphqlVisitObjectSelectionFields<Visitor: fn(const u8[:], i64) -> bool>(
+    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, selection: i64,
+    object_type: const u8[:], variables: json::Node?,
+) -> bool {
+    if object_type.len == 0 { return false; }
+    return graphql_visit_selection_fields(source, nodes, operation, selection, object_type, true, variables) { key, field =>
+        Visitor(key, field)
+    };
 }
 
 fn graphql_root_json_value_valid(value: const u8[:]) -> bool {

@@ -456,5 +456,49 @@ fn main() {
     assert(duplicate_resolver_calls == 0);
     assert(duplicate_response == "{\"errors\":[{\"message\":\"duplicate root response key is unsupported\"}]}");
 
-    print("W2 GraphQL parser/input/field/variable/directive validator, root visitor, and root execution: ok");
+    let nested_source = "query Nested($show: Boolean = false) { user { id: key @include(if: $show) ...UserBits ... on Other { ignored } } } fragment UserBits on User { displayName: name @skip(if: false) ... on User { active } }";
+    let nested_nodes, nested_parsed = W2::GraphqlParseDocument(nested_source);
+    assert(nested_parsed);
+    let nested_operation, nested_selected = W2::GraphqlSelectOperation(nested_source, nested_nodes, "", false);
+    assert(nested_selected);
+    var nested_root_field = -1;
+    for node_index in nested_nodes.len {
+        let node = nested_nodes[node_index];
+        if node.Kind == W2::GraphqlNodeKind.Field && node.NameStart >= 0 && nested_source[node.NameStart..node.NameEnd] == "user" {
+            nested_root_field = node_index;
+            break;
+        }
+    }
+    assert(nested_root_field >= 0);
+    var nested_selection = -1;
+    for node_index in nested_nodes.len {
+        if nested_nodes[node_index].Kind == W2::GraphqlNodeKind.SelectionSet && nested_nodes[node_index].Parent == nested_root_field {
+            nested_selection = node_index;
+            break;
+        }
+    }
+    assert(nested_selection >= 0);
+    var nested_variable_nodes: json::Node[>..] = [];
+    var nested_decoded:        u8[>..]         = [];
+    let nested_variables, nested_parse_error = json::parse("{\"show\":true}", nested_variable_nodes, nested_decoded);
+    assert(nested_parse_error.len == 0);
+    var nested_fields = A::NewStringList();
+    let nested_visited = W2::GraphqlVisitObjectSelectionFields(nested_source, nested_nodes, nested_operation, nested_selection, "User", nested_variables) { response_key, field_index =>
+        A::StringListPush(nested_fields, response_key);
+        true
+    };
+    assert(nested_visited);
+    assert(A::StringListLen(nested_fields) == 3);
+    assert(A::StringListAt(nested_fields, 0) == "id" && A::StringListAt(nested_fields, 1) == "displayName" && A::StringListAt(nested_fields, 2) == "active");
+
+    var nested_default_fields = A::NewStringList();
+    let nested_default_visited = W2::GraphqlVisitObjectSelectionFields(nested_source, nested_nodes, nested_operation, nested_selection, "User", null) { response_key, field_index =>
+        A::StringListPush(nested_default_fields, response_key);
+        true
+    };
+    assert(nested_default_visited);
+    assert(A::StringListLen(nested_default_fields) == 2);
+    assert(A::StringListAt(nested_default_fields, 0) == "displayName" && A::StringListAt(nested_default_fields, 1) == "active");
+
+    print("W2 GraphQL parser/input/field/variable/directive validator, root/nested visitors, and root execution: ok");
 }
