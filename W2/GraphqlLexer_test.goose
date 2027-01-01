@@ -684,6 +684,90 @@ fn main() {
     assert(conflicting_duplicate_status.ErrorMessage == "conflicting root response key is unsupported");
     assert(conflicting_duplicate_response == "{\"errors\":[{\"message\":\"conflicting root response key is unsupported\"}]}");
 
+    let merged_source = "query Merged($show: Boolean = true) { ... on Query { same: greet(name: \"Ada\", limit: 5) { ...GreetMergedFields } } ... on Query { same: greet(limit: 5, name: \"Ada\") { ... on greetOut { user { ... on User { userId } } } } } } fragment GreetMergedFields on greetOut { count user { ... on User { sameName: name @include(if: $show) } } }";
+    let merged_nodes, merged_parsed = W2::GraphqlParseDocument(merged_source);
+    assert(merged_parsed);
+    let merged_operation, merged_selected = W2::GraphqlSelectOperation(merged_source, merged_nodes, "", false);
+    assert(merged_selected);
+    assert(graphql_test_variables_valid(merged_source, schema, "{\"show\":true}"));
+    var merged_variable_nodes:   json::Node[>..] = [];
+    var merged_variable_decoded: u8[>..]         = [];
+    let merged_variables, merged_variable_error = json::parse("{\"show\":true}", merged_variable_nodes, merged_variable_decoded);
+    assert(merged_variable_error.len == 0);
+    var merged_root_calls = 0;
+    var merged_response: u8[>..] = [];
+    let merged_status = W2::GraphqlExecuteRootFieldsWithMergedSelections(merged_source, merged_nodes, merged_operation, merged_variables, merged_response) { source, nodes, response_key, fields, variables, path, field_json, field_errors =>
+        merged_root_calls++;
+        assert(response_key == "same" && fields.len == 2);
+        let object_status = W2::GraphqlExecuteObjectFieldsWithMergedSelections(source, nodes, merged_operation, fields, "greetOut", variables, path, field_json, field_errors) { child_source, child_nodes, child_key, child_fields, child_variables, child_path, child_json, child_errors =>
+            if child_key == "count" {
+                assert(child_fields.len == 1);
+                child_json.append("7");
+                W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+            } else if child_key == "user" {
+                assert(child_fields.len == 2);
+                W2::GraphqlExecuteObjectFieldsWithMergedSelections(child_source, child_nodes, merged_operation, child_fields, "User", child_variables, child_path, child_json, child_errors) { user_source, user_nodes, user_key, user_fields, user_variables, user_path, user_json, user_errors =>
+                    assert(user_fields.len == 1);
+                    if user_key == "sameName" {
+                        user_json.append("\"Ada\"");
+                        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+                    } else if user_key == "userId" {
+                        user_json.append("42");
+                        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+                    } else { W2::GraphqlResolverStatus { ErrorMessage: "unexpected merged User field", HasError: true } }
+                }
+            } else { W2::GraphqlResolverStatus { ErrorMessage: "unexpected merged greetOut field", HasError: true } }
+        };
+        object_status
+    };
+    assert(!merged_status.HasError && merged_root_calls == 1);
+    assert(merged_response == "{\"data\":{\"same\":{\"count\":7,\"user\":{\"sameName\":\"Ada\",\"userId\":42}}}}");
+
+    let incompatible_merged_source = "query IncompatibleMerged { same: greet(name: \"Ada\") { count } same: greet(name: \"Grace\") { count } }";
+    let incompatible_merged_nodes, incompatible_merged_parsed = W2::GraphqlParseDocument(incompatible_merged_source);
+    assert(incompatible_merged_parsed);
+    let incompatible_merged_operation, incompatible_merged_selected = W2::GraphqlSelectOperation(incompatible_merged_source, incompatible_merged_nodes, "", false);
+    assert(incompatible_merged_selected);
+    assert(!W2::GraphqlValidateOperationFields(incompatible_merged_source, incompatible_merged_nodes, incompatible_merged_operation, schema));
+    var incompatible_merged_calls = 0;
+    var incompatible_merged_response: u8[>..] = [];
+    let incompatible_merged_status = W2::GraphqlExecuteRootFieldsWithMergedSelections(incompatible_merged_source, incompatible_merged_nodes, incompatible_merged_operation, null, incompatible_merged_response) { source, nodes, response_key, fields, variables, path, field_json, field_errors =>
+        incompatible_merged_calls++;
+        field_json.append("null");
+        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+    };
+    assert(incompatible_merged_status.HasError && incompatible_merged_calls == 0);
+    assert(incompatible_merged_status.ErrorMessage == "conflicting root response key is unsupported");
+    assert(incompatible_merged_response == "{\"errors\":[{\"message\":\"conflicting root response key is unsupported\"}]}");
+
+    var incompatible_parent_fields: i64[>..] = [];
+    for node_index in incompatible_merged_nodes.len {
+        if incompatible_merged_nodes[node_index].Kind == W2::GraphqlNodeKind.Field &&
+            incompatible_merged_source[incompatible_merged_nodes[node_index].NameStart..incompatible_merged_nodes[node_index].NameEnd] == "greet" {
+            incompatible_parent_fields.push(node_index);
+        }
+    }
+    assert(incompatible_parent_fields.len == 2);
+    var incompatible_parent_calls = 0;
+    var incompatible_parent_json:   u8[>..] = [];
+    var incompatible_parent_errors: u8[>..] = [];
+    let incompatible_parent_status = W2::GraphqlExecuteObjectFieldsWithMergedSelections(
+        incompatible_merged_source, incompatible_merged_nodes, incompatible_merged_operation,
+        incompatible_parent_fields, "greetOut", null, "[\"same\"]", incompatible_parent_json, incompatible_parent_errors,
+    ) { source, nodes, response_key, fields, variables, path, field_json, field_errors =>
+        incompatible_parent_calls++;
+        field_json.append("null");
+        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+    };
+    assert(incompatible_parent_status.HasError && incompatible_parent_calls == 0);
+
+    let incompatible_nested_source = "query IncompatibleNested { greet { user { same: name } user { same: userId } } }";
+    let incompatible_nested_nodes, incompatible_nested_parsed = W2::GraphqlParseDocument(incompatible_nested_source);
+    assert(incompatible_nested_parsed);
+    let incompatible_nested_operation, incompatible_nested_selected = W2::GraphqlSelectOperation(incompatible_nested_source, incompatible_nested_nodes, "", false);
+    assert(incompatible_nested_selected);
+    assert(!W2::GraphqlValidateOperationFields(incompatible_nested_source, incompatible_nested_nodes, incompatible_nested_operation, schema));
+
     let duplicate_object_source = "query DuplicateObject { user { same: name same: userId } }";
     let duplicate_object_nodes, duplicate_object_parsed = W2::GraphqlParseDocument(duplicate_object_source);
     assert(duplicate_object_parsed);
@@ -845,5 +929,5 @@ fn main() {
     assert(invalid_list_path_status.ErrorMessage == "invalid GraphQL response path");
     assert(invalid_list_path_json == "null" && invalid_list_path_errors == "[]");
 
-    print("W2 GraphQL parser/input/field/variable/directive/ID precision validation, visitors, and root/object/list execution: ok");
+    print("W2 GraphQL parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
 }

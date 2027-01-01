@@ -15,9 +15,16 @@ import (
 
 type graphqlHTTPTestContextKey struct{}
 
-func newGraphqlHTTPTestSchema(t *testing.T, greetCalls, mutationCalls *atomic.Int64) graphql.Schema {
+func newGraphqlHTTPTestSchema(t *testing.T, greetCalls, userCalls, mutationCalls *atomic.Int64) graphql.Schema {
 	t.Helper()
 
+	user := graphql.NewObject(graphql.ObjectConfig{
+		Name: "User",
+		Fields: graphql.Fields{
+			"name":   &graphql.Field{Type: graphql.String},
+			"userId": &graphql.Field{Type: graphql.ID},
+		},
+	})
 	query := graphql.NewObject(graphql.ObjectConfig{
 		Name: "Query",
 		Fields: graphql.Fields{
@@ -50,6 +57,15 @@ func newGraphqlHTTPTestSchema(t *testing.T, greetCalls, mutationCalls *atomic.In
 				},
 				Resolve: func(p graphql.ResolveParams) (any, error) {
 					return p.Args["value"], nil
+				},
+			},
+			"user": &graphql.Field{
+				Type: user,
+				Resolve: func(graphql.ResolveParams) (any, error) {
+					if userCalls != nil {
+						userCalls.Add(1)
+					}
+					return map[string]any{"name": "Ada", "userId": "user-42"}, nil
 				},
 			},
 		},
@@ -100,7 +116,7 @@ func TestNewGraphqlHTTPHandlerRequiresSchemaAndAuthorization(t *testing.T) {
 	}
 
 	var greets, mutations atomic.Int64
-	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
 	if _, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{Schema: schema}); err == nil {
 		t.Fatal("expected a missing authorization hook to be rejected")
 	}
@@ -108,7 +124,8 @@ func TestNewGraphqlHTTPHandlerRequiresSchemaAndAuthorization(t *testing.T) {
 
 func TestGraphqlHTTPHandlerParsesValidatesExecutesAndPropagatesContext(t *testing.T) {
 	var greets, mutations atomic.Int64
-	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	var users atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, &users, &mutations)
 	authorizeCalls := 0
 	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
 		Schema: schema,
@@ -135,8 +152,19 @@ func TestGraphqlHTTPHandlerParsesValidatesExecutesAndPropagatesContext(t *testin
 	if got := decodeGraphqlResponse(t, response)["data"].(map[string]any)["greet"]; got != "Hello, Ada" {
 		t.Fatalf("query data.greet = %#v, want Hello, Ada", got)
 	}
-	if authorizeCalls != 1 {
-		t.Fatalf("authorization calls = %d, want 1", authorizeCalls)
+	response = postGraphqlRequest(handler, `{"query":"{ ... on Query { profile: user { ... on User { name } } } ... on Query { profile: user { ... on User { userId } } } }"}`, ctx)
+	if response.Code != http.StatusOK {
+		t.Fatalf("merged query status = %d, want 200; body=%q", response.Code, response.Body.String())
+	}
+	userData := decodeGraphqlResponse(t, response)["data"].(map[string]any)["profile"].(map[string]any)
+	if userData["name"] != "Ada" || userData["userId"] != "user-42" {
+		t.Fatalf("merged query data.profile = %#v, want both name and userId", userData)
+	}
+	if users.Load() != 1 {
+		t.Fatalf("merged user resolver calls = %d, want 1", users.Load())
+	}
+	if authorizeCalls != 2 {
+		t.Fatalf("authorization calls = %d, want 2", authorizeCalls)
 	}
 
 	response = postGraphqlRequest(handler, `{"query":"mutation { increment }"}`, ctx)
@@ -162,7 +190,7 @@ func TestGraphqlHTTPHandlerParsesValidatesExecutesAndPropagatesContext(t *testin
 
 func TestGraphqlHTTPHandlerRejectsParseAndValidationErrorsBeforeResolvers(t *testing.T) {
 	var greets, mutations atomic.Int64
-	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
 	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
 		Schema: schema,
 		Authorize: func(context.Context, GraphqlRequest) error {
@@ -193,7 +221,7 @@ func TestGraphqlHTTPHandlerRejectsParseAndValidationErrorsBeforeResolvers(t *tes
 
 func TestGraphqlHTTPHandlerBlocksUnauthorizedRequestsBeforeResolvers(t *testing.T) {
 	var greets, mutations atomic.Int64
-	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
 	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
 		Schema: schema,
 		Authorize: func(context.Context, GraphqlRequest) error {
@@ -218,7 +246,7 @@ func TestGraphqlHTTPHandlerBlocksUnauthorizedRequestsBeforeResolvers(t *testing.
 
 func TestGraphqlHTTPHandlerRejectsInvalidHTTPRequests(t *testing.T) {
 	var greets, mutations atomic.Int64
-	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
 	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
 		Schema:       schema,
 		MaxBodyBytes: 40,
@@ -259,7 +287,7 @@ func TestGraphqlHTTPHandlerRejectsInvalidHTTPRequests(t *testing.T) {
 
 func TestGraphqlHTTPHandlerRejectsExcessiveNestingBeforeAuthorization(t *testing.T) {
 	var greets, mutations atomic.Int64
-	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
 	authorizeCalls := 0
 	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
 		Schema:   schema,

@@ -10124,7 +10124,7 @@ fn graphql_fragment_type_matches(
     let type_node = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.NamedType);
     if type_node < 0 { return false; }
     let condition = graphql_ast_node_name(source, nodes, type_node);
-    return if sanitize_model_name { GraphqlModelName(object_type) == condition } else { condition == object_type };
+    return if sanitize_model_name { condition == object_type || GraphqlModelName(object_type) == condition } else { condition == object_type };
 }
 
 fn graphql_inline_type_matches(
@@ -10132,7 +10132,7 @@ fn graphql_inline_type_matches(
 ) -> bool {
     if type_node < 0 { return true; }
     let condition = graphql_ast_node_name(source, nodes, type_node);
-    return if sanitize_model_name { GraphqlModelName(object_type) == condition } else { condition == object_type };
+    return if sanitize_model_name { condition == object_type || GraphqlModelName(object_type) == condition } else { condition == object_type };
 }
 
 fn graphql_descriptor_field_index(
@@ -10727,6 +10727,258 @@ fn graphql_repeated_response_field_matches(
     return source[first.Start..first.End] == source[repeated.Start..repeated.End];
 }
 
+fn graphql_field_arguments_match(
+    source: const u8[:], nodes: const GraphqlNode[:], first_field: i64, repeated_field: i64,
+) -> bool {
+    if first_field < 0 || first_field >= nodes.len || repeated_field < 0 || repeated_field >= nodes.len { return false; }
+    var first_arguments:    i64[>..] = [];
+    var repeated_arguments: i64[>..] = [];
+    var child = nodes[first_field].FirstChild;
+    var visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return false; }
+        if nodes[child].Kind == GraphqlNodeKind.Argument { first_arguments.push(child); }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    if child != -1 { return false; }
+    child = nodes[repeated_field].FirstChild;
+    visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return false; }
+        if nodes[child].Kind == GraphqlNodeKind.Argument { repeated_arguments.push(child); }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    if child != -1 || first_arguments.len != repeated_arguments.len { return false; }
+
+    var matched: bool[>..] = [];
+    for _ in repeated_arguments.len { matched.push(false); }
+    for first_argument in first_arguments {
+        let name = graphql_ast_node_name(source, nodes, first_argument);
+        if name.len == 0 { return false; }
+        var matching_index = -1;
+        for candidate_index in repeated_arguments.len {
+            if graphql_ast_node_name(source, nodes, repeated_arguments[candidate_index]) == name {
+                if matching_index >= 0 { return false; }
+                matching_index = candidate_index;
+            }
+        }
+        if matching_index < 0 || matched[matching_index] { return false; }
+        let first_value = nodes[first_argument].FirstChild;
+        let repeated_value = nodes[repeated_arguments[matching_index]].FirstChild;
+        if first_value < 0 || first_value >= nodes.len || repeated_value < 0 || repeated_value >= nodes.len { return false; }
+        let first_node = nodes[first_value];
+        let repeated_node = nodes[repeated_value];
+        if first_node.Start < 0 || repeated_node.Start < 0 || first_node.End < first_node.Start ||
+            repeated_node.End < repeated_node.Start || first_node.End > source.len || repeated_node.End > source.len ||
+            source[first_node.Start..first_node.End] != source[repeated_node.Start..repeated_node.End] { return false; }
+        matched[matching_index] = true;
+    }
+    return true;
+}
+
+fn graphql_mergeable_response_fields(
+    source: const u8[:], nodes: const GraphqlNode[:], first_field: i64, repeated_field: i64,
+) -> bool {
+    if first_field < 0 || first_field >= nodes.len || repeated_field < 0 || repeated_field >= nodes.len { return false; }
+    if nodes[first_field].Kind != GraphqlNodeKind.Field || nodes[repeated_field].Kind != GraphqlNodeKind.Field ||
+        graphql_ast_node_name(source, nodes, first_field) != graphql_ast_node_name(source, nodes, repeated_field) { return false; }
+    return graphql_field_arguments_match(source, nodes, first_field, repeated_field);
+}
+
+fn graphql_ast_field_response_key(source: const u8[:], nodes: const GraphqlNode[:], field: i64) -> const u8[:] {
+    if field < 0 || field >= nodes.len || nodes[field].Kind != GraphqlNodeKind.Field { return source[0..0]; }
+    let node = nodes[field];
+    if node.AliasStart >= 0 {
+        if node.AliasEnd < node.AliasStart || node.AliasEnd > source.len { return source[0..0]; }
+        return source[node.AliasStart..node.AliasEnd];
+    }
+    return graphql_ast_node_name(source, nodes, field);
+}
+
+fn graphql_visit_selection_field_groups<Visitor: fn(const u8[:], const i64[:]) -> bool>(
+    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, selections: const i64[:],
+    object_type: const u8[:], sanitize_model_name: bool, variables: json::Node?, conflicting_key: bool&,
+) -> bool {
+    conflicting_key = false;
+    if selections.len == 0 { return false; }
+    var response_keys = A::NewStringList();
+    var occurrence_keys = A::NewStringList();
+    var occurrence_fields: i64[>..] = [];
+    for selection in selections {
+        let visited = graphql_visit_selection_fields(source, nodes, operation, selection, object_type, sanitize_model_name, variables) { key, field =>
+            A::StringListPush(occurrence_keys, key);
+            occurrence_fields.push(field);
+            if !A::StringListContains(response_keys, key) { A::StringListPush(response_keys, key); }
+            true
+        };
+        if !visited { return false; }
+    }
+
+    for key_index in A::StringListLen(response_keys) {
+        let key = A::StringListAt(response_keys, key_index);
+        var fields: i64[>..] = [];
+        for occurrence in occurrence_fields.len {
+            if A::StringListAt(occurrence_keys, occurrence) == key {
+                let field = occurrence_fields[occurrence];
+                if fields.len > 0 && !graphql_mergeable_response_fields(source, nodes, fields[0], field) {
+                    conflicting_key = true;
+                    return false;
+                }
+                fields.push(field);
+            }
+        }
+        if fields.len == 0 || !Visitor(key, fields) { return false; }
+    }
+    return true;
+}
+
+fn graphql_visit_operation_field_groups<Visitor: fn(const u8[:], const i64[:]) -> bool>(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?, conflicting_key: bool&,
+) -> bool {
+    if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation ||
+        (nodes[operation].Operation != GraphqlOperationKind.Query && nodes[operation].Operation != GraphqlOperationKind.Mutation) { return false; }
+    let object_type = if nodes[operation].Operation == GraphqlOperationKind.Query { "Query" } else { "Mutation" };
+    let selection = graphql_ast_child_kind(nodes, operation, GraphqlNodeKind.SelectionSet);
+    if selection < 0 { return false; }
+    var selections: i64[>..] = [];
+    selections.push(selection);
+    return graphql_visit_selection_field_groups(source, nodes, operation, selections, object_type, false, variables, conflicting_key) { key, fields =>
+        Visitor(key, fields)
+    };
+}
+
+fn graphql_visit_merged_object_field_groups<Visitor: fn(const u8[:], const i64[:]) -> bool>(
+    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, parent_fields: const i64[:],
+    object_type: const u8[:], variables: json::Node?, conflicting_key: bool&,
+) -> bool {
+    conflicting_key = false;
+    if parent_fields.len == 0 || object_type.len == 0 { return false; }
+    let first_parent = parent_fields[0];
+    let parent_key = graphql_ast_field_response_key(source, nodes, first_parent);
+    if parent_key.len == 0 { return false; }
+    var selections: i64[>..] = [];
+    for parent_field in parent_fields {
+        if parent_field < 0 || parent_field >= nodes.len || nodes[parent_field].Kind != GraphqlNodeKind.Field { return false; }
+        if graphql_ast_field_response_key(source, nodes, parent_field) != parent_key ||
+            !graphql_mergeable_response_fields(source, nodes, first_parent, parent_field) {
+            conflicting_key = true;
+            return false;
+        }
+        let selection = graphql_ast_child_kind(nodes, parent_field, GraphqlNodeKind.SelectionSet);
+        if selection < 0 { return false; }
+        selections.push(selection);
+    }
+    return graphql_visit_selection_field_groups(source, nodes, operation, selections, object_type, true, variables, conflicting_key) { key, fields =>
+        Visitor(key, fields)
+    };
+}
+
+fn graphql_visit_static_selection_fields<Visitor: fn(const u8[:], i64) -> bool>(
+    source:      const u8[:], nodes: const GraphqlNode[:], document: i64, selection: i64,
+    object_type: const u8[:], sanitize_model_name: bool, route_output_type: bool,
+) -> bool {
+    if document < 0 || document >= nodes.len || nodes[document].Kind != GraphqlNodeKind.Document ||
+        selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return false; }
+    var stack: graphql_root_selection_frame[>..] = [];
+    stack.push(graphql_root_selection_frame { NextSelection: nodes[selection].FirstChild });
+    var visited_fragments: i64[>..] = [];
+    var visited_nodes = 0;
+    while stack.len > 0 {
+        let child = stack[stack.len - 1].NextSelection;
+        if child < 0 { stack.pop(); continue; }
+        if child >= nodes.len || visited_nodes >= nodes.len { return false; }
+        stack[stack.len - 1].NextSelection = nodes[child].NextSibling;
+        visited_nodes++;
+        let node = nodes[child];
+        if node.Kind == GraphqlNodeKind.Field {
+            if node.AliasStart >= 0 && (node.AliasEnd < node.AliasStart || node.AliasEnd > source.len) { return false; }
+            let response_key = if node.AliasStart >= 0 { source[node.AliasStart..node.AliasEnd] } else { graphql_ast_node_name(source, nodes, child) };
+            if response_key.len == 0 || !Visitor(response_key, child) { return false; }
+        } else if node.Kind == GraphqlNodeKind.InlineFragment {
+            let condition = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.NamedType);
+            let matches = if route_output_type {
+                condition < 0 || graphql_route_output_type_matches(source, nodes, condition, object_type)
+            } else { graphql_inline_type_matches(source, nodes, condition, object_type, sanitize_model_name) };
+            if matches {
+                let nested = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.SelectionSet);
+                if nested < 0 { return false; }
+                stack.push(graphql_root_selection_frame { NextSelection: nodes[nested].FirstChild });
+                if stack.len > 128 { return false; }
+            }
+        } else if node.Kind == GraphqlNodeKind.FragmentSpread {
+            let fragment = graphql_find_fragment(source, nodes, document, graphql_ast_node_name(source, nodes, child));
+            if fragment < 0 { return false; }
+            let matches = if route_output_type {
+                let condition = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.NamedType);
+                condition >= 0 && graphql_route_output_type_matches(source, nodes, condition, object_type)
+            } else { graphql_fragment_type_matches(source, nodes, fragment, object_type, sanitize_model_name) };
+            if matches {
+                var seen = false;
+                for index in visited_fragments.len {
+                    if visited_fragments[index] == fragment { seen = true; }
+                }
+                if !seen {
+                    visited_fragments.push(fragment);
+                    let nested = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.SelectionSet);
+                    if nested < 0 { return false; }
+                    stack.push(graphql_root_selection_frame { NextSelection: nodes[nested].FirstChild });
+                    if stack.len > 128 { return false; }
+                }
+            }
+        } else { return false; }
+    }
+    return true;
+}
+
+fn graphql_route_output_type_matches(
+    source: const u8[:], nodes: const GraphqlNode[:], type_node: i64, route_name: const u8[:],
+) -> bool {
+    if type_node < 0 || type_node >= nodes.len || nodes[type_node].Kind != GraphqlNodeKind.NamedType { return false; }
+    let condition = graphql_ast_node_name(source, nodes, type_node);
+    if condition.len != route_name.len + 3 { return false; }
+    return condition[..route_name.len] == route_name && condition[route_name.len..] == "Out";
+}
+
+fn graphql_visit_static_selection_field_groups<Visitor: fn(const u8[:], const i64[:]) -> bool>(
+    source:      const u8[:], nodes: const GraphqlNode[:], document: i64, selections: const i64[:],
+    object_type: const u8[:], sanitize_model_name: bool, route_output_type: bool, conflicting_key: bool&,
+) -> bool {
+    conflicting_key = false;
+    if selections.len == 0 { return false; }
+    var response_keys = A::NewStringList();
+    var occurrence_keys = A::NewStringList();
+    var occurrence_fields: i64[>..] = [];
+    for selection in selections {
+        let visited = graphql_visit_static_selection_fields(
+            source, nodes, document, selection, object_type, sanitize_model_name, route_output_type,
+        ) { key, field =>
+            A::StringListPush(occurrence_keys, key);
+            occurrence_fields.push(field);
+            if !A::StringListContains(response_keys, key) { A::StringListPush(response_keys, key); }
+            true
+        };
+        if !visited { return false; }
+    }
+    for key_index in A::StringListLen(response_keys) {
+        let key = A::StringListAt(response_keys, key_index);
+        var fields: i64[>..] = [];
+        for occurrence in occurrence_fields.len {
+            if A::StringListAt(occurrence_keys, occurrence) == key {
+                let field = occurrence_fields[occurrence];
+                if fields.len > 0 && !graphql_mergeable_response_fields(source, nodes, fields[0], field) {
+                    conflicting_key = true;
+                    return false;
+                }
+                fields.push(field);
+            }
+        }
+        if fields.len == 0 || !Visitor(key, fields) { return false; }
+    }
+    return true;
+}
+
 fn graphql_register_response_field(
     source:        const u8[:], nodes: const GraphqlNode[:], response_key: const u8[:], field: i64,
     response_keys: A::StringList&, first_fields: i64[>..]&,
@@ -10787,8 +11039,9 @@ fn graphql_append_object_execution_error(
 // array. Call
 // GraphqlValidateOperationFields first. path_prefix is a JSON array of response
 // path segments, normally the parent's path; pass [] at the operation root.
-// Byte-identical repeated fields execute once; conflicting response keys fail
-// before any resolver runs.
+// Byte-identical repeated fields execute once; differing source text under one
+// response key is rejected. Use the merged-selection variant for compatible
+// repeated fields with distinct child selections.
 fn GraphqlExecuteObjectFields<Resolver: fn(
     const u8[:], const GraphqlNode[:], const u8[:], i64, json::Node?, const u8[:], u8[>..]&, u8[>..]&,
 ) -> GraphqlResolverStatus>(
@@ -10852,6 +11105,79 @@ fn GraphqlExecuteObjectFields<Resolver: fn(
             } else {
                 object_json.append(field_json);
             }
+        }
+        true
+    };
+    if !visited {
+        object_json = [];
+        errors_json = [];
+        object_json.append("null");
+        errors_json.append("[]");
+        return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL object selection", HasError: true };
+    }
+    object_json.push('}');
+    errors_json.push(']');
+    return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
+}
+
+// GraphqlExecuteObjectFieldsWithMergedSelections executes each compatible
+// response-key group once. parent_fields must contain the compatible occurrences
+// of one parent object field; their child selections are merged before a child
+// resolver is called. The resolver can recursively pass a received field group
+// here. Call GraphqlValidateOperationFields before execution.
+fn GraphqlExecuteObjectFieldsWithMergedSelections<Resolver: fn(
+    const u8[:], const GraphqlNode[:], const u8[:], const i64[:], json::Node?, const u8[:], u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    source:      const u8[:], nodes: const GraphqlNode[:], operation: i64, parent_fields: const i64[:],
+    object_type: const u8[:], variables: json::Node?, path_prefix: const u8[:],
+    object_json: u8[>..]&, errors_json: u8[>..]&,
+) -> GraphqlResolverStatus {
+    object_json = [];
+    errors_json = [];
+    if !graphql_json_array_value_valid(path_prefix) {
+        object_json.append("null");
+        errors_json.append("[]");
+        return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL response path", HasError: true };
+    }
+    var conflicting_key = false;
+    let unique = graphql_visit_merged_object_field_groups(source, nodes, operation, parent_fields, object_type, variables, conflicting_key) { key, fields => true };
+    if conflicting_key || !unique {
+        object_json.append("null");
+        errors_json.append("[]");
+        let message = if conflicting_key { "conflicting object response key is unsupported" } else { "invalid GraphQL object selection" };
+        return GraphqlResolverStatus { ErrorMessage: message, HasError: true };
+    }
+
+    object_json.push('{');
+    errors_json.push('[');
+    var field_count = 0;
+    let visited = graphql_visit_merged_object_field_groups(source, nodes, operation, parent_fields, object_type, variables, conflicting_key) { key, fields =>
+        var path: u8[>..] = [];
+        let path_valid = graphql_append_response_path(path, path_prefix, key);
+        assert(path_valid);
+        if field_count > 0 { object_json.push(','); }
+        object_json.append(X::ToJson(key));
+        object_json.push(':');
+        field_count++;
+
+        var field_json:   u8[>..] = [];
+        var field_errors: u8[>..] = [];
+        let result = Resolver(source, nodes, key, fields, variables, path, field_json, field_errors);
+        let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
+        if result.HasError {
+            object_json.append("null");
+            graphql_append_object_execution_error(errors_json, message, path);
+        } else if !graphql_root_json_value_valid(field_json) {
+            object_json.append("null");
+            graphql_append_object_execution_error(errors_json, "resolver returned invalid JSON", path);
+        } else if field_errors.len > 0 && !graphql_json_array_value_valid(field_errors) {
+            object_json.append("null");
+            graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", path);
+        } else if field_errors.len > 2 && !graphql_append_nested_execution_errors(errors_json, field_errors) {
+            object_json.append("null");
+            graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", path);
+        } else {
+            object_json.append(field_json);
         }
         true
     };
@@ -11005,13 +11331,87 @@ fn GraphqlExecuteRootFieldsWithNestedErrors<Resolver: fn(
     return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
 }
 
+// GraphqlExecuteRootFieldsWithMergedSelections executes compatible root fields
+// sharing a response key once and passes all AST field indexes to the resolver.
+// Object resolvers can forward those indexes to
+// GraphqlExecuteObjectFieldsWithMergedSelections to combine child selections.
+// Call GraphqlValidateOperationFields before execution.
+fn GraphqlExecuteRootFieldsWithMergedSelections<Resolver: fn(
+    const u8[:], const GraphqlNode[:], const u8[:], const i64[:], json::Node?, const u8[:], u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    source:   const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
+    response: u8[>..]&,
+) -> GraphqlResolverStatus {
+    response = [];
+    var conflicting_key = false;
+    let unique = graphql_visit_operation_field_groups(source, nodes, operation, variables, conflicting_key) { key, fields => true };
+    if conflicting_key {
+        response.append("{\"errors\":[{\"message\":\"conflicting root response key is unsupported\"}]}");
+        return GraphqlResolverStatus { ErrorMessage: "conflicting root response key is unsupported", HasError: true };
+    }
+    if !unique {
+        response.append("{\"errors\":[{\"message\":\"invalid GraphQL operation\"}]}");
+        return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL operation", HasError: true };
+    }
+
+    var data:   u8[>..] = [];
+    var errors: u8[>..] = [];
+    errors.push('[');
+    var field_count = 0;
+    let visited = graphql_visit_operation_field_groups(source, nodes, operation, variables, conflicting_key) { key, fields =>
+        var path: u8[>..] = [];
+        let path_valid = graphql_append_response_path(path, "[]", key);
+        assert(path_valid);
+        if field_count > 0 { data.push(','); }
+        data.append(X::ToJson(key));
+        data.push(':');
+        field_count++;
+
+        var field_json:   u8[>..] = [];
+        var field_errors: u8[>..] = [];
+        let result = Resolver(source, nodes, key, fields, variables, path, field_json, field_errors);
+        let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
+        if result.HasError {
+            data.append("null");
+            graphql_append_object_execution_error(errors, message, path);
+        } else if !graphql_root_json_value_valid(field_json) {
+            data.append("null");
+            graphql_append_object_execution_error(errors, "resolver returned invalid JSON", path);
+        } else if field_errors.len > 0 && !graphql_json_array_value_valid(field_errors) {
+            data.append("null");
+            graphql_append_object_execution_error(errors, "resolver returned invalid nested errors", path);
+        } else if field_errors.len > 2 && !graphql_append_nested_execution_errors(errors, field_errors) {
+            data.append("null");
+            graphql_append_object_execution_error(errors, "resolver returned invalid nested errors", path);
+        } else {
+            data.append(field_json);
+        }
+        true
+    };
+    if !visited {
+        response = [];
+        response.append("{\"errors\":[{\"message\":\"invalid GraphQL operation\"}]}");
+        return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL operation", HasError: true };
+    }
+    errors.push(']');
+    response.append("{\"data\":{");
+    response.append(data);
+    response.push('}');
+    if errors.len > 2 {
+        response.append(",\"errors\":");
+        response.append(errors);
+    }
+    response.push('}');
+    return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
+}
+
 // GraphqlExecuteRootFields assembles a GraphQL data/errors response by calling
 // one root resolver per selected field. Call GraphqlValidateOperationFields
 // first to validate schema fields and nested selection shapes. Resolver.Json
 // supplies the already projected JSON value for the field; nested projection,
 // custom input coercion, and request context remain the caller's responsibility.
-// Byte-identical repeated response fields execute once. Differing field text
-// for one response key is rejected until merged child selections are supported.
+// Byte-identical repeated response fields execute once. Use the merged-selection
+// variant when compatible repeated fields have different child selections.
 fn GraphqlExecuteRootFields<Resolver: fn(
     const u8[:], const GraphqlNode[:], const u8[:], i64, json::Node?,
 ) -> GraphqlRootFieldResult>(
@@ -11216,6 +11616,121 @@ fn graphql_route_index(
     return -1;
 }
 
+fn graphql_append_merged_validation_task(
+    selections: i64[>..]&, starts: i64[>..]&, counts: i64[>..]&, context_kinds: i64[>..]&, context_indexes: i64[>..]&,
+    nodes:      const GraphqlNode[:], field_nodes: const i64[:], context_kind: i64, context_index: i64,
+) -> bool {
+    if field_nodes.len == 0 { return false; }
+    let start = selections.len;
+    for field_node in field_nodes {
+        let nested = graphql_ast_child_kind(nodes, field_node, GraphqlNodeKind.SelectionSet);
+        if nested < 0 { return false; }
+        selections.push(nested);
+    }
+    starts.push(start);
+    counts.push(selections.len - start);
+    context_kinds.push(context_kind);
+    context_indexes.push(context_index);
+    return true;
+}
+
+fn graphql_validate_merged_selection_tree(
+    source: const u8[:], nodes: const GraphqlNode[:], selection: i64,
+    config: GeneratorConfig, operation: GraphqlOperationKind, root_type: const u8[:],
+) -> bool {
+    if selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return false; }
+    var pending_selections:      i64[>..] = [];
+    var pending_starts:          i64[>..] = [];
+    var pending_counts:          i64[>..] = [];
+    var pending_context_kinds:   i64[>..] = [];
+    var pending_context_indexes: i64[>..] = [];
+    pending_selections.push(selection);
+    pending_starts.push(0);
+    pending_counts.push(1);
+    pending_context_kinds.push(0);
+    pending_context_indexes.push(0);
+
+    var depth = 0;
+    while pending_starts.len > 0 {
+        if depth > 128 { return false; }
+        var next_selections:      i64[>..] = [];
+        var next_starts:          i64[>..] = [];
+        var next_counts:          i64[>..] = [];
+        var next_context_kinds:   i64[>..] = [];
+        var next_context_indexes: i64[>..] = [];
+        for task_index in pending_starts.len {
+            let context_kind = pending_context_kinds[task_index];
+            let context_index = pending_context_indexes[task_index];
+            let object_type = if context_kind == 0 { root_type } else if context_kind == 1 {
+                if context_index < 0 || context_index >= config.Routes.len { return false; }
+                config.Routes[context_index].Name
+            } else {
+                if context_kind != 2 || context_index < 0 || context_index >= config.Models.len { return false; }
+                config.Models[context_index].Name
+            };
+            let sanitize_model_name = context_kind == 2;
+            let route_output_type = context_kind == 1;
+            let start = pending_starts[task_index];
+            let count = pending_counts[task_index];
+            if start < 0 || count <= 0 || start + count > pending_selections.len { return false; }
+            let task_selections = pending_selections[start..start + count];
+            var conflicting_key = false;
+            var group_valid = true;
+            let visited = graphql_visit_static_selection_field_groups(
+                source, nodes, 0, task_selections, object_type, sanitize_model_name, route_output_type, conflicting_key,
+            ) { _, field_nodes =>
+                if field_nodes.len == 0 {
+                    group_valid = false;
+                    false
+                } else {
+                    let field_node = field_nodes[0];
+                    if field_node < 0 || field_node >= nodes.len || nodes[field_node].Kind != GraphqlNodeKind.Field {
+                        group_valid = false;
+                        false
+                    } else if graphql_ast_node_name(source, nodes, field_node) == "__typename" {
+                        true
+                    } else if context_kind == 0 {
+                        let route_index = graphql_route_index(source, nodes, field_node, config.Routes, operation);
+                        if route_index < 0 {
+                            group_valid = false;
+                            false
+                        } else {
+                            graphql_append_merged_validation_task(
+                                next_selections, next_starts, next_counts, next_context_kinds, next_context_indexes,
+                                nodes, field_nodes, 1, route_index,
+                            )
+                        }
+                    } else {
+                        let fields = if context_kind == 1 { config.Routes[context_index].OutputFields } else { config.Models[context_index].Fields };
+                        let field_index = graphql_descriptor_field_index(source, nodes, field_node, fields, sanitize_model_name);
+                        if field_index < 0 {
+                            group_valid = false;
+                            false
+                        } else {
+                            let field = fields[field_index];
+                            let model_index = if field.IsMap { -1 } else { FindModel(config.Models, field.Type) };
+                            if model_index < 0 { true } else {
+                                graphql_append_merged_validation_task(
+                                    next_selections, next_starts, next_counts, next_context_kinds, next_context_indexes,
+                                    nodes, field_nodes, 2, model_index,
+                                )
+                            }
+                        }
+                    }
+                }
+            };
+            if !visited || !group_valid || conflicting_key { return false; }
+        }
+        pending_selections = copy(next_selections);
+        pending_starts = copy(next_starts);
+        pending_counts = copy(next_counts);
+        pending_context_kinds = copy(next_context_kinds);
+        pending_context_indexes = copy(next_context_indexes);
+        depth++;
+    }
+    return true;
+}
+
 recursive fn graphql_validate_root_selection(
     source: const u8[:], nodes: const GraphqlNode[:], document: i64, operation_node: i64, selection: i64,
     config: GeneratorConfig, operation: GraphqlOperationKind, object_type: const u8[:], depth: i64,
@@ -11263,10 +11778,11 @@ recursive fn graphql_validate_root_selection(
 }
 
 // GraphqlValidateOperationFields checks root dispatch, known response fields,
-// fragment type conditions, and scalar/object selection shape against W2's
-// route and model descriptors. It validates supported scalar/list literals and
-// variable definition types but does not coerce supplied variable values;
-// model-typed input arguments are unsupported and rejected.
+// fragment type conditions, scalar/object selection shape, and compatible
+// response-key groups at each known object level against W2's route and model
+// descriptors. It validates supported scalar/list literals and variable
+// definition types but does not coerce supplied variable values; model-typed
+// input arguments are unsupported and rejected.
 fn GraphqlValidateOperationFields(
     source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
 ) -> bool {
@@ -11278,6 +11794,7 @@ fn GraphqlValidateOperationFields(
     if selection < 0 { return false; }
     let object_type = if operation == GraphqlOperationKind.Query { "Query" } else { "Mutation" };
     return graphql_validate_root_selection(source, nodes, 0, operation_index, selection, config, operation, object_type, 0) &&
+        graphql_validate_merged_selection_tree(source, nodes, selection, config, operation, object_type) &&
         graphql_validate_operation_directives(source, nodes, operation_index, null);
 }
 

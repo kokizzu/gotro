@@ -331,9 +331,7 @@ per-field output buffers, so it can call the object executor recursively.
 Resolver failures and malformed JSON become `null` fields with `errors` paths;
 nested error arrays are propagated with their existing absolute paths.
 Byte-identical repeated field source spans execute once; conflicting text for
-one response key fails before any resolver runs. Combining different but
-compatible child selections under one response key remains unsupported.
-Call the field validator first.
+one response key fails before any resolver runs. Call the field validator first.
 `W2.GraphqlExecuteListItems` projects a resolver-owned list from its item count.
 Its callback receives each item index and absolute response path, so object
 items can be projected recursively with `GraphqlExecuteObjectFields`. Failed
@@ -348,17 +346,33 @@ JSON is reported the same way. Call the field validator first. The callback
 still owns nested-field projection, argument coercion, application context, and
 resolver-specific behavior. Byte-identical repeated field source spans execute
 once; conflicting text for one response key is rejected before resolver calls.
-Different but compatible field selections still need full GraphQL field
-merging.
+Use the merged-selection executor below when compatible repeated fields need
+their child selections combined.
 `W2.GraphqlExecuteRootFieldsWithNestedErrors` is the buffer-based root variant.
 Its callback receives the absolute response path and per-field output buffers,
 so an object resolver can call `GraphqlExecuteObjectFields`; nested errors then
 appear in the final root response. Use this variant when executing nested
 objects. It coalesces byte-identical repeated root fields and rejects
 conflicting response-key text before calling resolvers.
+`W2.GraphqlExecuteRootFieldsWithMergedSelections` and
+`W2.GraphqlExecuteObjectFieldsWithMergedSelections` are additive variants for
+compatible repeated fields. They group fields with the same response key and
+underlying field name when their argument names and value source spans match;
+argument order does not matter. The resolver is invoked once with all field
+node indexes in that group. Pass those indexes to the object variant to merge
+child selections recursively; it verifies that the parent indexes form one
+compatible group. Runtime include/skip directives are applied before groups
+are formed. `GraphqlValidateOperationFields` checks response-key conflicts and
+merged child selections through known object levels before execution. Each
+executor also checks the group it receives before invoking that group's
+resolver. These variants require byte-identical argument value spellings and
+do not coerce custom model inputs. Call the field validator first.
 `Int` values use GraphQL's signed 32-bit range. `ID` accepts strings and JSON
-integer nodes; values above the signed 64-bit range should currently be sent
-as strings because `std/json` widens those integer tokens to floats.
+integer nodes. For raw request text, use
+`GraphqlValidateOperationFieldsWithVariablesJSON` and
+`GraphqlVariableIDText` to preserve integer tokens through `uint64`; the
+parsed-node validator cannot recover tokens above `int64` after `std/json`
+widens them to floats. Send numeric IDs beyond `uint64` as strings.
 Model-typed input arguments and custom input objects remain unsupported. The
 helpers do not return a normalized/coerced value map. The Goose HTTP handler is
 still incomplete: matching the Go handler also requires request parsing,
