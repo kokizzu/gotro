@@ -969,5 +969,72 @@ fn main() {
     assert(invalid_list_path_status.ErrorMessage == "invalid GraphQL response path");
     assert(invalid_list_path_json == "null" && invalid_list_path_errors == "[]");
 
-    print("W2 GraphQL parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
+    let graphql_http_body =
+        "{\"query\":\"query Greeting($userId: ID!) { user(id: $userId) { id } }\",\"operationName\":\"Greeting\",\"variables\":{\"userId\":18446744073709551615},\"extensions\":{\"trace\":true}}";
+    var graphql_http_request = http::Request {
+        method: "POST", target: "/graphql", minor: 1, keep_alive: true,
+        fields: "Host: example.test\r\nContent-Type: application/json; charset=utf-8\r\n", ..
+    };
+    var graphql_http_decoded = W2::GraphqlHTTPRequest { .. };
+    assert(W2::GraphqlHTTPDecodeRequest(graphql_http_request, graphql_http_body, 0, graphql_http_decoded) == 200);
+    assert(graphql_http_decoded.Query == "query Greeting($userId: ID!) { user(id: $userId) { id } }");
+    assert(graphql_http_decoded.HasOperationName && graphql_http_decoded.OperationName == "Greeting");
+    assert(graphql_http_decoded.VariablesJson == "{\"userId\":18446744073709551615}");
+    assert(graphql_http_decoded.ExtensionsJson == "{\"trace\":true}");
+
+    var graphql_http_case_request = http::Request {
+        method: "POST", target: "/graphql", minor: 1, keep_alive: true,
+        fields: "Host: example.test\r\nContent-Type: Application/JSON\r\n", ..
+    };
+    var graphql_http_case_decoded = W2::GraphqlHTTPRequest { .. };
+    assert(W2::GraphqlHTTPDecodeRequest(
+        graphql_http_case_request,
+        "{\"\\u0071uery\":\"{ hello }\",\"operationName\":null,\"variables\":null,\"extensions\":null}",
+        0,
+        graphql_http_case_decoded,
+    ) == 200);
+    assert(graphql_http_case_decoded.Query == "{ hello }");
+    assert(!graphql_http_case_decoded.HasOperationName && graphql_http_case_decoded.OperationName.len == 0);
+    assert(graphql_http_case_decoded.VariablesJson == "null" && graphql_http_case_decoded.ExtensionsJson == "null");
+
+    assert(W2::GraphqlHTTPDecodeRequest(
+        graphql_http_request,
+        "{\"query\":\"{ hello }\",\"operationName\":\"\"}",
+        -1,
+        graphql_http_case_decoded,
+    ) == 200);
+    assert(!graphql_http_case_decoded.HasOperationName && graphql_http_case_decoded.OperationName.len == 0);
+
+    var graphql_http_get_request = http::Request {
+        method: "GET", target: "/graphql", minor: 1, keep_alive: true,
+        fields: "Host: example.test\r\nContent-Type: application/json\r\n", ..
+    };
+    assert(W2::GraphqlHTTPDecodeRequest(graphql_http_get_request, "{}", 0, graphql_http_decoded) == 405);
+    var graphql_http_vendor_request = http::Request {
+        method: "POST", target: "/graphql", minor: 1, keep_alive: true,
+        fields: "Host: example.test\r\nContent-Type: application/problem+json\r\n", ..
+    };
+    assert(W2::GraphqlHTTPDecodeRequest(graphql_http_vendor_request, "{}", 0, graphql_http_decoded) == 415);
+    var graphql_http_missing_type_request = http::Request {
+        method: "POST", target: "/graphql", minor: 1, keep_alive: true,
+        fields: "Host: example.test\r\n", ..
+    };
+    assert(W2::GraphqlHTTPDecodeRequest(graphql_http_missing_type_request, "{}", 0, graphql_http_decoded) == 415);
+
+    let invalid_graphql_http_bodies = [
+        "",
+        "[]",
+        "{\"query\":\"   \"}",
+        "{\"query\":null}",
+        "{\"query\":\"{ hello }\",\"other\":true}",
+        "{\"query\":\"{ hello }\",\"variables\":[]}",
+        "{\"query\":\"{ hello }\",\"extensions\":false}",
+        "{\"query\":\"{ hello }\"} {\"query\":\"{ goodbye }\"}",
+    ];
+    for invalid_graphql_http_body in invalid_graphql_http_bodies {
+        assert(W2::GraphqlHTTPDecodeRequest(graphql_http_request, invalid_graphql_http_body, 0, graphql_http_decoded) == 400);
+    }
+    assert(W2::GraphqlHTTPDecodeRequest(graphql_http_request, "{\"query\":\"{hello}\"}", 4, graphql_http_decoded) == 413);
+
+    print("W2 GraphQL request decoding, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
 }

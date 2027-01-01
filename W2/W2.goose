@@ -10473,6 +10473,112 @@ fn GraphqlValidateOperationFieldsWithVariablesJSON(
     return graphql_validate_operation_directives(source, nodes, operation_index, variables);
 }
 
+const GRAPHQL_HTTP_DEFAULT_MAX_BODY_BYTES: i64 = 1048576;
+
+// GraphqlHTTPRequest contains the supported fields from a strict GraphQL JSON
+// POST. VariablesJson and ExtensionsJson preserve the source JSON so integer
+// IDs are not rounded through the standard JSON tree's floating-point node.
+root struct GraphqlHTTPRequest {
+    Query:            u8[>..] = [],
+    OperationName:    u8[>..] = [],
+    HasOperationName: bool,
+    VariablesJson:    u8[>..] = [],
+    ExtensionsJson:   u8[>..] = [],
+}
+
+fn graphql_http_json_key_matches(raw_key: const u8[:], wanted: const u8[:]) -> bool {
+    var encoded: u8[>..] = [];
+    encoded.push('"');
+    encoded.append(raw_key);
+    encoded.push('"');
+    var reader = json::reader(encoded);
+    var decoded: u8[>..] = [];
+    let key = json::read_string(reader, decoded);
+    return json::finish(reader) && key == wanted;
+}
+
+fn graphql_http_optional_object_json(value: const u8[:]) -> bool {
+    var nodes:   json::Node[>..] = [];
+    var decoded: u8[>..]         = [];
+    let root, parse_error = json::parse(value, nodes, decoded);
+    if parse_error.len > 0 { return false; }
+    guard root else { return false; }
+    match root.val {
+        Obj => { return true; },
+        Null => { return true; },
+        _ => { return false; },
+    }
+}
+
+// GraphqlHTTPDecodeRequest enforces the Go GraphqlHTTPHandler's POST and
+// application/json request envelope. It returns 200 with a decoded request or
+// 405, 415, 400, or 413 for the corresponding HTTP boundary failure. A zero
+// or negative body limit uses the Go handler's 1 MiB default.
+fn GraphqlHTTPDecodeRequest(
+    req:    http::Request&, body: const u8[:], max_body_bytes: i64,
+    output: GraphqlHTTPRequest&,
+) -> i64 {
+    output.Query = [];
+    output.OperationName = [];
+    output.HasOperationName = false;
+    output.VariablesJson = "{}";
+    output.ExtensionsJson = "{}";
+    if req.method != "POST" { return 405; }
+    if !http::has_type(req, "application/json") { return 415; }
+    let limit = if max_body_bytes > 0 { max_body_bytes } else { GRAPHQL_HTTP_DEFAULT_MAX_BODY_BYTES };
+    if body.len > limit { return 413; }
+
+    var reader = json::reader(body);
+    var fields_valid = true;
+    json::each_member(reader) { raw_key =>
+        json::peek(reader);
+        let value_start = reader.pos;
+        json::skip(reader);
+        let value_json = body[value_start..reader.pos];
+        if graphql_http_json_key_matches(raw_key, "query") {
+            var value_nodes:   json::Node[>..] = [];
+            var value_decoded: u8[>..]         = [];
+            let value, parse_error = json::parse(value_json, value_nodes, value_decoded);
+            if parse_error.len > 0 || !value { fields_valid = false; }
+            else {
+                match value.val {
+                    Str text => { output.Query = str(text.s); },
+                    Null => { output.Query = []; },
+                    _ => { fields_valid = false; },
+                }
+            }
+        } else if graphql_http_json_key_matches(raw_key, "operationName") {
+            var value_nodes:   json::Node[>..] = [];
+            var value_decoded: u8[>..]         = [];
+            let value, parse_error = json::parse(value_json, value_nodes, value_decoded);
+            if parse_error.len > 0 || !value { fields_valid = false; }
+            else {
+                match value.val {
+                    Str text => {
+                        output.OperationName = str(text.s);
+                        output.HasOperationName = text.s.len > 0;
+                    },
+                    Null => {
+                        output.OperationName = [];
+                        output.HasOperationName = false;
+                    },
+                    _ => { fields_valid = false; },
+                }
+            }
+        } else if graphql_http_json_key_matches(raw_key, "variables") {
+            if !graphql_http_optional_object_json(value_json) { fields_valid = false; }
+            else { output.VariablesJson = str(value_json); }
+        } else if graphql_http_json_key_matches(raw_key, "extensions") {
+            if !graphql_http_optional_object_json(value_json) { fields_valid = false; }
+            else { output.ExtensionsJson = str(value_json); }
+        } else {
+            fields_valid = false;
+        }
+    };
+    if !fields_valid || !json::finish(reader) || trim(output.Query).len == 0 { return 400; }
+    return 200;
+}
+
 // GraphqlVariableIDText converts one JSON-variable ID into the exact string
 // seen by an ID resolver. Integer values up to uint64 are formatted in decimal.
 fn GraphqlVariableIDText(variables_json: const u8[:], variable_name: const u8[:], text: u8[>..]&) -> bool {

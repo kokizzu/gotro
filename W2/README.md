@@ -236,8 +236,9 @@ response fields, fields tagged `graphql:"-"`, and duplicate output fields.
 Apply `graphql:"-"` to route input/output or model fields that must not appear
 in the Go GraphQL schema or Goose SDL; the tag does not remove them from request
 binding or API docs. Implement the named Goose handler functions in the
-application. Goose W2 generates SDL and exposes parser/field-validation helpers,
-but it does not execute GraphQL documents. Set
+application. Goose W2 generates SDL and exposes GraphQL parsing,
+field-validation, execution, and HTTP request-decoding helpers, but it does not
+yet provide the Go handler's complete HTTP execution path. Set
 `GooseSourceOptions.GraphqlResolversPath` to also generate a Go file containing
 one HTTP resolver per route. Those resolvers POST GraphQL field
 arguments as JSON to the matching Goose route and return its JSON object, so a
@@ -384,12 +385,19 @@ integer nodes. For raw request text, use
 `GraphqlVariableIDText` to preserve integer tokens through `uint64`; the
 parsed-node validator cannot recover tokens above `int64` after `std/json`
 widens them to floats. Send numeric IDs beyond `uint64` as strings.
+`W2.GraphqlHTTPDecodeRequest` accepts only POST requests with the
+`application/json` media type, rejects unknown or mistyped envelope fields and
+multiple JSON values, requires a nonempty query, and preserves raw `variables`
+and `extensions` JSON. Its body limit defaults to 1 MiB and can be overridden
+by the caller. It returns the matching 405, 415, 400, or 413 status for request
+boundary errors.
+
 The Goose HTTP handler is still incomplete: matching the Go handler also
-requires request parsing,
-body/depth limits, authorization, context-aware resolver dispatch, and
-boundary-status behavior. The current supported handler bridge remains
-`NewGraphqlHTTPHandler` with generated Go resolvers calling Goose HTTP routes
-while the native Goose execution path is built and verified.
+requires a query-depth guard, authorization, context-aware resolver dispatch,
+execution-error envelopes, and response writing. The current supported
+handler bridge remains `NewGraphqlHTTPHandler` with generated Go resolvers
+calling Goose HTTP routes while the native Goose execution path is built and
+verified.
 
 Set `GooseSourceOptions.UploadFields` by Go handler method name to carry a
 multipart field into the generated `RouteSpec`. The upload-enabled generated
