@@ -33,10 +33,74 @@ fn main() {
         "query Search($term: String!, $limit: Int = 10) { search(term: $term, limit: $limit) { ...SearchFields } } fragment SearchFields on Item { id }",
         "{ node { ... @include(if: true) { id } } }",
     ];
-    for document in valid_documents { assert(W2::GraphqlDocumentSyntaxValid(document)); }
+    for document in valid_documents {
+        assert(W2::GraphqlDocumentSyntaxValid(document));
+        let _, parsed = W2::GraphqlParseDocument(document);
+        assert(parsed);
+    }
+
+    let ast_source = "query Greeting($name: String!) { greeting: greet(name: $name) { id } }";
+    let ast, ast_ok = W2::GraphqlParseDocument(ast_source);
+    assert(ast_ok && ast.len == 10);
+    assert(ast[0].Kind == W2::GraphqlNodeKind.Document && ast[0].FirstChild == 1);
+    assert(ast[0].Start == 0 && ast[0].End == ast_source.len);
+    assert(ast[1].Kind == W2::GraphqlNodeKind.Operation);
+    assert(ast[1].Operation == W2::GraphqlOperationKind.Query);
+    assert(ast_source[ast[1].NameStart..ast[1].NameEnd] == "Greeting");
+    assert(ast[2].Kind == W2::GraphqlNodeKind.VariableDefinition && ast[2].Parent == 1);
+    assert(ast[3].Kind == W2::GraphqlNodeKind.NamedType && ast[3].NonNull);
+    assert(ast[4].Kind == W2::GraphqlNodeKind.SelectionSet);
+    assert(ast[5].Kind == W2::GraphqlNodeKind.Field && ast[5].Parent == 4);
+    assert(ast_source[ast[5].AliasStart..ast[5].AliasEnd] == "greeting");
+    assert(ast_source[ast[5].NameStart..ast[5].NameEnd] == "greet");
+    assert(ast[5].FirstChild == 6 && ast[6].NextSibling == 8);
+    assert(ast[6].Kind == W2::GraphqlNodeKind.Argument && ast[6].FirstChild == 7);
+    assert(ast[7].Kind == W2::GraphqlNodeKind.Variable);
+    assert(ast_source[ast[7].NameStart..ast[7].NameEnd] == "name");
+    assert(ast[8].Kind == W2::GraphqlNodeKind.SelectionSet && ast[8].Parent == 5);
+    assert(ast[9].Kind == W2::GraphqlNodeKind.Field && ast[9].Parent == 8);
+
+    let type_source = "query Items($ids: [ID!]!) { items(ids: $ids) }";
+    let type_ast, type_ok = W2::GraphqlParseDocument(type_source);
+    assert(type_ok && type_ast[3].Kind == W2::GraphqlNodeKind.ListType && type_ast[3].NonNull);
+    assert(type_ast[4].Kind == W2::GraphqlNodeKind.NamedType && type_ast[4].NonNull);
+    assert(type_source[type_ast[4].NameStart..type_ast[4].NameEnd] == "ID");
+
+    let value_source = "{ field(arg: [{key: [1, true, null]}]) }";
+    let value_ast, value_ok = W2::GraphqlParseDocument(value_source);
+    assert(value_ok && value_ast.len == 12);
+    assert(value_ast[4].Kind == W2::GraphqlNodeKind.Argument);
+    assert(value_ast[5].Kind == W2::GraphqlNodeKind.ListValue);
+    assert(value_ast[6].Kind == W2::GraphqlNodeKind.ObjectValue);
+    assert(value_ast[7].Kind == W2::GraphqlNodeKind.ObjectField);
+    assert(value_ast[8].Kind == W2::GraphqlNodeKind.ListValue);
+    assert(value_ast[9].Kind == W2::GraphqlNodeKind.IntValue);
+    assert(value_ast[10].Kind == W2::GraphqlNodeKind.EnumValue);
+    assert(value_ast[11].Kind == W2::GraphqlNodeKind.EnumValue);
+
+    let fragment_source = "fragment UserBits on User { id } query Find { user { ...UserBits } }";
+    let fragment_ast, fragment_ok = W2::GraphqlParseDocument(fragment_source);
+    assert(fragment_ok);
+    var saw_fragment = false;
+    var saw_spread = false;
+    for index in fragment_ast.len {
+        if fragment_ast[index].Kind == W2::GraphqlNodeKind.FragmentDefinition { saw_fragment = true; }
+        if fragment_ast[index].Kind == W2::GraphqlNodeKind.FragmentSpread { saw_spread = true; }
+    }
+    assert(saw_fragment && saw_spread);
+
+    let mutation_ast, mutation_ok = W2::GraphqlParseDocument("mutation Change { change }");
+    assert(mutation_ok && mutation_ast[1].Operation == W2::GraphqlOperationKind.Mutation);
+    let subscription_ast, subscription_ok = W2::GraphqlParseDocument("subscription Watch { changed }");
+    assert(subscription_ok && subscription_ast[1].Operation == W2::GraphqlOperationKind.Subscription);
+
     for document in ["{}", "query", "{ field } trailing", "{ field() }", "{ field(arg:) }", "fragment on User { id }", "{ ... }", "query Q($x) { field }", "query Q($x: Int = $y) { field }", "{ field { child }", "{ field(arg: [1 }"] {
         assert(!W2::GraphqlDocumentSyntaxValid(document));
+        let _, invalid_ast = W2::GraphqlParseDocument(document);
+        assert(!invalid_ast);
     }
+    let _, empty_ast = W2::GraphqlParseDocument("");
+    assert(!empty_ast);
 
     let values = "-2 0 42 -0.5 1.25e+4";
     let value_tokens, values_ok = W2::GraphqlTokenize(values);
