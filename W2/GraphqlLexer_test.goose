@@ -170,10 +170,13 @@ fn main() {
         W2::StructField { Name: "Count", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Adapter", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
     ];
-    let greet_inputs: W2::StructField[3] = [
+    let greet_inputs: W2::StructField[6] = [
         W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Limit", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Secret", Type: "string", MapKeyType: "", Tags: "graphql:\"-\"", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Names", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: true, IsMap: false },
+        W2::StructField { Name: "Enabled", Type: "bool", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "UserId", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
     ];
     let rename_fields: W2::StructField[1] = [
         W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
@@ -204,7 +207,7 @@ fn main() {
         Routes:      routes, Models: models, ThirdParties: empty_names,
     };
     let test_sdl = W2::BuildGraphqlSDL(schema);
-    assert(find(test_sdl, "greet(name: String, limit: Int): greetOut!") >= 0);
+    assert(find(test_sdl, "greet(name: String, limit: Int, names: [String], enabled: Boolean, userId: ID): greetOut!") >= 0);
     assert(find(test_sdl, "user: User") >= 0 && find(test_sdl, "adapter: String") >= 0);
     assert(find(test_sdl, "secret:") < 0 && find(test_sdl, "User {\n  userId: ID") >= 0);
 
@@ -212,6 +215,9 @@ fn main() {
         "{ greet { user { userId name } count } }",
         "{ greet { adapter } }",
         "{ greet(name: \"Ada\", limit: 5) { count } }",
+        "{ greet(name: null, limit: -2147483648, names: \"Ada\", enabled: true, userId: 5) { count } }",
+        "query Find($limit: Int!, $names: [String!]!) { greet(limit: $limit, names: $names) { count } }",
+        "query Find($userId: ID) { greet(userId: $userId) { count } }",
         "{ greet { count } }",
         "query Find { result: greet { user { ...UserFields } } } fragment UserFields on User { id: userId name }",
         "{ ... on Query { greet { ... on greetOut { user { ... on User { name } } } } } }",
@@ -229,6 +235,15 @@ fn main() {
         "{ greet(unknown: 1) { count } }",
         "{ greet(secret: \"not-exposed\") { count } }",
         "{ greet(name: \"Ada\", name: \"Grace\") { count } }",
+        "{ greet(name: 5) { count } }",
+        "{ greet(limit: \"5\") { count } }",
+        "{ greet(limit: 1.5) { count } }",
+        "{ greet(limit: 2147483648) { count } }",
+        "{ greet(names: [\"Ada\", 5]) { count } }",
+        "{ greet(enabled: \"true\") { count } }",
+        "{ greet(userId: true) { count } }",
+        "query Wrong($limit: String) { greet(limit: $limit) { count } }",
+        "{ greet(limit: $missing) { count } }",
         "{ rename { name } }",
         "mutation Change { greet { count } }",
         "{ greet { missing } }",
@@ -248,5 +263,5 @@ fn main() {
         assert(!W2::GraphqlValidateOperationFields(invalid, field_ast, operation, schema));
     }
 
-    print("W2 GraphQL parser/field validator: ok");
+    print("W2 GraphQL parser/input/field validator: ok");
 }

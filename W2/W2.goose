@@ -10134,8 +10134,93 @@ fn graphql_descriptor_field_index(
     return -1;
 }
 
+fn graphql_input_leaf_type(field: StructField) -> const u8[:] {
+    if field.IsMap || field.Type == "string" { return "String"; }
+    if field.Type == "bool" { return "Boolean"; }
+    if field.Type == "float32" || field.Type == "float64" { return "Float"; }
+    if graphql_integer_type(field.Type) {
+        if ends_with(field.Name, "Id") || ends_with(field.Name, "By") { return "ID"; }
+        return "Int";
+    }
+    return "String";
+}
+
+fn graphql_find_variable_definition(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, name: const u8[:],
+) -> i64 {
+    if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return -1; }
+    var child = nodes[operation].FirstChild;
+    var found = -1;
+    var visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return -1; }
+        if nodes[child].Kind == GraphqlNodeKind.VariableDefinition && graphql_ast_node_name(source, nodes, child) == name {
+            if found >= 0 { return -1; }
+            found = child;
+        }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    if child != -1 { return -1; }
+    return found;
+}
+
+fn graphql_variable_type_matches(
+    source: const u8[:], nodes: const GraphqlNode[:], definition: i64, field: StructField,
+    models: const ModelSpec[:], expect_list: bool,
+) -> bool {
+    if !field.IsMap && FindModel(models, field.Type) >= 0 { return false; }
+    let list_type = graphql_ast_child_kind(nodes, definition, GraphqlNodeKind.ListType);
+    let named_type = graphql_ast_child_kind(nodes, definition, GraphqlNodeKind.NamedType);
+    let actual_type = if list_type >= 0 { list_type } else { named_type };
+    if actual_type < 0 || (nodes[actual_type].Kind == GraphqlNodeKind.ListType) != expect_list { return false; }
+    let leaf_type = if expect_list { graphql_ast_child_kind(nodes, actual_type, GraphqlNodeKind.NamedType) } else { actual_type };
+    return leaf_type >= 0 && graphql_ast_node_name(source, nodes, leaf_type) == graphql_input_leaf_type(field);
+}
+
+recursive fn graphql_input_value_matches(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, value: i64,
+    field:  StructField, models: const ModelSpec[:], expect_list: bool, depth: i64,
+) -> bool {
+    if depth > 128 || value < 0 || value >= nodes.len { return false; }
+    if !field.IsMap && FindModel(models, field.Type) >= 0 { return false; }
+    let node = nodes[value];
+    if node.Kind == GraphqlNodeKind.Variable {
+        let definition = graphql_find_variable_definition(source, nodes, operation, graphql_ast_node_name(source, nodes, value));
+        return definition >= 0 && graphql_variable_type_matches(source, nodes, definition, field, models, expect_list);
+    }
+    if node.Kind == GraphqlNodeKind.EnumValue && graphql_ast_node_name(source, nodes, value) == "null" { return true; }
+    if expect_list && node.Kind == GraphqlNodeKind.ListValue {
+        var child = node.FirstChild;
+        var visited = 0;
+        while child >= 0 && visited < nodes.len {
+            if child >= nodes.len || !graphql_input_value_matches(source, nodes, operation, child, field, models, false, depth + 1) { return false; }
+            child = nodes[child].NextSibling;
+            visited++;
+        }
+        return child == -1;
+    }
+    if node.Kind == GraphqlNodeKind.ListValue { return false; }
+    let expected = graphql_input_leaf_type(field);
+    if expected == "String" { return node.Kind == GraphqlNodeKind.StringValue || node.Kind == GraphqlNodeKind.BlockStringValue; }
+    if expected == "Boolean" {
+        if node.Kind != GraphqlNodeKind.EnumValue { return false; }
+        let literal = graphql_ast_node_name(source, nodes, value);
+        return literal == "true" || literal == "false";
+    }
+    if expected == "Float" { return node.Kind == GraphqlNodeKind.IntValue || node.Kind == GraphqlNodeKind.FloatValue; }
+    if expected == "ID" { return node.Kind == GraphqlNodeKind.IntValue || node.Kind == GraphqlNodeKind.StringValue || node.Kind == GraphqlNodeKind.BlockStringValue; }
+    if expected == "Int" && node.Kind == GraphqlNodeKind.IntValue {
+        if node.Start < 0 || node.End < node.Start || node.End > source.len { return false; }
+        let value_int, valid = parse_int(source[node.Start..node.End]);
+        return valid && value_int >= -2147483648 && value_int <= 2147483647;
+    }
+    return false;
+}
+
 fn graphql_validate_route_arguments(
-    source: const u8[:], nodes: const GraphqlNode[:], field_node: i64, fields: const StructField[:],
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, field_node: i64,
+    fields: const StructField[:], models: const ModelSpec[:],
 ) -> bool {
     if field_node < 0 || field_node >= nodes.len { return false; }
     var argument = nodes[field_node].FirstChild;
@@ -10151,6 +10236,15 @@ fn graphql_validate_route_arguments(
                 if !field_graphql_hidden(field) && LowerFirstLetter(field.Name) == name { known = true; break; }
             }
             if !known { return false; }
+            var field_index = -1;
+            for index in fields.len {
+                if !field_graphql_hidden(fields[index]) && LowerFirstLetter(fields[index].Name) == name { field_index = index; break; }
+            }
+            let value_node = nodes[argument].FirstChild;
+            if field_index < 0 || value_node < 0 ||
+                !graphql_input_value_matches(
+                    source, nodes, operation, value_node, fields[field_index], models, fields[field_index].IsArray, 0,
+                ) { return false; }
             var previous = nodes[field_node].FirstChild;
             var previous_count = 0;
             while previous >= 0 && previous != argument && previous_count < nodes.len {
@@ -10232,7 +10326,7 @@ fn graphql_route_index(
 }
 
 recursive fn graphql_validate_root_selection(
-    source: const u8[:], nodes: const GraphqlNode[:], document: i64, selection: i64,
+    source: const u8[:], nodes: const GraphqlNode[:], document: i64, operation_node: i64, selection: i64,
     config: GeneratorConfig, operation: GraphqlOperationKind, object_type: const u8[:], depth: i64,
 ) -> bool {
     if depth > 128 || selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return false; }
@@ -10249,7 +10343,9 @@ recursive fn graphql_validate_root_selection(
             } else {
                 let route_index = graphql_route_index(source, nodes, child, config.Routes, operation);
                 if route_index < 0 || nested < 0 ||
-                    !graphql_validate_route_arguments(source, nodes, child, config.Routes[route_index].InputFields) { return false; }
+                    !graphql_validate_route_arguments(
+                        source, nodes, operation_node, child, config.Routes[route_index].InputFields, config.Models,
+                    ) { return false; }
                 var result_type: u8[>..] = [];
                 result_type.append(config.Routes[route_index].Name);
                 result_type.append("Out");
@@ -10262,12 +10358,12 @@ recursive fn graphql_validate_root_selection(
             let condition = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.NamedType);
             let nested = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.SelectionSet);
             if nested < 0 || !graphql_inline_type_matches(source, nodes, condition, object_type, false) { return false; }
-            if !graphql_validate_root_selection(source, nodes, document, nested, config, operation, object_type, depth + 1) { return false; }
+            if !graphql_validate_root_selection(source, nodes, document, operation_node, nested, config, operation, object_type, depth + 1) { return false; }
         } else if node.Kind == GraphqlNodeKind.FragmentSpread {
             let fragment = graphql_find_fragment(source, nodes, document, graphql_ast_node_name(source, nodes, child));
             if fragment < 0 || !graphql_fragment_type_matches(source, nodes, fragment, object_type, false) { return false; }
             let nested = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.SelectionSet);
-            if nested < 0 || !graphql_validate_root_selection(source, nodes, document, nested, config, operation, object_type, depth + 1) { return false; }
+            if nested < 0 || !graphql_validate_root_selection(source, nodes, document, operation_node, nested, config, operation, object_type, depth + 1) { return false; }
         } else { return false; }
         child = node.NextSibling;
         visited++;
@@ -10277,8 +10373,9 @@ recursive fn graphql_validate_root_selection(
 
 // GraphqlValidateOperationFields checks root dispatch, known response fields,
 // fragment type conditions, and scalar/object selection shape against W2's
-// route and model descriptors. It checks argument names and duplicates but
-// leaves argument value types and variable coercion to a later validation step.
+// route and model descriptors. It validates supported scalar/list literals and
+// variable definition types but does not coerce supplied variable values;
+// model-typed input arguments are unsupported and rejected.
 fn GraphqlValidateOperationFields(
     source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
 ) -> bool {
@@ -10289,7 +10386,7 @@ fn GraphqlValidateOperationFields(
     let selection = graphql_ast_child_kind(nodes, operation_index, GraphqlNodeKind.SelectionSet);
     if selection < 0 { return false; }
     let object_type = if operation == GraphqlOperationKind.Query { "Query" } else { "Mutation" };
-    return graphql_validate_root_selection(source, nodes, 0, selection, config, operation, object_type, 0);
+    return graphql_validate_root_selection(source, nodes, 0, operation_index, selection, config, operation, object_type, 0);
 }
 
 // GraphqlDocumentSyntaxValid checks executable-document syntax only. It does

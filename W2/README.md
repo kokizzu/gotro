@@ -299,9 +299,11 @@ variables and types, arguments, directives, fragments, and nested values.
 operation when no name was supplied. `W2.GraphqlValidateOperationFields` checks
 the selected operation's query/mutation root, known route and model response
 fields, fragment type conditions, and scalar-versus-object selection shape
-against the typed descriptors. It checks argument names and duplicates, but
-not argument value types or directives; variable coercion and execution results
-remain unimplemented. The Goose
+against the typed descriptors. It checks argument names and duplicates,
+built-in scalar/list literal types, and variable definition types against their
+argument locations. It does not coerce supplied JSON variable values or
+directives, and model-typed input arguments are not supported yet. It also does
+not build execution results. The Goose
 executor is still incomplete: matching the generated SDL also requires schema
 validation, input coercion, resolver dispatch, nested field execution, and
 GraphQL error behavior. The current supported handler bridge remains
