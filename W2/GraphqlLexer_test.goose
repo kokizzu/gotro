@@ -1156,6 +1156,64 @@ fn main() {
     ));
     assert(graphql_http_ambiguous_index == -1);
 
+    var graphql_http_ambiguous_error_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_ambiguous_error_index = -1;
+    var graphql_http_ambiguous_error_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_ambiguous_request, schema, graphql_http_ambiguous_error_nodes,
+        graphql_http_ambiguous_error_index, graphql_http_ambiguous_error_message,
+    ));
+    assert(graphql_http_ambiguous_error_index == -1);
+    assert(graphql_http_ambiguous_error_message == "operationName is required when multiple GraphQL operations are present");
+
+    var graphql_http_syntax_error_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_syntax_error_index = -1;
+    var graphql_http_syntax_error_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_invalid_request, schema, graphql_http_syntax_error_nodes,
+        graphql_http_syntax_error_index, graphql_http_syntax_error_message,
+    ));
+    assert(graphql_http_syntax_error_index == -1);
+    assert(graphql_http_syntax_error_message == "invalid GraphQL syntax");
+
+    var graphql_http_field_error_request = W2::GraphqlHTTPRequest { Query: "{ unknown }", VariablesJson: "{}", .. };
+    var graphql_http_field_error_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_field_error_index = -1;
+    var graphql_http_field_error_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_field_error_request, schema, graphql_http_field_error_nodes,
+        graphql_http_field_error_index, graphql_http_field_error_message,
+    ));
+    assert(graphql_http_field_error_index == -1);
+    assert(graphql_http_field_error_message == "GraphQL field or selection validation failed");
+
+    var graphql_http_variable_error_request = W2::GraphqlHTTPRequest {
+        Query:         "query ById($userId: ID!) { greet(userId: $userId) { count } }",
+        VariablesJson: "{\"userId\":true}", ..
+    };
+    var graphql_http_variable_error_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_variable_error_index = -1;
+    var graphql_http_variable_error_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_variable_error_request, schema, graphql_http_variable_error_nodes,
+        graphql_http_variable_error_index, graphql_http_variable_error_message,
+    ));
+    assert(graphql_http_variable_error_index == -1);
+    assert(graphql_http_variable_error_message == "GraphQL variable values do not match the operation");
+
+    var graphql_http_directive_error_request = W2::GraphqlHTTPRequest {
+        Query: "{ greet @include(if: 1) { count } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_directive_error_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_directive_error_index = -1;
+    var graphql_http_directive_error_message: u8[>..] = [];
+    assert(!W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_directive_error_request, schema, graphql_http_directive_error_nodes,
+        graphql_http_directive_error_index, graphql_http_directive_error_message,
+    ));
+    assert(graphql_http_directive_error_index == -1);
+    assert(graphql_http_directive_error_message == "GraphQL directive validation failed");
+
     let graphql_http_caller_context = W2::RequestContext { RequestId: "req-graphql-context", .. };
     let graphql_http_raw_id_variables = "{\"userId\":18446744073709551615}";
     var graphql_http_execute_request = W2::GraphqlHTTPRequest {
@@ -1260,7 +1318,10 @@ fn main() {
     assert(find(graphql_http_invalid_exec_buf, "HTTP/1.1 200 ") == 0);
     let graphql_http_invalid_exec_body_at = find(graphql_http_invalid_exec_buf, "\r\n\r\n");
     assert(graphql_http_invalid_exec_body_at >= 0);
-    assert(find(graphql_http_invalid_exec_buf[graphql_http_invalid_exec_body_at + 4..], "\"errors\"") >= 0);
+    assert(find(
+        graphql_http_invalid_exec_buf[graphql_http_invalid_exec_body_at + 4..],
+        "\"message\":\"GraphQL field or selection validation failed\"",
+    ) >= 0);
 
     var graphql_http_denied_buf: u8[>..] = [];
     var graphql_http_denied_keep_alive = true;

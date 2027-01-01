@@ -414,10 +414,11 @@ nodes have rounded them. The existing non-HTTP object executor continues to
 validate variables itself.
 `W2.GraphqlHTTPWriteErrorResponse` writes a safe public error envelope for
 earlier 405/415/400/413/403 boundary results, using the same JSON content type
-and no-store policy. The execution helper currently returns a generic GraphQL
-error message for parse or validation failures; matching Go's detailed
-`gql-go/graphql` error text and exposing one generated end-to-end route adapter
-remain open.
+and no-store policy. `W2.GraphqlHTTPSelectAndValidateOperationWithError` and
+the HTTP executor return stage-level public diagnostics for syntax, operation
+selection, field/selection, variable-value, and directive failures. Matching
+Go's detailed `gql-go/graphql` error text and exposing one generated end-to-end
+route adapter remain open.
 
 The current supported Go-side handler bridge remains `NewGraphqlHTTPHandler`
 with generated Go resolvers calling Goose HTTP routes while those remaining

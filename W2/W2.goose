@@ -10454,23 +10454,51 @@ fn graphql_exact_large_id_variable_matches(
     return found && X::AnyKind(exact) == X::AnyKindUInt;
 }
 
-// GraphqlValidateOperationFieldsWithVariablesJSON validates a raw JSON variables
-// object with exact signed/unsigned integer tokens. It avoids the standard
-// json::Node parser's f64 fallback for integer ID values above the signed i64 range.
+// graphql_validate_operation_fields_with_variables_json validates raw JSON
+// variables with exact integer tokens and reports which stage rejected them.
+// The JSON-node parser still rounds wide IDs; exactVariables keeps those values
+// available to ID checks.
+fn graphql_validate_operation_fields_with_variables_json(
+    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64,
+    config: GeneratorConfig, variables_json: const u8[:],
+) -> bool, u8[>..] {
+    var error_message:  u8[>..]         = [];
+    var variable_nodes: json::Node[>..] = [];
+    var decoded:        u8[>..]         = [];
+    let variables, parse_error = json::parse(variables_json, variable_nodes, decoded);
+    if parse_error.len > 0 {
+        error_message.append("GraphQL variables JSON is invalid");
+        return false, error_message;
+    }
+    let exact_variables, exact_valid = X::AnyFromJsonExact(variables_json);
+    if !exact_valid {
+        error_message.append("GraphQL variables JSON is invalid");
+        return false, error_message;
+    }
+    if !graphql_validate_operation_field_shapes(source, nodes, operation_index, config) {
+        error_message.append("GraphQL field or selection validation failed");
+        return false, error_message;
+    }
+    if !graphql_validate_operation_variables(source, nodes, operation_index, variables, exact_variables, true, config.Models) {
+        error_message.append("GraphQL variable values do not match the operation");
+        return false, error_message;
+    }
+    if !graphql_validate_operation_directives(source, nodes, operation_index, variables) {
+        error_message.append("GraphQL directive validation failed");
+        return false, error_message;
+    }
+    return true, error_message;
+}
+
+// GraphqlValidateOperationFieldsWithVariablesJSON validates a raw JSON
+// variables object with exact signed/unsigned integer tokens. It avoids the
+// standard json::Node parser's f64 fallback for integer ID values above i64.
 fn GraphqlValidateOperationFieldsWithVariablesJSON(
     source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64,
     config: GeneratorConfig, variables_json: const u8[:],
 ) -> bool {
-    var variable_nodes: json::Node[>..] = [];
-    var decoded:        u8[>..]         = [];
-    let variables, parse_error = json::parse(variables_json, variable_nodes, decoded);
-    if parse_error.len > 0 { return false; }
-    let exact_variables, exact_valid = X::AnyFromJsonExact(variables_json);
-    if !exact_valid || !GraphqlValidateOperationFields(source, nodes, operation_index, config) ||
-        !graphql_validate_operation_variables(source, nodes, operation_index, variables, exact_variables, true, config.Models) {
-        return false;
-    }
-    return graphql_validate_operation_directives(source, nodes, operation_index, variables);
+    let valid, _ = graphql_validate_operation_fields_with_variables_json(source, nodes, operation_index, config, variables_json);
+    return valid;
 }
 
 const GRAPHQL_HTTP_DEFAULT_MAX_BODY_BYTES:    i64 = 1048576;
@@ -10652,6 +10680,77 @@ fn GraphqlHTTPAuthorizeRequest<Authorize: fn(
     return 200;
 }
 
+fn graphql_http_document_operation_count(nodes: const GraphqlNode[:]) -> i64 {
+    if nodes.len == 0 || nodes[0].Kind != GraphqlNodeKind.Document { return -1; }
+    var operation_count = 0;
+    var child = nodes[0].FirstChild;
+    var visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return -1; }
+        if nodes[child].Kind == GraphqlNodeKind.Operation { operation_count++; }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    if child != -1 { return -1; }
+    return operation_count;
+}
+
+// graphql_http_select_and_validate_operation returns a validated document tree
+// or a public stage-level diagnostic. The operation index is -1 on failure.
+fn graphql_http_select_and_validate_operation(
+    request: const GraphqlHTTPRequest&,
+    config:  GeneratorConfig,
+) -> GraphqlNode[>..], i64, u8[>..], bool {
+    let parsed_nodes, parsed = GraphqlParseDocument(request.Query);
+    if !parsed {
+        return [], -1, "invalid GraphQL syntax", false;
+    }
+    let selected_operation, selected = GraphqlSelectOperation(
+        request.Query, parsed_nodes, request.OperationName, request.HasOperationName,
+    );
+    if !selected {
+        let operation_count = graphql_http_document_operation_count(parsed_nodes);
+        if request.HasOperationName {
+            return [], -1, "requested GraphQL operation was not found or is ambiguous", false;
+        } else if operation_count == 0 {
+            return [], -1, "GraphQL document contains no operation", false;
+        } else if operation_count > 1 {
+            return [], -1, "operationName is required when multiple GraphQL operations are present", false;
+        } else {
+            return [], -1, "GraphQL operation selection failed", false;
+        }
+    }
+    let valid, validation_error = graphql_validate_operation_fields_with_variables_json(
+        request.Query, parsed_nodes, selected_operation, config, request.VariablesJson,
+    );
+    if !valid { return [], -1, validation_error, false; }
+    return parsed_nodes, selected_operation, [], true;
+}
+
+// GraphqlHTTPSelectAndValidateOperationWithError reports a stage-level public
+// diagnostic for syntax, operation selection, field/selection, variable, or
+// directive failures. The operation index remains -1 unless all checks pass.
+fn GraphqlHTTPSelectAndValidateOperationWithError(
+    request:         const GraphqlHTTPRequest&,
+    config:          GeneratorConfig,
+    nodes:           GraphqlNode[>..]&,
+    operation_index: i64&,
+    error_message:   u8[>..]&,
+) -> bool {
+    operation_index = -1;
+    let parsed_nodes, selected_operation, validation_error, valid =
+        graphql_http_select_and_validate_operation(request, config);
+    if !valid {
+        nodes = copy(parsed_nodes);
+        error_message = copy(validation_error);
+        return false;
+    }
+    nodes = copy(parsed_nodes);
+    operation_index = selected_operation;
+    error_message = [];
+    return true;
+}
+
 // GraphqlHTTPSelectAndValidateOperation parses and validates a decoded request
 // after GraphqlHTTPAuthorizeRequest succeeds. The operation index remains -1
 // unless syntax, selection, field shapes, variables, and directives all pass.
@@ -10661,20 +10760,8 @@ fn GraphqlHTTPSelectAndValidateOperation(
     nodes:           GraphqlNode[>..]&,
     operation_index: i64&,
 ) -> bool {
-    operation_index = -1;
-    let parsed_nodes, parsed = GraphqlParseDocument(request.Query);
-    if !parsed { return false; }
-    let selected_operation, selected = GraphqlSelectOperation(
-        request.Query, parsed_nodes, request.OperationName, request.HasOperationName,
-    );
-    if !selected || !GraphqlValidateOperationFieldsWithVariablesJSON(
-        request.Query, parsed_nodes, selected_operation, config, request.VariablesJson,
-    ) {
-        return false;
-    }
-    nodes = copy(parsed_nodes);
-    operation_index = selected_operation;
-    return true;
+    var error_message: u8[>..] = [];
+    return GraphqlHTTPSelectAndValidateOperationWithError(request, config, nodes, operation_index, error_message);
 }
 
 // GraphqlVariableIDText converts one JSON-variable ID into the exact string
@@ -11853,8 +11940,9 @@ fn GraphqlHTTPExecuteAuthorizedRequest<Resolver: fn(
 ) -> bool {
     var nodes: GraphqlNode[>..] = [];
     var operation_index = -1;
-    if !GraphqlHTTPSelectAndValidateOperation(request, config, nodes, operation_index) {
-        GraphqlHTTPWriteErrorResponse(out, 200, "invalid GraphQL operation");
+    var error_message: u8[>..] = [];
+    if !GraphqlHTTPSelectAndValidateOperationWithError(request, config, nodes, operation_index, error_message) {
+        GraphqlHTTPWriteErrorResponse(out, 200, error_message);
         return false;
     }
 
@@ -12288,7 +12376,7 @@ recursive fn graphql_validate_root_selection(
 // descriptors. It validates built-in scalar/list literals and nested model
 // input object literals, and checks variable definition types at their input
 // locations. It does not coerce supplied variable values.
-fn GraphqlValidateOperationFields(
+fn graphql_validate_operation_field_shapes(
     source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
 ) -> bool {
     if nodes.len == 0 || nodes[0].Kind != GraphqlNodeKind.Document ||
@@ -12299,7 +12387,13 @@ fn GraphqlValidateOperationFields(
     if selection < 0 { return false; }
     let object_type = if operation == GraphqlOperationKind.Query { "Query" } else { "Mutation" };
     return graphql_validate_root_selection(source, nodes, 0, operation_index, selection, config, operation, object_type, 0) &&
-        graphql_validate_merged_selection_tree(source, nodes, selection, config, operation, object_type) &&
+        graphql_validate_merged_selection_tree(source, nodes, selection, config, operation, object_type);
+}
+
+fn GraphqlValidateOperationFields(
+    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
+) -> bool {
+    return graphql_validate_operation_field_shapes(source, nodes, operation_index, config) &&
         graphql_validate_operation_directives(source, nodes, operation_index, null);
 }
 
