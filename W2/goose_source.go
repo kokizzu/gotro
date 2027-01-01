@@ -442,7 +442,10 @@ func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache m
 		return model, nil
 	}
 	if visiting[modelName] {
-		return nil, fmt.Errorf("nested model cycle at %s is not representable in Goose", modelName)
+		// A recursive value cannot be embedded by value in a finite Goose struct.
+		// The caller turns this edge into X::Any, which keeps the JSON subtree
+		// dynamic while allowing the surrounding model graph to be generated.
+		return &gooseInputModel{isAny: true}, nil
 	}
 	if models == nil || len(models.fieldsByModel[modelName]) == 0 {
 		return nil, fmt.Errorf("nested Go model %s was not found in the scanned model path", modelName)

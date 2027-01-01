@@ -562,6 +562,63 @@ fn BindEchoDynamicInput(req: const http::Request&, body: const u8[:], out: EchoD
     return true;
 }
 
+struct RecursiveEchoGooseModel_rqAuth_Node {
+    Value: const u8[:],
+    Child: X::Any,
+}
+
+root struct RecursiveEchoGooseInput {
+    Node: RecursiveEchoGooseModel_rqAuth_Node,
+}
+
+fn BindRecursiveEchoGooseModel_rqAuth_NodePatch(node: json::Node?, out: RecursiveEchoGooseModel_rqAuth_Node&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    let model_field_0 = W2::StructField { Name: "Value", Type: "string", MapKeyType: "", Tags: "json:\"value\"", Comment: "", IsArray: false, IsMap: false };
+    let model_value_node_0 = W2::RequestModelScalarFieldNode(node, model_field_0);
+    if model_value_node_0 && !W2::RequestModelFieldIsNull(node, model_field_0) {
+        let model_value_0, model_ok_0 = W2::RequestModelStringView(node, model_field_0);
+        if !model_ok_0 { return false; }
+        out.Value = model_value_0;
+    }
+    let model_field_1 = W2::StructField { Name: "Child", Type: "rqAuth.Node", MapKeyType: "", Tags: "json:\"child\"", Comment: "", IsArray: false, IsMap: false };
+    var any_value_1 = X::AnyInvalid();
+    var any_valid_1 = true;
+    var any_found_1 = false;
+    let any_ok_1, _ = W2::RequestModelEachFieldObject(node, model_field_1) { any_node_1 =>
+        match any_node_1.val {
+            Null => {},
+            Obj => {
+                any_found_1 = true;
+                let parsed_any_value_1, any_node_ok_1 = X::AnyFromJsonNode(any_node_1);
+                if any_node_ok_1 { any_value_1 = copy(parsed_any_value_1); } else { any_valid_1 = false; }
+            },
+            _ => { any_valid_1 = false; },
+        }
+    };
+    if !any_ok_1 || !any_valid_1 { return false; }
+    if any_found_1 { out.Child = copy(any_value_1); }
+    return true;
+}
+
+fn BindRecursiveEchoInput(
+    req: const http::Request&, body: const u8[:], out: RecursiveEchoGooseInput&, storage: W2::ParsedRequestInput&,
+) -> bool {
+    out.Node = RecursiveEchoGooseModel_rqAuth_Node { .. };
+    if !W2::ParseRequestInput(req, body, storage) { return false; }
+    let field_0 = W2::StructField { Name: "Node", Type: "rqAuth.Node", MapKeyType: "", Tags: "json:\"node\"", Comment: "", IsArray: false, IsMap: false };
+    if W2::RequestFieldPresent(req, storage, field_0) {
+        var nested_value_0 = copy(out.Node);
+        var valid_0 = true;
+        let nested_ok_0, nested_present_0 = W2::RequestFieldEachFieldObject(storage, field_0) { nested_node_0 =>
+            if !BindRecursiveEchoGooseModel_rqAuth_NodePatch(nested_node_0, nested_value_0) { valid_0 = false; }
+        };
+        if !nested_ok_0 || !nested_present_0 || !valid_0 { return false; }
+        out.Node = copy(nested_value_0);
+    }
+    return true;
+}
+
 fn main() {
     let request, status = http::parse("POST /api/echo/7/from-path?userId=8&slug=query&count=3&enabled=false HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(status == 200);
@@ -900,5 +957,23 @@ fn main() {
     var null_dynamic_storage = W2::ParsedRequestInput { .. };
     assert(BindEchoDynamicInput(dynamic_request, "{\"profile\":null}", null_dynamic_input, null_dynamic_storage));
     assert(null_dynamic_input.Profile.Name == "" && X::AnyKind(null_dynamic_input.Profile.Preferences) == X::AnyKindInvalid);
+
+    let recursive_request, recursive_status = http::parse("POST /api/echo HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
+    assert(recursive_status == 200);
+    var recursive_input = RecursiveEchoGooseInput { .. };
+    var recursive_storage = W2::ParsedRequestInput { .. };
+    assert(BindRecursiveEchoInput(
+        recursive_request,
+        "{\"node\":{\"value\":\"root\",\"child\":{\"value\":\"leaf\",\"child\":{\"value\":\"deep\"}}}}",
+        recursive_input, recursive_storage,
+    ));
+    assert(recursive_input.Node.Value == "root");
+    let recursive_child_value, recursive_child_found = X::AnyMapGetString(recursive_input.Node.Child, "value");
+    let recursive_child_text, recursive_child_text_ok = X::AnyAsString(recursive_child_value);
+    let recursive_grandchild, recursive_grandchild_found = X::AnyMapGetString(recursive_input.Node.Child, "child");
+    let recursive_grandchild_value, recursive_grandchild_value_found = X::AnyMapGetString(recursive_grandchild, "value");
+    let recursive_grandchild_text, recursive_grandchild_text_ok = X::AnyAsString(recursive_grandchild_value);
+    assert(recursive_child_found && recursive_child_text_ok && recursive_child_text == "leaf");
+    assert(recursive_grandchild_found && recursive_grandchild_value_found && recursive_grandchild_text_ok && recursive_grandchild_text == "deep");
     print("Gotro Goose W2 generated input binding tests: ok");
 }

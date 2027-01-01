@@ -367,6 +367,37 @@ func TestGooseInputBindingsUseAnyForNestedMultiResizableModel(t *testing.T) {
 	}
 }
 
+func TestGooseInputBindingsUseAnyForRecursiveModelGraph(t *testing.T) {
+	bindings, err := gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:  M.SS{"Echo": "dAuth"},
+		methodsPathMap: M.SS{"Echo": "/echo"},
+		methodsUrlMap:  map[string][]string{},
+		inputFieldsByMethod: map[string][]StructField{
+			"Echo": {{Name: "Node", Type: "rqAuth.Node", Tags: `json:"node"`}},
+		},
+		models: &ModelArgs{fieldsByModel: map[string][]StructField{
+			"rqAuth.Node": {
+				{Name: "Value", Type: "string", Tags: `json:"value"`},
+				{Name: "Child", Type: "rqAuth.Node", IsPointer: true, Tags: `json:"child"`},
+			},
+		}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err != nil {
+		t.Fatalf("recursive Goose model should use a dynamic binding fallback: %v", err)
+	}
+	for _, want := range []string{
+		"root struct EchoGooseInput",
+		"Node: EchoGooseModel_rqAuth_Node",
+		"Child: X::Any",
+		"X::AnyFromJsonNode",
+		"W2::RequestModelEachFieldObject(node, model_field_1)",
+	} {
+		if !strings.Contains(bindings, want) {
+			t.Errorf("recursive Goose model binding missing %q:\n%s", want, bindings)
+		}
+	}
+}
+
 func TestGenerateFiberCliApiDocsAndGraphql(t *testing.T) {
 	tmp := t.TempDir()
 	domainDir := filepath.Join(tmp, "domain")

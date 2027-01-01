@@ -54,6 +54,55 @@ fn graphql_test_visit_root_fields(
     };
 }
 
+fn graphql_test_recursive_model_schema() {
+    let node_fields: W2::StructField[2] = [
+        W2::StructField { Name: "Value", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Child", Type: "rqAuth.Node", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+    ];
+    let input_fields: W2::StructField[1] = [
+        W2::StructField { Name: "Node", Type: "rqAuth.Node", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+    ];
+    let output_fields: W2::StructField[1] = [
+        W2::StructField { Name: "Node", Type: "rqAuth.Node", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+    ];
+    let no_errors: W2::ErrorSpec[0] = [];
+    var no_names: const u8[:][>..] = [];
+    let routes: W2::RouteSpec[1] = [
+        W2::RouteSpec {
+            Name:        "echo", Method: "POST", Path: "/echo", Handler: "Echo", UploadField: "",
+            InputFields: input_fields, OutputFields: output_fields,
+            Reads:       no_names, Writes: no_names, Statistics: no_names, Dependencies: no_names, Errors: no_errors,
+        },
+    ];
+    let models: W2::ModelSpec[1] = [
+        W2::ModelSpec { Name: "rqAuth.Node", Fields: node_fields },
+    ];
+    let config = W2::GeneratorConfig {
+        ProjectName: "recursive-graphql-test", ApiPrefix: "/api", GooseImportPath: "", UpdatedAt: 0, Port: 8080,
+        Routes:      routes, Models: models, ThirdParties: no_names,
+    };
+    let sdl = W2::BuildGraphqlSDL(config);
+    assert(find(sdl, "input rqAuth_NodeInput {\n  value: String\n  child: rqAuth_NodeInput\n}") >= 0);
+    assert(find(sdl, "type rqAuth_Node {\n  value: String\n  child: rqAuth_Node\n}") >= 0);
+
+    let nested_source = "{ echo(node: { value: \"root\", child: { value: \"leaf\" } }) { node { value child { value } } } }";
+    let nested_nodes, nested_parsed = W2::GraphqlParseDocument(nested_source);
+    assert(nested_parsed);
+    let nested_operation, nested_selected = W2::GraphqlSelectOperation(nested_source, nested_nodes, "", false);
+    assert(nested_selected);
+    assert(W2::GraphqlValidateOperationFields(nested_source, nested_nodes, nested_operation, config));
+
+    let variables_query = "query Recursive($node: rqAuth_NodeInput!) { echo(node: $node) { node { value child { value } } } }";
+    assert(graphql_test_variables_json_valid(
+        variables_query, config,
+        "{\"node\":{\"value\":\"root\",\"child\":{\"value\":\"leaf\"}}}",
+    ));
+    assert(!graphql_test_variables_json_valid(
+        variables_query, config,
+        "{\"node\":{\"value\":\"root\",\"child\":{\"value\":7}}}",
+    ));
+}
+
 root struct GraphqlHTTPHandleTestState {
     Allowed:        bool,
     AuthorizeCalls: i64,
@@ -100,6 +149,7 @@ fn graphql_http_handle_resolver(
 }
 
 fn main() {
+    graphql_test_recursive_model_schema();
     let operation = "# header\nquery Greeting($name: String!,) { greet(name: $name,) }";
     let tokens, operation_ok = W2::GraphqlTokenize(operation);
     assert(operation_ok);

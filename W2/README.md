@@ -255,7 +255,12 @@ Model-typed route arguments use distinct `ModelInput` object types in both
 generators; nested fields refer to matching input types. The Go schema uses
 gql-go input objects, and Goose emits the same SDL shape. Model input fields
 tagged `graphql:"-"` and the W2 `Adapter` field are omitted from these input
-types. Goose's generated route bindings currently reject recursive model graphs.
+types. Recursive model graphs keep their recursive SDL and GraphQL input/output
+validation shape. Generated Goose input bindings keep finite paths typed and
+use `X::Any` when a recursive or resizable branch cannot fit a finite by-value
+struct layout; application code that consumes that branch reads it from the
+dynamic value. Validation bounds recursive model input and output selections to
+128 levels.
 
 For example, adapt a generated resolver to a GraphQL field with
 `Resolve: func(p graphql.ResolveParams) (any, error) { return resolvers["Login"](p.Context, p.Args) }`.
