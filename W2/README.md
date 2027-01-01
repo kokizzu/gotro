@@ -324,8 +324,13 @@ per-field output buffers, so it can call the object executor recursively.
 Resolver failures and malformed JSON become `null` fields with `errors` paths;
 nested error arrays are propagated with their existing absolute paths. The
 object executor rejects duplicate response keys before invoking any resolver.
-Call the field validator first. List projection remains pending; use the root
-variant below to aggregate nested errors.
+Call the field validator first.
+`W2.GraphqlExecuteListItems` projects a resolver-owned list from its item count.
+Its callback receives each item index and absolute response path, so object
+items can be projected recursively with `GraphqlExecuteObjectFields`. Failed
+items become `null`, and item or nested-field errors retain numeric list indexes
+in their paths. Negative item counts and invalid path prefixes fail before
+calling the resolver.
 `W2.GraphqlExecuteRootFields` uses a typed resolver callback to invoke each
 selected root field and assemble a compact GraphQL `data` response. A resolver
 returns one complete JSON value or an error; errors produce `null` for that
@@ -345,9 +350,8 @@ as strings because `std/json` widens those integer tokens to floats.
 Model-typed input arguments and custom input objects remain unsupported. The
 helpers do not return a normalized/coerced value map. The Goose HTTP handler is
 still incomplete: matching the Go handler also requires request parsing,
-body/depth limits, authorization, context-aware resolver dispatch, list
-projection, and boundary-status behavior. The current supported handler bridge
-remains
+body/depth limits, authorization, context-aware resolver dispatch, and
+boundary-status behavior. The current supported handler bridge remains
 `NewGraphqlHTTPHandler` with generated Go resolvers calling Goose HTTP routes
 while the native Goose execution path is built and verified.
 

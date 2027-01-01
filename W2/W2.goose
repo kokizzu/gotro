@@ -10648,6 +10648,22 @@ fn graphql_append_response_path(path: u8[>..]&, path_prefix: const u8[:], respon
     return true;
 }
 
+fn graphql_append_response_path_index(path: u8[>..]&, path_prefix: const u8[:], index: i64) -> bool {
+    if !graphql_json_array_value_valid(path_prefix) { return false; }
+    path.append(path_prefix[..path_prefix.len - 1]);
+    var has_prefix_items = false;
+    for byte in path_prefix[1..path_prefix.len - 1] {
+        if byte != ' ' && byte != '\t' && byte != '\r' && byte != '\n' {
+            has_prefix_items = true;
+            break;
+        }
+    }
+    if has_prefix_items { path.push(','); }
+    path.append(X::ToJson(index));
+    path.push(']');
+    return true;
+}
+
 fn graphql_append_nested_execution_errors(errors: u8[>..]&, nested_errors: const u8[:]) -> bool {
     if nested_errors.len == 0 || nested_errors == "[]" { return true; }
     if !graphql_json_array_value_valid(nested_errors) { return false; }
@@ -10748,6 +10764,60 @@ fn GraphqlExecuteObjectFields<Resolver: fn(
         return GraphqlResolverStatus { ErrorMessage: "invalid GraphQL object selection", HasError: true };
     }
     object_json.push('}');
+    errors_json.push(']');
+    return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
+}
+
+// GraphqlExecuteListItems projects a resolver-owned list by calling Resolver
+// once for each item index. path_prefix is the response path to the list field;
+// each callback receives that path plus its numeric item index and can invoke
+// GraphqlExecuteObjectFields to project object items. Resolver failures become
+// null items with indexed errors, and valid nested error arrays are propagated.
+// Call GraphqlValidateOperationFields first. Negative counts and invalid paths
+// return null and an empty error array without invoking the callback.
+fn GraphqlExecuteListItems<Resolver: fn(
+    i64, const u8[:], u8[>..]&, u8[>..]&,
+) -> GraphqlResolverStatus>(
+    item_count: i64, path_prefix: const u8[:], list_json: u8[>..]&, errors_json: u8[>..]&,
+) -> GraphqlResolverStatus {
+    list_json = [];
+    errors_json = [];
+    if item_count < 0 || !graphql_json_array_value_valid(path_prefix) {
+        list_json.append("null");
+        errors_json.append("[]");
+        let message = if item_count < 0 { "invalid GraphQL list item count" } else { "invalid GraphQL response path" };
+        return GraphqlResolverStatus { ErrorMessage: message, HasError: true };
+    }
+
+    list_json.push('[');
+    errors_json.push('[');
+    for item_index in item_count {
+        if item_index > 0 { list_json.push(','); }
+        var item_path: u8[>..] = [];
+        let path_valid = graphql_append_response_path_index(item_path, path_prefix, item_index);
+        assert(path_valid);
+
+        var item_json:   u8[>..] = [];
+        var item_errors: u8[>..] = [];
+        let result = Resolver(item_index, item_path, item_json, item_errors);
+        let message = if result.ErrorMessage.len == 0 { "GraphQL resolver failed" } else { result.ErrorMessage };
+        if result.HasError {
+            list_json.append("null");
+            graphql_append_object_execution_error(errors_json, message, item_path);
+        } else if !graphql_root_json_value_valid(item_json) {
+            list_json.append("null");
+            graphql_append_object_execution_error(errors_json, "resolver returned invalid JSON", item_path);
+        } else if item_errors.len > 0 && !graphql_json_array_value_valid(item_errors) {
+            list_json.append("null");
+            graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", item_path);
+        } else if item_errors.len > 2 && !graphql_append_nested_execution_errors(errors_json, item_errors) {
+            list_json.append("null");
+            graphql_append_object_execution_error(errors_json, "resolver returned invalid nested errors", item_path);
+        } else {
+            list_json.append(item_json);
+        }
+    }
+    list_json.push(']');
     errors_json.push(']');
     return GraphqlResolverStatus { ErrorMessage: "", HasError: false };
 }

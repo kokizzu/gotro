@@ -672,5 +672,79 @@ fn main() {
     assert(invalid_path_executed.ErrorMessage == "invalid GraphQL response path");
     assert(invalid_path_json == "null" && invalid_path_errors == "[]");
 
-    print("W2 GraphQL parser/input/field/variable/directive validation, visitors, and root/object execution: ok");
+    let list_source = "query ListItems { users { id name } }";
+    let list_nodes, list_parsed = W2::GraphqlParseDocument(list_source);
+    assert(list_parsed);
+    let list_operation, list_selected = W2::GraphqlSelectOperation(list_source, list_nodes, "", false);
+    assert(list_selected);
+    var list_response: u8[>..] = [];
+    let list_status = W2::GraphqlExecuteRootFieldsWithNestedErrors(list_source, list_nodes, list_operation, null, list_response) { source, nodes, response_key, field_index, variables, path, field_json, field_errors =>
+        assert(response_key == "users" && path == "[\"users\"]");
+        var list_selection = -1;
+        for node_index in nodes.len {
+            if nodes[node_index].Kind == W2::GraphqlNodeKind.SelectionSet && nodes[node_index].Parent == field_index {
+                list_selection = node_index;
+                break;
+            }
+        }
+        assert(list_selection >= 0);
+        let list_result = W2::GraphqlExecuteListItems(2, path, field_json, field_errors) { item_index, item_path, item_json, item_errors =>
+            let expected_item_path = if item_index == 0 { "[\"users\",0]" } else { "[\"users\",1]" };
+            assert(item_path == expected_item_path);
+            let item_result = W2::GraphqlExecuteObjectFields(source, nodes, list_operation, list_selection, "User", variables, item_path, item_json, item_errors) { item_source, item_nodes, item_key, item_field, item_variables, item_field_path, item_field_json, item_field_errors =>
+                if item_key == "id" {
+                    item_field_json.append(X::ToJson(item_index + 1));
+                    item_field_errors.append("[]");
+                    W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+                } else if item_index == 0 {
+                    item_field_json.append("\"Ada\"");
+                    item_field_errors.append("[]");
+                    W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+                } else {
+                    assert(item_key == "name" && item_field_path == "[\"users\",1,\"name\"]");
+                    W2::GraphqlResolverStatus { ErrorMessage: "name unavailable", HasError: true }
+                }
+            };
+            assert(!item_result.HasError);
+            W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+        };
+        assert(!list_result.HasError);
+        W2::GraphqlResolverStatus { ErrorMessage: "", HasError: false }
+    };
+    assert(!list_status.HasError);
+    assert(list_response == "{\"data\":{\"users\":[{\"id\":1,\"name\":\"Ada\"},{\"id\":2,\"name\":null}]},\"errors\":[{\"message\":\"name unavailable\",\"path\":[\"users\",1,\"name\"]}]}");
+
+    var empty_list_json:   u8[>..] = [];
+    var empty_list_errors: u8[>..] = [];
+    var empty_list_calls = 0;
+    let empty_list_status = W2::GraphqlExecuteListItems(0, "[\"users\"]", empty_list_json, empty_list_errors) { item_index, item_path, item_json, item_errors =>
+        empty_list_calls++;
+        W2::GraphqlResolverStatus { ErrorMessage: "unexpected list callback", HasError: true }
+    };
+    assert(!empty_list_status.HasError && empty_list_calls == 0);
+    assert(empty_list_json == "[]" && empty_list_errors == "[]");
+
+    var invalid_list_json:   u8[>..] = [];
+    var invalid_list_errors: u8[>..] = [];
+    var invalid_list_calls = 0;
+    let invalid_list_status = W2::GraphqlExecuteListItems(-1, "[]", invalid_list_json, invalid_list_errors) { item_index, item_path, item_json, item_errors =>
+        invalid_list_calls++;
+        W2::GraphqlResolverStatus { ErrorMessage: "unexpected list callback", HasError: true }
+    };
+    assert(invalid_list_status.HasError && invalid_list_calls == 0);
+    assert(invalid_list_status.ErrorMessage == "invalid GraphQL list item count");
+    assert(invalid_list_json == "null" && invalid_list_errors == "[]");
+
+    var invalid_list_path_json:   u8[>..] = [];
+    var invalid_list_path_errors: u8[>..] = [];
+    var invalid_list_path_calls = 0;
+    let invalid_list_path_status = W2::GraphqlExecuteListItems(1, "{}", invalid_list_path_json, invalid_list_path_errors) { item_index, item_path, item_json, item_errors =>
+        invalid_list_path_calls++;
+        W2::GraphqlResolverStatus { ErrorMessage: "unexpected list callback", HasError: true }
+    };
+    assert(invalid_list_path_status.HasError && invalid_list_path_calls == 0);
+    assert(invalid_list_path_status.ErrorMessage == "invalid GraphQL response path");
+    assert(invalid_list_path_json == "null" && invalid_list_path_errors == "[]");
+
+    print("W2 GraphQL parser/input/field/variable/directive validation, visitors, and root/object/list execution: ok");
 }
