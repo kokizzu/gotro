@@ -10345,6 +10345,111 @@ fn graphql_variable_type_matches(
     return leaf_type >= 0 && graphql_ast_node_name(source, nodes, leaf_type) == graphql_input_leaf_type(field);
 }
 
+fn graphql_directive_boolean_value_matches(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, value: i64,
+) -> bool {
+    if value < 0 || value >= nodes.len { return false; }
+    if nodes[value].Kind == GraphqlNodeKind.EnumValue {
+        let literal = graphql_ast_node_name(source, nodes, value);
+        return literal == "true" || literal == "false";
+    }
+    if nodes[value].Kind != GraphqlNodeKind.Variable { return false; }
+    let definition = graphql_find_variable_definition(source, nodes, operation, graphql_ast_node_name(source, nodes, value));
+    if definition < 0 { return false; }
+    let type_node = graphql_variable_type_node(nodes, definition);
+    if type_node < 0 || nodes[type_node].Kind != GraphqlNodeKind.NamedType ||
+        graphql_ast_node_name(source, nodes, type_node) != "Boolean" { return false; }
+    let default_node = graphql_variable_default_node(nodes, definition);
+    if default_node >= 0 && !graphql_ast_value_matches_type(source, nodes, type_node, default_node, 0) { return false; }
+    if nodes[type_node].NonNull { return true; }
+    return default_node >= 0 &&
+        !(nodes[default_node].Kind == GraphqlNodeKind.EnumValue && graphql_ast_node_name(source, nodes, default_node) == "null");
+}
+
+fn graphql_validate_boolean_directive(
+    source:    const u8[:], nodes: const GraphqlNode[:], operation: i64, directive: i64,
+    variables: json::Node?,
+) -> bool {
+    if directive < 0 || directive >= nodes.len || nodes[directive].Kind != GraphqlNodeKind.Directive { return false; }
+    let name = graphql_ast_node_name(source, nodes, directive);
+    if name != "include" && name != "skip" { return false; }
+    let parent = nodes[directive].Parent;
+    if parent < 0 || parent >= nodes.len ||
+        (nodes[parent].Kind != GraphqlNodeKind.Field && nodes[parent].Kind != GraphqlNodeKind.FragmentSpread &&
+            nodes[parent].Kind != GraphqlNodeKind.InlineFragment) { return false; }
+    var sibling = nodes[parent].FirstChild;
+    var sibling_count = 0;
+    while sibling >= 0 && sibling_count < nodes.len {
+        if sibling >= nodes.len { return false; }
+        if sibling != directive && nodes[sibling].Kind == GraphqlNodeKind.Directive &&
+            graphql_ast_node_name(source, nodes, sibling) == name { return false; }
+        sibling = nodes[sibling].NextSibling;
+        sibling_count++;
+    }
+    if sibling != -1 { return false; }
+    var argument = nodes[directive].FirstChild;
+    var if_argument = -1;
+    var argument_count = 0;
+    var visited = 0;
+    while argument >= 0 && visited < nodes.len {
+        if argument >= nodes.len || nodes[argument].Kind != GraphqlNodeKind.Argument { return false; }
+        if graphql_ast_node_name(source, nodes, argument) != "if" { return false; }
+        if if_argument >= 0 { return false; }
+        if_argument = argument;
+        argument_count++;
+        argument = nodes[argument].NextSibling;
+        visited++;
+    }
+    if argument != -1 || argument_count != 1 || if_argument < 0 { return false; }
+    let value = nodes[if_argument].FirstChild;
+    if value < 0 || value >= nodes.len || nodes[value].NextSibling >= 0 ||
+        !graphql_directive_boolean_value_matches(source, nodes, operation, value) { return false; }
+    if nodes[value].Kind == GraphqlNodeKind.Variable {
+        let definition = graphql_find_variable_definition(source, nodes, operation, graphql_ast_node_name(source, nodes, value));
+        let default_node = graphql_variable_default_node(nodes, definition);
+        let supplied = graphql_json_object_member(variables, graphql_ast_node_name(source, nodes, value));
+        if supplied {
+            match supplied.val { Null => { return false; }, _ => {}, }
+        } else if default_node < 0 && !nodes[graphql_variable_type_node(nodes, definition)].NonNull { return false; }
+    }
+    return true;
+}
+
+recursive fn graphql_validate_directive_tree(
+    source:  const u8[:], nodes: const GraphqlNode[:], document: i64, operation: i64,
+    current: i64, variables: json::Node?, visited_fragments: i64[>..]&, depth: i64,
+) -> bool {
+    if depth > 128 || current < 0 || current >= nodes.len { return false; }
+    let node = nodes[current];
+    if node.Kind == GraphqlNodeKind.Directive && !graphql_validate_boolean_directive(source, nodes, operation, current, variables) { return false; }
+    var child = node.FirstChild;
+    var visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len ||
+            !graphql_validate_directive_tree(source, nodes, document, operation, child, variables, visited_fragments, depth + 1) { return false; }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    if child != -1 { return false; }
+    if node.Kind == GraphqlNodeKind.FragmentSpread {
+        let fragment = graphql_find_fragment(source, nodes, document, graphql_ast_node_name(source, nodes, current));
+        if fragment < 0 { return false; }
+        for index in visited_fragments.len {
+            if visited_fragments[index] == fragment { return true; }
+        }
+        visited_fragments.push(fragment);
+        return graphql_validate_directive_tree(source, nodes, document, operation, fragment, variables, visited_fragments, depth + 1);
+    }
+    return true;
+}
+
+fn graphql_validate_operation_directives(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
+) -> bool {
+    var visited_fragments: i64[>..] = [];
+    return graphql_validate_directive_tree(source, nodes, 0, operation, operation, variables, visited_fragments, 0);
+}
+
 recursive fn graphql_input_value_matches(
     source: const u8[:], nodes: const GraphqlNode[:], operation: i64, value: i64,
     field:  StructField, models: const ModelSpec[:], expect_list: bool, depth: i64,
@@ -10553,7 +10658,8 @@ fn GraphqlValidateOperationFields(
     let selection = graphql_ast_child_kind(nodes, operation_index, GraphqlNodeKind.SelectionSet);
     if selection < 0 { return false; }
     let object_type = if operation == GraphqlOperationKind.Query { "Query" } else { "Mutation" };
-    return graphql_validate_root_selection(source, nodes, 0, operation_index, selection, config, operation, object_type, 0);
+    return graphql_validate_root_selection(source, nodes, 0, operation_index, selection, config, operation, object_type, 0) &&
+        graphql_validate_operation_directives(source, nodes, operation_index, null);
 }
 
 // GraphqlValidateOperationFieldsWithVariables adds supplied JSON variable
@@ -10565,7 +10671,8 @@ fn GraphqlValidateOperationFieldsWithVariables(
     config: GeneratorConfig, variables: json::Node?,
 ) -> bool {
     return GraphqlValidateOperationFields(source, nodes, operation_index, config) &&
-        graphql_validate_operation_variables(source, nodes, operation_index, variables);
+        graphql_validate_operation_variables(source, nodes, operation_index, variables) &&
+        graphql_validate_operation_directives(source, nodes, operation_index, variables);
 }
 
 // GraphqlDocumentSyntaxValid checks executable-document syntax only. It does

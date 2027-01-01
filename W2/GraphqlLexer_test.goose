@@ -234,6 +234,9 @@ fn main() {
         "{ greet(name: null, limit: -2147483648, names: \"Ada\", enabled: true, userId: 5) { count } }",
         "query Find($limit: Int!, $names: [String!]!) { greet(limit: $limit, names: $names) { count } }",
         "query Find($userId: ID) { greet(userId: $userId) { count } }",
+        "query Include($show: Boolean!) { greet @include(if: $show) { count } }",
+        "query IncludeDefault($show: Boolean = false) { greet @include(if: $show) { count } }",
+        "{ ... on Query @skip(if: false) { greet { count } } }",
         "{ greet { count } }",
         "query Find { result: greet { user { ...UserFields } } } fragment UserFields on User { id: userId name }",
         "{ ... on Query { greet { ... on greetOut { user { ... on User { name } } } } } }",
@@ -259,6 +262,14 @@ fn main() {
         "{ greet(enabled: \"true\") { count } }",
         "{ greet(userId: true) { count } }",
         "query Wrong($limit: String) { greet(limit: $limit) { count } }",
+        "{ greet @include { count } }",
+        "{ greet @include(if: \"yes\") { count } }",
+        "{ greet @include(if: true, extra: false) { count } }",
+        "{ greet @include(if: true) @include(if: false) { count } }",
+        "{ greet @custom(flag: true) { count } }",
+        "query WrongLocation @include(if: true) { greet { count } }",
+        "query NullableDirective($show: Boolean) { greet @include(if: $show) { count } }",
+        "query NullDefaultDirective($show: Boolean = null) { greet @include(if: $show) { count } }",
         "{ greet(limit: $missing) { count } }",
         "{ rename { name } }",
         "mutation Change { greet { count } }",
@@ -276,7 +287,9 @@ fn main() {
         assert(field_ok);
         let operation, selected = W2::GraphqlSelectOperation(invalid, field_ast, "", false);
         assert(selected);
-        assert(!W2::GraphqlValidateOperationFields(invalid, field_ast, operation, schema));
+        let valid_fields = W2::GraphqlValidateOperationFields(invalid, field_ast, operation, schema);
+        if valid_fields { print("unexpectedly valid GraphQL document:", invalid); }
+        assert(!valid_fields);
     }
 
     let variables_query = "query Vars($limit: Int!, $names: [String!]!, $enabled: Boolean, $userId: ID, $score: Float!) { greet(limit: $limit, names: $names, enabled: $enabled, userId: $userId, score: $score) { count } }";
@@ -305,6 +318,16 @@ fn main() {
     ));
     assert(graphql_test_variables_valid(
         "query DefaultedList($names: [String!]! = [\"Ada\"]) { greet(names: $names) { count } }", schema, "{}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Include($show: Boolean!) { greet @include(if: $show) { count } }", schema, "{\"show\":true}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query IncludeDefault($show: Boolean = false) { greet @include(if: $show) { count } }", schema, "{}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query IncludeFragment($show: Boolean!) { greet { user { ...UserFields @include(if: $show) } } } fragment UserFields on User { name }", schema,
+        "{\"show\":false}",
     ));
     assert(graphql_test_variables_valid(
         "query Optional($enabled: Boolean) { greet(enabled: $enabled) { count } }", schema, "{\"enabled\":null}",
@@ -343,6 +366,15 @@ fn main() {
     assert(!graphql_test_variables_valid(
         "query BadDefaultList($names: [String!] = [\"Ada\", 5]) { greet(names: $names) { count } }", schema, "{}",
     ));
+    assert(!graphql_test_variables_valid(
+        "query Include($show: Boolean!) { greet @include(if: $show) { count } }", schema, "{\"show\":null}",
+    ));
+    assert(!graphql_test_variables_valid(
+        "query Include($show: Boolean!) { greet @include(if: $show) { count } }", schema, "{\"show\":\"yes\"}",
+    ));
+    assert(!graphql_test_variables_valid(
+        "query IncludeDefault($show: Boolean = false) { greet @include(if: $show) { count } }", schema, "{\"show\":null}",
+    ));
 
-    print("W2 GraphQL parser/input/field/variable validator: ok");
+    print("W2 GraphQL parser/input/field/variable/directive validator: ok");
 }

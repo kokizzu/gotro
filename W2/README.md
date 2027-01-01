@@ -305,12 +305,17 @@ argument locations. `W2.GraphqlValidateOperationFieldsWithVariables` adds
 checks for a parsed JSON `variables` object: required values, nullable values,
 valid defaults, built-in scalar/list values, scalar values accepted by
 GraphQL's singleton-to-list input coercion, and ignored extra variable keys.
+Both field validators check the built-in `@include` and `@skip` directives,
+including their locations, required Boolean `if` argument, variable type rules,
+and duplicate use on one location. The variables-aware validator also checks
+the supplied Boolean value and rejects explicit null for a non-null directive
+variable.
 `Int` values use GraphQL's signed 32-bit range. `ID` accepts strings and JSON
 integer nodes; values above the signed 64-bit range should currently be sent
 as strings because `std/json` widens those integer tokens to floats.
 Model-typed input arguments and custom input objects remain unsupported. The
 helper validates compatibility but does not return a normalized/coerced value
-map, validate directive arguments, or build execution results. The Goose
+map or build execution results. The Goose
 executor is still incomplete: matching the generated SDL also requires schema
 validation, input coercion, resolver dispatch, nested field execution, and
 GraphQL error behavior. The current supported handler bridge remains
