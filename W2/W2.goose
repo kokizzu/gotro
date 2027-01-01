@@ -10554,6 +10554,11 @@ fn graphql_validate_operation_fields_with_variables_json(
         error_message.append(undefined_variable);
         return false, error_message;
     }
+    let unused_variable = graphql_http_unused_variable_diagnostic(source, nodes, operation_index);
+    if unused_variable.len > 0 {
+        error_message.append(unused_variable);
+        return false, error_message;
+    }
     if !graphql_validate_operation_variables(source, nodes, operation_index, variables, exact_variables, true, config.Models) {
         let diagnostic = graphql_http_variable_validation_diagnostic(
             source, nodes, operation_index, variables, exact_variables, config.Models,
@@ -11670,6 +11675,77 @@ fn graphql_http_undefined_variable_diagnostic(
     if graphql_http_undefined_variable_diagnostic_tree(
         source, nodes, 0, operation, operation, visited_fragments, message, 0,
     ) { return message; }
+    return [];
+}
+
+// graphql_http_variable_used_tree searches one operation and its reachable fragments.
+recursive fn graphql_http_variable_used_tree(
+    source:        const u8[:], nodes: const GraphqlNode[:], document: i64, current: i64,
+    variable_name: const u8[:], visited_fragments: i64[>..]&, depth: i64,
+) -> bool {
+    if depth > 128 || current < 0 || current >= nodes.len { return false; }
+    let node = nodes[current];
+    if node.Kind == GraphqlNodeKind.Variable && graphql_ast_node_name(source, nodes, current) == variable_name { return true; }
+    var child = node.FirstChild;
+    var visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return false; }
+        if graphql_http_variable_used_tree(
+            source, nodes, document, child, variable_name, visited_fragments, depth + 1,
+        ) { return true; }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    if child != -1 { return false; }
+    if node.Kind == GraphqlNodeKind.FragmentSpread {
+        let fragment = graphql_find_fragment(source, nodes, document, graphql_ast_node_name(source, nodes, current));
+        if fragment < 0 { return false; }
+        for index in visited_fragments.len {
+            if visited_fragments[index] == fragment { return false; }
+        }
+        visited_fragments.push(fragment);
+        return graphql_http_variable_used_tree(
+            source, nodes, document, fragment, variable_name, visited_fragments, depth + 1,
+        );
+    }
+    return false;
+}
+
+// graphql_http_unused_variable_diagnostic reports the first unused operation variable.
+fn graphql_http_unused_variable_diagnostic(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64,
+) -> u8[>..] {
+    if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return []; }
+    var definition = nodes[operation].FirstChild;
+    var visited = 0;
+    while definition >= 0 && visited < nodes.len {
+        if definition >= nodes.len { return []; }
+        if nodes[definition].Kind == GraphqlNodeKind.VariableDefinition {
+            let name = graphql_ast_node_name(source, nodes, definition);
+            if name.len == 0 { return []; }
+            if graphql_find_variable_definition(source, nodes, operation, name) == definition {
+                var visited_fragments: i64[>..] = [];
+                if !graphql_http_variable_used_tree(
+                    source, nodes, 0, operation, name, visited_fragments, 0,
+                ) {
+                    var message: u8[>..] = [];
+                    message.append("Variable \"$");
+                    message.append(name);
+                    message.append("\" is never used");
+                    let operation_name = graphql_ast_node_name(source, nodes, operation);
+                    if operation_name.len > 0 {
+                        message.append(" in operation \"");
+                        message.append(operation_name);
+                        message.push('"');
+                    }
+                    message.push('.');
+                    return message;
+                }
+            }
+        }
+        definition = nodes[definition].NextSibling;
+        visited++;
+    }
     return [];
 }
 

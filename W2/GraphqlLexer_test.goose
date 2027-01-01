@@ -1563,6 +1563,21 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query Greeting($unused: String) { profile(limit: 1) { name } }\"}",
+        "Variable \\\"$unused\\\" is never used in operation \\\"Greeting\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query ($unused: String) { profile(limit: 1) { name } }\"}",
+        "Variable \\\"$unused\\\" is never used.",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Greeting($limit: Int = 1, $unused: String) { ...GreetingFragment } fragment GreetingFragment on Query { profile(limit: $limit) { name } }\"}",
+        "Variable \\\"$unused\\\" is never used in operation \\\"Greeting\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query Profile($limit: Int!) { profile(limit: $limit) { name } }\",\"variables\":{\"limit\":\"no\"}}",
         "Variable \\\"$limit\\\" got invalid value \\\"no\\\".\\nExpected type \\\"Int\\\", found \\\"no\\\".",
     ));
