@@ -310,6 +310,11 @@ including their locations, required Boolean `if` argument, variable type rules,
 and duplicate use on one location. The variables-aware validator also checks
 the supplied Boolean value and rejects explicit null for a non-null directive
 variable.
+`W2.GraphqlVisitOperationRootFields` supplies a callback over selected root
+fields in source order, using aliases as response keys, expanding root-level
+inline/named fragments, and applying runtime include/skip conditions. Call it
+after field/schema validation; nested selections remain the field resolver's
+responsibility, and a callback returning false stops traversal.
 `Int` values use GraphQL's signed 32-bit range. `ID` accepts strings and JSON
 integer nodes; values above the signed 64-bit range should currently be sent
 as strings because `std/json` widens those integer tokens to floats.

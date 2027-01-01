@@ -27,6 +27,23 @@ fn graphql_test_variables_valid(
     return W2::GraphqlValidateOperationFieldsWithVariables(source, nodes, operation, config, variables);
 }
 
+fn graphql_test_visit_root_fields(
+    source: const u8[:], variables_json: const u8[:], output: A::StringList&,
+) -> bool {
+    let nodes, parsed = W2::GraphqlParseDocument(source);
+    if !parsed { return false; }
+    let operation, selected = W2::GraphqlSelectOperation(source, nodes, "", false);
+    if !selected { return false; }
+    var variable_nodes: json::Node[>..] = [];
+    var decoded:        u8[>..]         = [];
+    let variables, parse_error = json::parse(variables_json, variable_nodes, decoded);
+    if parse_error.len > 0 { return false; }
+    return W2::GraphqlVisitOperationRootFields(source, nodes, operation, variables) { response_key, _ =>
+        A::StringListPush(output, response_key);
+        true
+    };
+}
+
 fn main() {
     let operation = "# header\nquery Greeting($name: String!,) { greet(name: $name,) }";
     let tokens, operation_ok = W2::GraphqlTokenize(operation);
@@ -376,5 +393,28 @@ fn main() {
         "query IncludeDefault($show: Boolean = false) { greet @include(if: $show) { count } }", schema, "{\"show\":null}",
     ));
 
-    print("W2 GraphQL parser/input/field/variable/directive validator: ok");
+    let root_fields_source = "query Select($show: Boolean!, $omit: Boolean!) { first: greet @include(if: $show) { count } second: greet @skip(if: $omit) { count } ...Extras } fragment Extras on Query { third: greet @skip(if: false) { count } fourth: greet @include(if: $show) { count } }";
+    var visited_root_fields = A::NewStringList();
+    assert(graphql_test_visit_root_fields(root_fields_source, "{\"show\":true,\"omit\":true}", visited_root_fields));
+    assert(A::StringListLen(visited_root_fields) == 3);
+    assert(A::StringListAt(visited_root_fields, 0) == "first" && A::StringListAt(visited_root_fields, 1) == "third" && A::StringListAt(visited_root_fields, 2) == "fourth");
+
+    let default_directive_source = "query Default($show: Boolean = false) { first: greet @include(if: $show) { count } second: greet @skip(if: $show) { count } }";
+    var default_directive_fields = A::NewStringList();
+    assert(graphql_test_visit_root_fields(default_directive_source, "{}", default_directive_fields));
+    assert(A::StringListLen(default_directive_fields) == 1 && A::StringListAt(default_directive_fields, 0) == "second");
+
+    var stopped_visits = 0;
+    let stopped_source = "query Stop { first: greet { count } second: greet { count } }";
+    let stopped_nodes, stopped_parsed = W2::GraphqlParseDocument(stopped_source);
+    assert(stopped_parsed);
+    let stopped_operation, stopped_selected = W2::GraphqlSelectOperation(stopped_source, stopped_nodes, "", false);
+    assert(stopped_selected);
+    let stopped = W2::GraphqlVisitOperationRootFields(stopped_source, stopped_nodes, stopped_operation, null) { key, field =>
+        stopped_visits++;
+        false
+    };
+    assert(!stopped && stopped_visits == 1);
+
+    print("W2 GraphQL parser/input/field/variable/directive validator and root visitor: ok");
 }

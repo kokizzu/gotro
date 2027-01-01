@@ -10450,6 +10450,127 @@ fn graphql_validate_operation_directives(
     return graphql_validate_directive_tree(source, nodes, 0, operation, operation, variables, visited_fragments, 0);
 }
 
+fn graphql_directive_condition_value(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, directive: i64, variables: json::Node?,
+) -> bool, bool {
+    if !graphql_validate_boolean_directive(source, nodes, operation, directive, variables) { return false, false; }
+    let argument = nodes[directive].FirstChild;
+    if argument < 0 || argument >= nodes.len { return false, false; }
+    let value = nodes[argument].FirstChild;
+    if value < 0 || value >= nodes.len { return false, false; }
+    if nodes[value].Kind == GraphqlNodeKind.EnumValue {
+        let literal = graphql_ast_node_name(source, nodes, value);
+        if literal == "true" { return true, true; }
+        if literal == "false" { return true, false; }
+        return false, false;
+    }
+    if nodes[value].Kind != GraphqlNodeKind.Variable { return false, false; }
+    let name = graphql_ast_node_name(source, nodes, value);
+    let supplied = graphql_json_object_member(variables, name);
+    if supplied { return json::as_bool(supplied); }
+    let definition = graphql_find_variable_definition(source, nodes, operation, name);
+    if definition < 0 { return false, false; }
+    let default_node = graphql_variable_default_node(nodes, definition);
+    if default_node < 0 || nodes[default_node].Kind != GraphqlNodeKind.EnumValue { return false, false; }
+    let default_value = graphql_ast_node_name(source, nodes, default_node);
+    if default_value == "true" { return true, true; }
+    if default_value == "false" { return true, false; }
+    return false, false;
+}
+
+fn graphql_selection_directives_include(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, selection: i64, variables: json::Node?,
+) -> bool, bool {
+    if selection < 0 || selection >= nodes.len { return false, false; }
+    var child = nodes[selection].FirstChild;
+    var visited = 0;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return false, false; }
+        if nodes[child].Kind == GraphqlNodeKind.Directive {
+            let valid, condition = graphql_directive_condition_value(source, nodes, operation, child, variables);
+            if !valid { return false, false; }
+            let name = graphql_ast_node_name(source, nodes, child);
+            if (name == "include" && !condition) || (name == "skip" && condition) { return true, false; }
+        }
+        child = nodes[child].NextSibling;
+        visited++;
+    }
+    if child != -1 { return false, false; }
+    return true, true;
+}
+
+struct graphql_root_selection_frame {
+    NextSelection: i64,
+}
+
+// GraphqlVisitOperationRootFields visits selected top-level fields in source
+// order after field validation. It expands compatible root fragments and
+// evaluates built-in @include/@skip conditions from variables/defaults. The
+// callback receives the response key (alias when present) and field node; it
+// can return false to stop traversal. Nested selection sets are left to the
+// field resolver.
+fn GraphqlVisitOperationRootFields<Visitor: fn(const u8[:], i64) -> bool>(
+    source: const u8[:], nodes: const GraphqlNode[:], operation: i64, variables: json::Node?,
+) -> bool {
+    if operation < 0 || operation >= nodes.len || nodes[operation].Kind != GraphqlNodeKind.Operation { return false; }
+    if nodes[operation].Operation != GraphqlOperationKind.Query && nodes[operation].Operation != GraphqlOperationKind.Mutation { return false; }
+    if !graphql_validate_operation_variables(source, nodes, operation, variables) ||
+        !graphql_validate_operation_directives(source, nodes, operation, variables) { return false; }
+    let selection = graphql_ast_child_kind(nodes, operation, GraphqlNodeKind.SelectionSet);
+    if selection < 0 { return false; }
+    var stack: graphql_root_selection_frame[>..] = [];
+    stack.push(graphql_root_selection_frame { NextSelection: nodes[selection].FirstChild });
+    var visited_fragments: i64[>..] = [];
+    var visited_nodes = 0;
+    let object_type = if nodes[operation].Operation == GraphqlOperationKind.Query { "Query" } else { "Mutation" };
+    while stack.len > 0 {
+        let child = stack[stack.len - 1].NextSelection;
+        if child < 0 { stack.pop(); continue; }
+        if child >= nodes.len || visited_nodes >= nodes.len { return false; }
+        stack[stack.len - 1].NextSelection = nodes[child].NextSibling;
+        visited_nodes++;
+        let node = nodes[child];
+        if node.Kind == GraphqlNodeKind.Field {
+            let valid, include = graphql_selection_directives_include(source, nodes, operation, child, variables);
+            if !valid { return false; }
+            if include {
+                if node.AliasStart >= 0 && (node.AliasEnd < node.AliasStart || node.AliasEnd > source.len) { return false; }
+                let response_key = if node.AliasStart >= 0 { source[node.AliasStart..node.AliasEnd] } else { graphql_ast_node_name(source, nodes, child) };
+                if response_key.len == 0 || !Visitor(response_key, child) { return false; }
+            }
+        } else if node.Kind == GraphqlNodeKind.InlineFragment {
+            let valid, include = graphql_selection_directives_include(source, nodes, operation, child, variables);
+            if !valid { return false; }
+            let condition = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.NamedType);
+            if include && graphql_inline_type_matches(source, nodes, condition, object_type, false) {
+                let nested = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.SelectionSet);
+                if nested < 0 { return false; }
+                stack.push(graphql_root_selection_frame { NextSelection: nodes[nested].FirstChild });
+                if stack.len > 128 { return false; }
+            }
+        } else if node.Kind == GraphqlNodeKind.FragmentSpread {
+            let valid, include = graphql_selection_directives_include(source, nodes, operation, child, variables);
+            if !valid { return false; }
+            let fragment = graphql_find_fragment(source, nodes, 0, graphql_ast_node_name(source, nodes, child));
+            if fragment < 0 { return false; }
+            if include && graphql_fragment_type_matches(source, nodes, fragment, object_type, false) {
+                var seen = false;
+                for index in visited_fragments.len {
+                    if visited_fragments[index] == fragment { seen = true; }
+                }
+                if !seen {
+                    visited_fragments.push(fragment);
+                    let nested = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.SelectionSet);
+                    if nested < 0 { return false; }
+                    stack.push(graphql_root_selection_frame { NextSelection: nodes[nested].FirstChild });
+                    if stack.len > 128 { return false; }
+                }
+            }
+        } else { return false; }
+    }
+    return true;
+}
+
 recursive fn graphql_input_value_matches(
     source: const u8[:], nodes: const GraphqlNode[:], operation: i64, value: i64,
     field:  StructField, models: const ModelSpec[:], expect_list: bool, depth: i64,
