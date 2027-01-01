@@ -10495,7 +10495,9 @@ fn graphql_validate_operation_fields_with_variables_json(
         return false, error_message;
     }
     if !graphql_validate_operation_variables(source, nodes, operation_index, variables, exact_variables, true, config.Models) {
-        let diagnostic = graphql_http_variable_validation_diagnostic(source, nodes, operation_index, variables);
+        let diagnostic = graphql_http_variable_validation_diagnostic(
+            source, nodes, operation_index, variables, exact_variables, config.Models,
+        );
         if diagnostic.len > 0 { error_message.append(diagnostic); }
         else { error_message.append("GraphQL variable values do not match the operation"); }
         return false, error_message;
@@ -10795,6 +10797,48 @@ fn graphql_http_graphql_source_value(source: const u8[:], nodes: const GraphqlNo
     return source[start..end];
 }
 
+fn graphql_http_argument_name_has_suggestion(name: const u8[:], fields: const StructField[:]) -> bool {
+    for field_index in fields.len {
+        let field = fields[field_index];
+        if field_graphql_hidden(field) { continue; }
+        let option = LowerFirstLetter(field.Name);
+        var threshold = name.len / 2;
+        let option_threshold = option.len / 2;
+        if option_threshold > threshold { threshold = option_threshold; }
+        if threshold < 1 { threshold = 1; }
+        let length_delta = if name.len > option.len { name.len - option.len } else { option.len - name.len };
+        if length_delta > threshold { continue; }
+
+        var previous: i64[>..] = [];
+        previous.push(0);
+        var column = 0;
+        while column < option.len {
+            previous.push(column + 1);
+            column++;
+        }
+        var row = 0;
+        while row < name.len {
+            var current: i64[>..] = [];
+            current.push(row + 1);
+            column = 0;
+            while column < option.len {
+                let substitution_cost = if name[row] == option[column] { 0 } else { 1 };
+                let substitution = previous[column] + substitution_cost;
+                let deletion = previous[column + 1] + 1;
+                let insertion = current[column] + 1;
+                var distance = if substitution < deletion { substitution } else { deletion };
+                if insertion < distance { distance = insertion; }
+                current.push(distance);
+                column++;
+            }
+            previous = copy(current);
+            row++;
+        }
+        if previous[option.len] <= threshold { return true; }
+    }
+    return false;
+}
+
 fn graphql_http_field_validation_diagnostic(
     source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
 ) -> u8[>..] {
@@ -10824,6 +10868,20 @@ fn graphql_http_field_validation_diagnostic(
                     message.append("\".");
                     return message;
                 }
+                if graphql_ast_child_kind(nodes, field_node, GraphqlNodeKind.SelectionSet) < 0 &&
+                    config.Routes[route_index].OutputFields.len > 0 &&
+                    graphql_validate_route_arguments(
+                        source, nodes, operation_index, field_node,
+                        config.Routes[route_index].InputFields, config.Models,
+                    ) {
+                        var message: u8[>..] = [];
+                        message.append("Field \"");
+                        message.append(field_name);
+                        message.append("\" of type \"");
+                        message.append(config.Routes[route_index].Name);
+                        message.append("Out\" must have a sub selection.");
+                        return message;
+                    }
                 let fields = config.Routes[route_index].InputFields;
                 var argument = nodes[field_node].FirstChild;
                 var argument_count = 0;
@@ -10838,7 +10896,21 @@ fn graphql_http_field_validation_diagnostic(
                                 break;
                             }
                         }
-                        if input_index >= 0 {
+                        if input_index < 0 {
+                            // gql-go appends typo suggestions for close names.
+                            // Keep those on the stage fallback until matching
+                            // suggestion text can be produced.
+                            if graphql_http_argument_name_has_suggestion(argument_name, fields) { return []; }
+                            var message: u8[>..] = [];
+                            message.append("Unknown argument \"");
+                            message.append(argument_name);
+                            message.append("\" on field \"");
+                            message.append(field_name);
+                            message.append("\" of type \"");
+                            message.append(root_type);
+                            message.append("\".");
+                            return message;
+                        } else {
                             let input = fields[input_index];
                             let value_node = nodes[argument].FirstChild;
                             if value_node >= 0 && !graphql_input_value_matches(
@@ -10874,7 +10946,8 @@ fn graphql_http_field_validation_diagnostic(
 }
 
 fn graphql_http_variable_validation_diagnostic(
-    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, variables: json::Node?,
+    source:          const u8[:], nodes: const GraphqlNode[:], operation_index: i64, variables: json::Node?,
+    exact_variables: X::Any&, models: const ModelSpec[:],
 ) -> u8[>..] {
     if operation_index < 0 || operation_index >= nodes.len { return []; }
     var definition = nodes[operation_index].FirstChild;
@@ -10897,6 +10970,29 @@ fn graphql_http_variable_validation_diagnostic(
                 message.append(source[start..end]);
                 message.append("\" was not provided.");
                 return message;
+            }
+            if supplied && type_node >= 0 && nodes[type_node].Kind == GraphqlNodeKind.NamedType {
+                let expected = graphql_ast_node_name(source, nodes, type_node);
+                if (expected == "String" || expected == "Boolean" || expected == "Float" ||
+                    expected == "ID" || expected == "Int") &&
+                    !graphql_json_value_matches_type(source, nodes, type_node, supplied, models, 0) &&
+                    !graphql_exact_large_id_variable_matches(source, nodes, type_node, name, supplied, exact_variables) {
+                    let exact_value, found = X::AnyMapGetString(exact_variables, name);
+                    if !found { return []; }
+                    let value_text, printable = X::AnyToJson(exact_value);
+                    if !printable { return []; }
+                    var message: u8[>..] = [];
+                    message.append("Variable \"$");
+                    message.append(name);
+                    message.append("\" got invalid value ");
+                    message.append(value_text);
+                    message.append(".\nExpected type \"");
+                    message.append(expected);
+                    message.append("\", found ");
+                    message.append(value_text);
+                    message.push('.');
+                    return message;
+                }
             }
         }
         definition = nodes[definition].NextSibling;

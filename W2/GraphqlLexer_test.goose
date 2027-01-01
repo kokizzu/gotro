@@ -148,6 +148,25 @@ fn graphql_http_handle_resolver(
     };
 }
 
+fn graphql_http_expect_diagnostic(
+    request: const http::Request&, schema: W2::GeneratorConfig,
+    body:    const u8[:], encoded_message: const u8[:],
+) -> bool {
+    var response_buf: u8[>..] = [];
+    var keep_alive = true;
+    var stream = http::Stream { .. };
+    var reply = http::Reply { buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: false, stream: stream, .. };
+    var state = GraphqlHTTPHandleTestState { Allowed: true, .. };
+    let status = W2::GraphqlHTTPHandleRequest(
+        request, body, 0, 0, schema, reply, state, graphql_http_handle_authorize, graphql_http_handle_resolver,
+    );
+    if status != 200 || state.AuthorizeCalls != 1 || state.ResolverCalls != 0 { return false; }
+    if find(response_buf, "HTTP/1.1 200 ") != 0 || find(response_buf, "Cache-Control: no-store\r\n") < 0 { return false; }
+    let body_at = find(response_buf, "\r\n\r\n");
+    if body_at < 0 { return false; }
+    return find(response_buf[body_at + 4..], encoded_message) >= 0;
+}
+
 fn main() {
     graphql_test_recursive_model_schema();
     let operation = "# header\nquery Greeting($name: String!,) { greet(name: $name,) }";
@@ -322,6 +341,9 @@ fn main() {
         W2::StructField { Name: "Profile", Type: "rqAuth.User", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Profiles", Type: "rqAuth.User", MapKeyType: "", Tags: "", Comment: "", IsArray: true, IsMap: false },
     ];
+    let profile_inputs: W2::StructField[1] = [
+        W2::StructField { Name: "Limit", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+    ];
     let rename_fields: W2::StructField[1] = [
         W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
     ];
@@ -334,10 +356,16 @@ fn main() {
         W2::ModelSpec { Name: "rqAuth.User", Fields: user_fields },
         W2::ModelSpec { Name: "rqAuth.Location", Fields: location_fields },
     ];
-    let routes: W2::RouteSpec[2] = [
+    let routes: W2::RouteSpec[3] = [
         W2::RouteSpec {
             Name:        "greet", Method: "GET", Path: "/greet", Handler: "Greet", UploadField: "",
             InputFields: greet_inputs, OutputFields: greet_fields,
+            Reads:       empty_names, Writes: empty_names,
+            Statistics:  empty_names, Dependencies: empty_names, Errors: empty_errors,
+        },
+        W2::RouteSpec {
+            Name:        "profile", Method: "GET", Path: "/profile", Handler: "Profile", UploadField: "",
+            InputFields: profile_inputs, OutputFields: user_fields,
             Reads:       empty_names, Writes: empty_names,
             Statistics:  empty_names, Dependencies: empty_names, Errors: empty_errors,
         },
@@ -1308,6 +1336,92 @@ fn main() {
     ));
     assert(graphql_http_variable_error_index == -1);
     assert(graphql_http_variable_error_message == "Variable \"$name\" of required type \"String!\" was not provided.");
+
+    var graphql_http_extra_diagnostics_match = true;
+    var graphql_http_invalid_variable_request = W2::GraphqlHTTPRequest {
+        Query:         "query Profile($limit: Int!) { profile(limit: $limit) { name } }",
+        VariablesJson: "{\"limit\":\"no\"}", ..
+    };
+    var graphql_http_invalid_variable_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_invalid_variable_index = -1;
+    var graphql_http_invalid_variable_message: u8[>..] = [];
+    let graphql_http_invalid_variable_valid = W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_invalid_variable_request, schema, graphql_http_invalid_variable_nodes,
+        graphql_http_invalid_variable_index, graphql_http_invalid_variable_message,
+    );
+    if graphql_http_invalid_variable_valid || graphql_http_invalid_variable_message !=
+        "Variable \"$limit\" got invalid value \"no\".\nExpected type \"Int\", found \"no\"." {
+        print("invalid variable value diagnostic:", graphql_http_invalid_variable_message);
+        graphql_http_extra_diagnostics_match = false;
+    }
+
+    var graphql_http_unknown_argument_request = W2::GraphqlHTTPRequest {
+        Query: "{ profile(mystery: \"Ada\") { name } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_unknown_argument_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_unknown_argument_index = -1;
+    var graphql_http_unknown_argument_message: u8[>..] = [];
+    let graphql_http_unknown_argument_valid = W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_unknown_argument_request, schema, graphql_http_unknown_argument_nodes,
+        graphql_http_unknown_argument_index, graphql_http_unknown_argument_message,
+    );
+    if graphql_http_unknown_argument_valid || graphql_http_unknown_argument_message !=
+        "Unknown argument \"mystery\" on field \"profile\" of type \"Query\"." {
+        print("unknown argument diagnostic:", graphql_http_unknown_argument_message);
+        graphql_http_extra_diagnostics_match = false;
+    }
+
+    var graphql_http_suggested_argument_request = W2::GraphqlHTTPRequest {
+        Query: "{ profile(lim: 1) { name } }", VariablesJson: "{}", ..
+    };
+    var graphql_http_suggested_argument_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_suggested_argument_index = -1;
+    var graphql_http_suggested_argument_message: u8[>..] = [];
+    let graphql_http_suggested_argument_valid = W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_suggested_argument_request, schema, graphql_http_suggested_argument_nodes,
+        graphql_http_suggested_argument_index, graphql_http_suggested_argument_message,
+    );
+    if graphql_http_suggested_argument_valid ||
+        graphql_http_suggested_argument_message != "GraphQL field or selection validation failed" {
+        print("suggested unknown argument fallback:", graphql_http_suggested_argument_message);
+        graphql_http_extra_diagnostics_match = false;
+    }
+
+    var graphql_http_selection_shape_request = W2::GraphqlHTTPRequest {
+        Query: "{ profile(limit: 1) }", VariablesJson: "{}", ..
+    };
+    var graphql_http_selection_shape_nodes: W2::GraphqlNode[>..] = [];
+    var graphql_http_selection_shape_index = -1;
+    var graphql_http_selection_shape_message: u8[>..] = [];
+    let graphql_http_selection_shape_valid = W2::GraphqlHTTPSelectAndValidateOperationWithError(
+        graphql_http_selection_shape_request, schema, graphql_http_selection_shape_nodes,
+        graphql_http_selection_shape_index, graphql_http_selection_shape_message,
+    );
+    if graphql_http_selection_shape_valid || graphql_http_selection_shape_message !=
+        "Field \"profile\" of type \"profileOut\" must have a sub selection." {
+        print("object selection diagnostic:", graphql_http_selection_shape_message);
+        graphql_http_extra_diagnostics_match = false;
+    }
+    assert(!graphql_http_invalid_variable_valid && graphql_http_invalid_variable_index == -1);
+    assert(!graphql_http_unknown_argument_valid && graphql_http_unknown_argument_index == -1);
+    assert(!graphql_http_suggested_argument_valid && graphql_http_suggested_argument_index == -1);
+    assert(!graphql_http_selection_shape_valid && graphql_http_selection_shape_index == -1);
+    assert(graphql_http_extra_diagnostics_match);
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Profile($limit: Int!) { profile(limit: $limit) { name } }\",\"variables\":{\"limit\":\"no\"}}",
+        "Variable \\\"$limit\\\" got invalid value \\\"no\\\".\\nExpected type \\\"Int\\\", found \\\"no\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ profile(mystery: \\\"Ada\\\") { name } }\"}",
+        "Unknown argument \\\"mystery\\\" on field \\\"profile\\\" of type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ profile(limit: 1) }\"}",
+        "Field \\\"profile\\\" of type \\\"profileOut\\\" must have a sub selection.",
+    ));
 
     var graphql_http_directive_error_request = W2::GraphqlHTTPRequest {
         Query: "{ greet @include(if: 1) { count } }", VariablesJson: "{}", ..

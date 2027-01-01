@@ -25,6 +25,13 @@ func newGraphqlHTTPTestSchema(t *testing.T, greetCalls, userCalls, mutationCalls
 			"userId": &graphql.Field{Type: graphql.ID},
 		},
 	})
+	profileOut := graphql.NewObject(graphql.ObjectConfig{
+		Name: "profileOut",
+		Fields: graphql.Fields{
+			"name":   &graphql.Field{Type: graphql.String},
+			"userId": &graphql.Field{Type: graphql.ID},
+		},
+	})
 	query := graphql.NewObject(graphql.ObjectConfig{
 		Name: "Query",
 		Fields: graphql.Fields{
@@ -39,6 +46,15 @@ func newGraphqlHTTPTestSchema(t *testing.T, greetCalls, userCalls, mutationCalls
 						return nil, errors.New("request context did not reach resolver")
 					}
 					return "Hello, " + p.Args["name"].(string), nil
+				},
+			},
+			"profile": &graphql.Field{
+				Type: profileOut,
+				Args: graphql.FieldConfigArgument{
+					"limit": &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.Int)},
+				},
+				Resolve: func(graphql.ResolveParams) (any, error) {
+					return map[string]any{"name": "Ada", "userId": "profile-1"}, nil
 				},
 			},
 			"echoInt": &graphql.Field{
@@ -243,6 +259,10 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 		{name: "unknown field", query: `{ missing }`, want: `Cannot query field "missing" on type "Query".`},
 		{name: "input value", query: `{ greet(name: 5) }`, want: "Argument \"name\" has invalid value 5.\nExpected type \"String\", found 5."},
 		{name: "variable value", query: `query Greeting($name: String!) { greet(name: $name) }`, variables: map[string]any{}, want: `Variable "$name" of required type "String!" was not provided.`},
+		{name: "invalid variable value type", query: `query Profile($limit: Int!) { profile(limit: $limit) { name } }`, variables: map[string]any{"limit": "no"}, want: "Variable \"$limit\" got invalid value \"no\".\nExpected type \"Int\", found \"no\"."},
+		{name: "unknown argument", query: `{ profile(mystery: "Ada") { name } }`, want: `Unknown argument "mystery" on field "profile" of type "Query".`},
+		{name: "unknown argument suggestion", query: `{ profile(lim: 1) { name } }`, want: `Unknown argument "lim" on field "profile" of type "Query". Did you mean "limit"?`},
+		{name: "object selection shape", query: `{ profile(limit: 1) }`, want: `Field "profile" of type "profileOut" must have a sub selection.`},
 		{name: "directive value", query: `{ user @include(if: 1) { name } }`, want: "Argument \"if\" has invalid value 1.\nExpected type \"Boolean\", found 1."},
 		{name: "resolver", query: `query Greeting($name: String!) { greet(name: $name) }`, variables: map[string]any{"name": "Ada"}, want: "request context did not reach resolver"},
 	}
