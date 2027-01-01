@@ -1036,5 +1036,24 @@ fn main() {
     }
     assert(W2::GraphqlHTTPDecodeRequest(graphql_http_request, "{\"query\":\"{hello}\"}", 4, graphql_http_decoded) == 413);
 
-    print("W2 GraphQL request decoding, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
+    assert(!W2::GraphqlHTTPQueryExceedsMaxNestingDepth("{ field }", 1));
+    assert(W2::GraphqlHTTPQueryExceedsMaxNestingDepth("{ field { nested } }", 1));
+    assert(!W2::GraphqlHTTPQueryExceedsMaxNestingDepth("{ field(text: \"{[()]}\") # { ignored }\n other }", 2));
+    assert(!W2::GraphqlHTTPQueryExceedsMaxNestingDepth("{ field(text: \"\"\" } \\\"\"\" { \"\"\") }", 2));
+    assert(!W2::GraphqlHTTPQueryExceedsMaxNestingDepth("{ field(arg: [1]) }", 3));
+    assert(W2::GraphqlHTTPQueryExceedsMaxNestingDepth("{ field(arg: [1]) }", 2));
+    assert(!W2::GraphqlHTTPQueryExceedsMaxNestingDepth("{ field }", 0));
+
+    var graphql_depth_64: u8[>..] = [];
+    var graphql_depth_65: u8[>..] = [];
+    for _ in 0..64 { graphql_depth_64.push('{'); }
+    for _ in 0..65 { graphql_depth_65.push('{'); }
+    for _ in 0..65 { graphql_depth_64.push('}'); }
+    for _ in 0..65 { graphql_depth_65.push('}'); }
+    assert(!W2::GraphqlHTTPQueryExceedsMaxNestingDepth(graphql_depth_64, 64));
+    assert(W2::GraphqlHTTPQueryExceedsMaxNestingDepth(graphql_depth_65, 64));
+    assert(W2::GraphqlHTTPQueryExceedsMaxNestingDepth(graphql_depth_65, 0));
+    assert(W2::GraphqlHTTPQueryExceedsMaxNestingDepth(graphql_depth_65, -1));
+
+    print("W2 GraphQL HTTP request decoding/depth checks, parser/input/field/variable/directive/ID precision validation, visitors, merged selections, and root/object/list execution: ok");
 }

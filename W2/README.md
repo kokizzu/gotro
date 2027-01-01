@@ -390,11 +390,13 @@ widens them to floats. Send numeric IDs beyond `uint64` as strings.
 multiple JSON values, requires a nonempty query, and preserves raw `variables`
 and `extensions` JSON. Its body limit defaults to 1 MiB and can be overridden
 by the caller. It returns the matching 405, 415, 400, or 413 status for request
-boundary errors.
+boundary errors. `W2.GraphqlHTTPQueryExceedsMaxNestingDepth` applies the Go
+handler's delimiter-depth limit (default 64), ignoring comments and quoted or
+block-quoted string contents. Check it after decoding and before authorization.
 
 The Goose HTTP handler is still incomplete: matching the Go handler also
-requires a query-depth guard, authorization, context-aware resolver dispatch,
-execution-error envelopes, and response writing. The current supported
+requires authorization, context-aware resolver dispatch, execution-error
+envelopes, and response writing. The current supported
 handler bridge remains `NewGraphqlHTTPHandler` with generated Go resolvers
 calling Goose HTTP routes while the native Goose execution path is built and
 verified.

@@ -10473,7 +10473,8 @@ fn GraphqlValidateOperationFieldsWithVariablesJSON(
     return graphql_validate_operation_directives(source, nodes, operation_index, variables);
 }
 
-const GRAPHQL_HTTP_DEFAULT_MAX_BODY_BYTES: i64 = 1048576;
+const GRAPHQL_HTTP_DEFAULT_MAX_BODY_BYTES:    i64 = 1048576;
+const GRAPHQL_HTTP_DEFAULT_MAX_NESTING_DEPTH: i64 = 64;
 
 // GraphqlHTTPRequest contains the supported fields from a strict GraphQL JSON
 // POST. VariablesJson and ExtensionsJson preserve the source JSON so integer
@@ -10577,6 +10578,59 @@ fn GraphqlHTTPDecodeRequest(
     };
     if !fields_valid || !json::finish(reader) || trim(output.Query).len == 0 { return 400; }
     return 200;
+}
+
+// GraphqlHTTPQueryExceedsMaxNestingDepth mirrors the Go GraphQL handler's
+// syntax nesting guard. Braces inside comments and quoted strings do not count.
+// A zero or negative maximum uses the handler's default depth of 64.
+fn GraphqlHTTPQueryExceedsMaxNestingDepth(query: const u8[:], max_depth: i64) -> bool {
+    let maximum = if max_depth > 0 { max_depth } else { GRAPHQL_HTTP_DEFAULT_MAX_NESTING_DEPTH };
+    var depth = 0;
+    var position = 0;
+    while position < query.len {
+        let byte = query[position];
+        if byte == '#' {
+            while position < query.len && query[position] != '\n' && query[position] != '\r' { position++; }
+        } else if byte == '"' {
+            if position + 3 <= query.len && query[position..position + 3] == "\"\"\"" {
+                position += 3;
+                while position < query.len {
+                    if query[position] == '\\' && position + 4 <= query.len && query[position + 1..position + 4] == "\"\"\"" {
+                        position += 4;
+                        continue;
+                    }
+                    if position + 3 <= query.len && query[position..position + 3] == "\"\"\"" {
+                        position += 3;
+                        break;
+                    }
+                    position++;
+                }
+            } else {
+                position++;
+                while position < query.len {
+                    if query[position] == '\\' {
+                        position += 2;
+                        continue;
+                    }
+                    if query[position] == '"' {
+                        position++;
+                        break;
+                    }
+                    position++;
+                }
+            }
+        } else if byte == '{' || byte == '[' || byte == '(' {
+            depth++;
+            if depth > maximum { return true; }
+            position++;
+        } else if byte == '}' || byte == ']' || byte == ')' {
+            if depth > 0 { depth--; }
+            position++;
+        } else {
+            position++;
+        }
+    }
+    return false;
 }
 
 // GraphqlVariableIDText converts one JSON-variable ID into the exact string
