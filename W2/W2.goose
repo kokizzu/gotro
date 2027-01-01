@@ -10032,6 +10032,43 @@ fn GraphqlParseDocument(source: const u8[:]) -> GraphqlNode[>..], bool {
     return nodes, true;
 }
 
+// GraphqlSelectOperation selects the named operation or the sole operation
+// when operation_name_present is false. It returns -1 and false when the
+// request name is missing, ambiguous, or does not identify an operation.
+fn GraphqlSelectOperation(
+    source:         const u8[:], nodes: const GraphqlNode[:],
+    operation_name: const u8[:], operation_name_present: bool,
+) -> i64, bool {
+    if nodes.len == 0 || nodes[0].Kind != GraphqlNodeKind.Document { return -1, false; }
+    var child = nodes[0].FirstChild;
+    var visited = 0;
+    var operation_count = 0;
+    var only_operation = -1;
+    var selected_operation = -1;
+    while child >= 0 && visited < nodes.len {
+        if child >= nodes.len { return -1, false; }
+        let node = nodes[child];
+        if node.Kind == GraphqlNodeKind.Operation {
+            operation_count++;
+            only_operation = child;
+            if operation_name_present && node.NameStart >= 0 && node.NameEnd >= node.NameStart &&
+                node.NameEnd <= source.len && source[node.NameStart..node.NameEnd] == operation_name {
+                if selected_operation >= 0 { return -1, false; }
+                selected_operation = child;
+            }
+        }
+        child = node.NextSibling;
+        visited++;
+    }
+    if child != -1 { return -1, false; }
+    if operation_name_present {
+        if selected_operation >= 0 { return selected_operation, true; }
+        return -1, false;
+    }
+    if operation_count == 1 { return only_operation, true; }
+    return -1, false;
+}
+
 // GraphqlDocumentSyntaxValid checks executable-document syntax only. It does
 // not perform schema, variable, field, directive, or fragment validation.
 fn GraphqlDocumentSyntaxValid(source: const u8[:]) -> bool {

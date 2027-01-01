@@ -94,6 +94,25 @@ fn main() {
     let subscription_ast, subscription_ok = W2::GraphqlParseDocument("subscription Watch { changed }");
     assert(subscription_ok && subscription_ast[1].Operation == W2::GraphqlOperationKind.Subscription);
 
+    let multiple_source = "query First { first } query Second { second } fragment Shared on Query { id }";
+    let multiple_ast, multiple_ok = W2::GraphqlParseDocument(multiple_source);
+    assert(multiple_ok);
+    let selected_second, selected_second_ok = W2::GraphqlSelectOperation(multiple_source, multiple_ast, "Second", true);
+    assert(selected_second_ok && multiple_ast[selected_second].Operation == W2::GraphqlOperationKind.Query);
+    assert(multiple_source[multiple_ast[selected_second].NameStart..multiple_ast[selected_second].NameEnd] == "Second");
+    let _, missing_operation = W2::GraphqlSelectOperation(multiple_source, multiple_ast, "Missing", true);
+    assert(!missing_operation);
+    let _, unnamed_multiple = W2::GraphqlSelectOperation(multiple_source, multiple_ast, "", false);
+    assert(!unnamed_multiple);
+
+    let single_source = "fragment Shared on User { id } { user { ...Shared } }";
+    let single_ast, single_ok = W2::GraphqlParseDocument(single_source);
+    assert(single_ok);
+    let selected_single, selected_single_ok = W2::GraphqlSelectOperation(single_source, single_ast, "", false);
+    assert(selected_single_ok && selected_single == 5);
+    let _, named_anonymous = W2::GraphqlSelectOperation(single_source, single_ast, "Shared", true);
+    assert(!named_anonymous);
+
     for document in ["{}", "query", "{ field } trailing", "{ field() }", "{ field(arg:) }", "fragment on User { id }", "{ ... }", "query Q($x) { field }", "query Q($x: Int = $y) { field }", "{ field { child }", "{ field(arg: [1 }"] {
         assert(!W2::GraphqlDocumentSyntaxValid(document));
         let _, invalid_ast = W2::GraphqlParseDocument(document);

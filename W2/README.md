@@ -293,8 +293,10 @@ query. `W2.GraphqlParseDocument` builds a flat executable-document syntax tree;
 each node stores source byte spans and parent/child/sibling indexes, so nested
 values do not require nested resizable fields. `W2.GraphqlDocumentSyntaxValid`
 uses that parser and checks executable-document syntax for operations,
-variables and types, arguments, directives, fragments, and nested values. It
-does not validate fields against a schema or coerce variables. The Goose
+variables and types, arguments, directives, fragments, and nested values.
+`W2.GraphqlSelectOperation` selects a named operation, or requires exactly one
+operation when no name was supplied. The parser does not validate fields
+against a schema or coerce variables. The Goose
 executor is still incomplete: matching the generated SDL also requires schema
 validation, input coercion, resolver dispatch, nested field execution, and
 GraphQL error behavior. The current supported handler bridge remains
