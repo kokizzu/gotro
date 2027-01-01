@@ -11039,7 +11039,29 @@ fn graphql_http_variable_validation_diagnostic(
     return [];
 }
 
-recursive fn graphql_http_unknown_directive_diagnostic_tree(
+fn graphql_http_directive_location(nodes: const GraphqlNode[:], directive: i64) -> const u8[:] {
+    if directive < 0 || directive >= nodes.len || nodes[directive].Kind != GraphqlNodeKind.Directive { return ""; }
+    let parent = nodes[directive].Parent;
+    if parent < 0 || parent >= nodes.len { return ""; }
+    let parent_node = nodes[parent];
+    if parent_node.Kind == GraphqlNodeKind.Operation {
+        if parent_node.Operation == GraphqlOperationKind.Query { return "QUERY"; }
+        if parent_node.Operation == GraphqlOperationKind.Mutation { return "MUTATION"; }
+        if parent_node.Operation == GraphqlOperationKind.Subscription { return "SUBSCRIPTION"; }
+    }
+    if parent_node.Kind == GraphqlNodeKind.Field { return "FIELD"; }
+    if parent_node.Kind == GraphqlNodeKind.FragmentSpread { return "FRAGMENT_SPREAD"; }
+    if parent_node.Kind == GraphqlNodeKind.InlineFragment { return "INLINE_FRAGMENT"; }
+    if parent_node.Kind == GraphqlNodeKind.FragmentDefinition { return "FRAGMENT_DEFINITION"; }
+    return "";
+}
+
+fn graphql_http_directive_location_is_valid(name: const u8[:], location: const u8[:]) -> bool {
+    if name != "include" && name != "skip" { return false; }
+    return location == "FIELD" || location == "FRAGMENT_SPREAD" || location == "INLINE_FRAGMENT";
+}
+
+recursive fn graphql_http_directive_validation_diagnostic_tree(
     source:            const u8[:], nodes: const GraphqlNode[:], document: i64, current: i64,
     visited_fragments: i64[>..]&, message: u8[>..]&, depth: i64,
 ) -> bool {
@@ -11047,7 +11069,18 @@ recursive fn graphql_http_unknown_directive_diagnostic_tree(
     let node = nodes[current];
     if node.Kind == GraphqlNodeKind.Directive {
         let name = graphql_ast_node_name(source, nodes, current);
-        if name != "include" && name != "skip" && name != "deprecated" {
+        if name == "include" || name == "skip" || name == "deprecated" {
+            let location = graphql_http_directive_location(nodes, current);
+            if location.len > 0 && (name == "deprecated" || !graphql_http_directive_location_is_valid(name, location)) {
+                message = [];
+                message.append("Directive \"");
+                message.append(name);
+                message.append("\" may not be used on ");
+                message.append(location);
+                message.push('.');
+                return true;
+            }
+        } else {
             message = [];
             message.append("Unknown directive \"");
             message.append(name);
@@ -11059,7 +11092,7 @@ recursive fn graphql_http_unknown_directive_diagnostic_tree(
     var visited = 0;
     while child >= 0 && visited < nodes.len {
         if child >= nodes.len { return false; }
-        if graphql_http_unknown_directive_diagnostic_tree(
+        if graphql_http_directive_validation_diagnostic_tree(
             source, nodes, document, child, visited_fragments, message, depth + 1,
         ) { return true; }
         child = nodes[child].NextSibling;
@@ -11073,7 +11106,7 @@ recursive fn graphql_http_unknown_directive_diagnostic_tree(
             if visited_fragments[index] == fragment { return false; }
         }
         visited_fragments.push(fragment);
-        return graphql_http_unknown_directive_diagnostic_tree(
+        return graphql_http_directive_validation_diagnostic_tree(
             source, nodes, document, fragment, visited_fragments, message, depth + 1,
         );
     }
@@ -11086,7 +11119,7 @@ fn graphql_http_directive_validation_diagnostic(
     if operation_index < 0 || operation_index >= nodes.len { return []; }
     var visited_fragments: i64[>..] = [];
     var unknown_directive: u8[>..]  = [];
-    if graphql_http_unknown_directive_diagnostic_tree(
+    if graphql_http_directive_validation_diagnostic_tree(
         source, nodes, 0, operation_index, visited_fragments, unknown_directive, 0,
     ) { return unknown_directive; }
     for directive in nodes.len {

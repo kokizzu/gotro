@@ -271,6 +271,9 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 		{name: "unknown skip directive argument", query: `{ greet(name: "Ada") @skip(if: true, unless: true) }`, want: `Unknown argument "unless" on directive "@skip".`},
 		{name: "unknown directive", query: `{ profile(limit: 1) @unknown { name } }`, want: `Unknown directive "unknown".`},
 		{name: "unknown directive in referenced fragment", query: `query { ...UnknownProfile } fragment UnknownProfile on Query { profile(limit: 1) @unknown { name } }`, want: `Unknown directive "unknown".`},
+		{name: "include directive on operation", query: `query @include(if: true) { profile(limit: 1) { name } }`, want: `Directive "include" may not be used on QUERY.`},
+		{name: "deprecated directive on field", query: `{ profile(limit: 1) @deprecated { name } }`, want: `Directive "deprecated" may not be used on FIELD.`},
+		{name: "include directive on fragment definition", query: `query { ...ProfileData } fragment ProfileData on Query @include(if: true) { profile(limit: 1) { name } }`, want: `Directive "include" may not be used on FRAGMENT_DEFINITION.`},
 		{name: "resolver", query: `query Greeting($name: String!) { greet(name: $name) }`, variables: map[string]any{"name": "Ada"}, want: "request context did not reach resolver"},
 	}
 	for _, test := range cases {
