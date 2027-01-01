@@ -236,9 +236,10 @@ response fields, fields tagged `graphql:"-"`, and duplicate output fields.
 Apply `graphql:"-"` to route input/output or model fields that must not appear
 in the Go GraphQL schema or Goose SDL; the tag does not remove them from request
 binding or API docs. Implement the named Goose handler functions in the
-application. Goose W2 generates SDL, but it does not parse or execute GraphQL
-documents. Set `GooseSourceOptions.GraphqlResolversPath` to also generate a Go
-file containing one HTTP resolver per route. Those resolvers POST GraphQL field
+application. Goose W2 generates SDL and exposes parser/field-validation helpers,
+but it does not execute GraphQL documents. Set
+`GooseSourceOptions.GraphqlResolversPath` to also generate a Go file containing
+one HTTP resolver per route. Those resolvers POST GraphQL field
 arguments as JSON to the matching Goose route and return its JSON object, so a
 GraphQL library can use Goose handlers as its execution layer without moving
 the business logic back into Go. The generated file is in `package main` and
@@ -295,8 +296,12 @@ values do not require nested resizable fields. `W2.GraphqlDocumentSyntaxValid`
 uses that parser and checks executable-document syntax for operations,
 variables and types, arguments, directives, fragments, and nested values.
 `W2.GraphqlSelectOperation` selects a named operation, or requires exactly one
-operation when no name was supplied. The parser does not validate fields
-against a schema or coerce variables. The Goose
+operation when no name was supplied. `W2.GraphqlValidateOperationFields` checks
+the selected operation's query/mutation root, known route and model response
+fields, fragment type conditions, and scalar-versus-object selection shape
+against the typed descriptors. It checks argument names and duplicates, but
+not argument value types or directives; variable coercion and execution results
+remain unimplemented. The Goose
 executor is still incomplete: matching the generated SDL also requires schema
 validation, input coercion, resolver dispatch, nested field execution, and
 GraphQL error behavior. The current supported handler bridge remains

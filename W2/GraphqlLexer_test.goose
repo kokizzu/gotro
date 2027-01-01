@@ -160,5 +160,93 @@ fn main() {
         assert(!invalid_ok);
     }
 
-    print("W2 GraphQL lexer/parser: ok");
+    let user_fields: W2::StructField[3] = [
+        W2::StructField { Name: "UserId", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Adapter", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+    ];
+    let greet_fields: W2::StructField[3] = [
+        W2::StructField { Name: "User", Type: "User", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Count", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Adapter", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+    ];
+    let greet_inputs: W2::StructField[3] = [
+        W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Limit", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Secret", Type: "string", MapKeyType: "", Tags: "graphql:\"-\"", Comment: "", IsArray: false, IsMap: false },
+    ];
+    let rename_fields: W2::StructField[1] = [
+        W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+    ];
+    let empty_fields: W2::StructField[0] = [];
+    var empty_names:    const u8[:][>..] = [];
+    var mutation_names: const u8[:][>..] = [];
+    mutation_names.push("User");
+    let empty_errors: W2::ErrorSpec[0] = [];
+    let models: W2::ModelSpec[1] = [
+        W2::ModelSpec { Name: "User", Fields: user_fields },
+    ];
+    let routes: W2::RouteSpec[2] = [
+        W2::RouteSpec {
+            Name:        "greet", Method: "GET", Path: "/greet", Handler: "Greet", UploadField: "",
+            InputFields: greet_inputs, OutputFields: greet_fields,
+            Reads:       empty_names, Writes: empty_names,
+            Statistics:  empty_names, Dependencies: empty_names, Errors: empty_errors,
+        },
+        W2::RouteSpec {
+            Name:        "rename", Method: "POST", Path: "/rename", Handler: "Rename", UploadField: "",
+            InputFields: empty_fields, OutputFields: rename_fields, Reads: empty_names, Writes: mutation_names,
+            Statistics:  empty_names, Dependencies: empty_names, Errors: empty_errors,
+        },
+    ];
+    let schema = W2::GeneratorConfig {
+        ProjectName: "graphql-test", ApiPrefix: "/api", GooseImportPath: "", UpdatedAt: 0, Port: 8080,
+        Routes:      routes, Models: models, ThirdParties: empty_names,
+    };
+    let test_sdl = W2::BuildGraphqlSDL(schema);
+    assert(find(test_sdl, "greet(name: String, limit: Int): greetOut!") >= 0);
+    assert(find(test_sdl, "user: User") >= 0 && find(test_sdl, "adapter: String") >= 0);
+    assert(find(test_sdl, "secret:") < 0 && find(test_sdl, "User {\n  userId: ID") >= 0);
+
+    for valid in [
+        "{ greet { user { userId name } count } }",
+        "{ greet { adapter } }",
+        "{ greet(name: \"Ada\", limit: 5) { count } }",
+        "{ greet { count } }",
+        "query Find { result: greet { user { ...UserFields } } } fragment UserFields on User { id: userId name }",
+        "{ ... on Query { greet { ... on greetOut { user { ... on User { name } } } } } }",
+        "mutation Change { rename { name } }",
+        "{ greet { __typename user { __typename name } } }",
+    ] {
+        let field_ast, field_ok = W2::GraphqlParseDocument(valid);
+        assert(field_ok);
+        let operation, selected = W2::GraphqlSelectOperation(valid, field_ast, "", false);
+        assert(selected);
+        assert(W2::GraphqlValidateOperationFields(valid, field_ast, operation, schema));
+    }
+    for invalid in [
+        "{ unknown { count } }",
+        "{ greet(unknown: 1) { count } }",
+        "{ greet(secret: \"not-exposed\") { count } }",
+        "{ greet(name: \"Ada\", name: \"Grace\") { count } }",
+        "{ rename { name } }",
+        "mutation Change { greet { count } }",
+        "{ greet { missing } }",
+        "{ greet { user } }",
+        "{ greet { count { nested } } }",
+        "{ greet { user { name { nested } } } }",
+        "{ greet { user(name: \"Ada\") { name } } }",
+        "{ greet { user { adapter } } }",
+        "{ greet { ...UserFields } } fragment UserFields on User { name }",
+        "{ greet { ...UserFields } } fragment UserFields on Query { name }",
+        "{ greet { ...Loop } } fragment Loop on greetOut { ...Loop }",
+    ] {
+        let field_ast, field_ok = W2::GraphqlParseDocument(invalid);
+        assert(field_ok);
+        let operation, selected = W2::GraphqlSelectOperation(invalid, field_ast, "", false);
+        assert(selected);
+        assert(!W2::GraphqlValidateOperationFields(invalid, field_ast, operation, schema));
+    }
+
+    print("W2 GraphQL parser/field validator: ok");
 }
