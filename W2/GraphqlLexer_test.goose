@@ -1,4 +1,5 @@
 import std;
+import json;
 import A from "../A";
 import B from "../B";
 import F from "../F";
@@ -11,6 +12,20 @@ import S from "../S";
 import X from "../X";
 import W2Http from "./http";
 import W2 from "../W2";
+
+fn graphql_test_variables_valid(
+    source: const u8[:], config: W2::GeneratorConfig, variables_json: const u8[:],
+) -> bool {
+    let nodes, parsed = W2::GraphqlParseDocument(source);
+    if !parsed { return false; }
+    let operation, selected = W2::GraphqlSelectOperation(source, nodes, "", false);
+    if !selected { return false; }
+    var variable_nodes: json::Node[>..] = [];
+    var decoded:        u8[>..]         = [];
+    let variables, parse_error = json::parse(variables_json, variable_nodes, decoded);
+    if parse_error.len > 0 { return false; }
+    return W2::GraphqlValidateOperationFieldsWithVariables(source, nodes, operation, config, variables);
+}
 
 fn main() {
     let operation = "# header\nquery Greeting($name: String!,) { greet(name: $name,) }";
@@ -170,13 +185,14 @@ fn main() {
         W2::StructField { Name: "Count", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Adapter", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
     ];
-    let greet_inputs: W2::StructField[6] = [
+    let greet_inputs: W2::StructField[7] = [
         W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Limit", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Secret", Type: "string", MapKeyType: "", Tags: "graphql:\"-\"", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "Names", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: true, IsMap: false },
         W2::StructField { Name: "Enabled", Type: "bool", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
         W2::StructField { Name: "UserId", Type: "int64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
+        W2::StructField { Name: "Score", Type: "float64", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
     ];
     let rename_fields: W2::StructField[1] = [
         W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
@@ -207,7 +223,7 @@ fn main() {
         Routes:      routes, Models: models, ThirdParties: empty_names,
     };
     let test_sdl = W2::BuildGraphqlSDL(schema);
-    assert(find(test_sdl, "greet(name: String, limit: Int, names: [String], enabled: Boolean, userId: ID): greetOut!") >= 0);
+    assert(find(test_sdl, "greet(name: String, limit: Int, names: [String], enabled: Boolean, userId: ID, score: Float): greetOut!") >= 0);
     assert(find(test_sdl, "user: User") >= 0 && find(test_sdl, "adapter: String") >= 0);
     assert(find(test_sdl, "secret:") < 0 && find(test_sdl, "User {\n  userId: ID") >= 0);
 
@@ -263,5 +279,70 @@ fn main() {
         assert(!W2::GraphqlValidateOperationFields(invalid, field_ast, operation, schema));
     }
 
-    print("W2 GraphQL parser/input/field validator: ok");
+    let variables_query = "query Vars($limit: Int!, $names: [String!]!, $enabled: Boolean, $userId: ID, $score: Float!) { greet(limit: $limit, names: $names, enabled: $enabled, userId: $userId, score: $score) { count } }";
+    assert(graphql_test_variables_valid(
+        variables_query, schema,
+        "{\"limit\":5,\"names\":\"Ada\",\"enabled\":true,\"userId\":7,\"score\":1.5,\"extra\":{\"ignored\":true}}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query List($names: [String!]!, $score: Float) { greet(names: $names, score: $score) { count } }", schema,
+        "{\"names\":[\"Ada\",\"Grace\"],\"score\":2.5}",
+    ));
+    let absent_required_source = "query Required($limit: Int!) { greet(limit: $limit) { count } }";
+    let absent_required_ast, absent_required_parse = W2::GraphqlParseDocument(absent_required_source);
+    assert(absent_required_parse);
+    let absent_required_operation, absent_required_selected = W2::GraphqlSelectOperation(absent_required_source, absent_required_ast, "", false);
+    assert(absent_required_selected);
+    assert(!W2::GraphqlValidateOperationFieldsWithVariables(absent_required_source, absent_required_ast, absent_required_operation, schema, null));
+    let absent_optional_source = "query Optional($enabled: Boolean) { greet(enabled: $enabled) { count } }";
+    let absent_optional_ast, absent_optional_parse = W2::GraphqlParseDocument(absent_optional_source);
+    assert(absent_optional_parse);
+    let absent_optional_operation, absent_optional_selected = W2::GraphqlSelectOperation(absent_optional_source, absent_optional_ast, "", false);
+    assert(absent_optional_selected);
+    assert(W2::GraphqlValidateOperationFieldsWithVariables(absent_optional_source, absent_optional_ast, absent_optional_operation, schema, null));
+    assert(graphql_test_variables_valid(
+        "query Defaulted($limit: Int! = 5) { greet(limit: $limit) { count } }", schema, "{}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query DefaultedList($names: [String!]! = [\"Ada\"]) { greet(names: $names) { count } }", schema, "{}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Optional($enabled: Boolean) { greet(enabled: $enabled) { count } }", schema, "{\"enabled\":null}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Optional($enabled: Boolean) { greet(enabled: $enabled) { count } }", schema, "{}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Optional($enabled: Boolean) { greet(enabled: $enabled) { count } }", schema, "null",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Identifier($userId: ID!) { greet(userId: $userId) { count } }", schema,
+        "{\"userId\":\"acct-7\"}",
+    ));
+    assert(graphql_test_variables_valid(
+        "query Identifier($userId: ID!) { greet(userId: $userId) { count } }", schema,
+        "{\"userId\":1,\"userId\":\"last-wins\"}",
+    ));
+    for invalid_variables in [
+        "{}",
+        "null",
+        "{\"limit\":null,\"names\":[]}",
+        "{\"limit\":5,\"names\":[\"Ada\",3]}",
+        "{\"limit\":5.5,\"names\":[]}",
+        "{\"limit\":2147483648,\"names\":[]}",
+        "{\"limit\":5,\"names\":[],\"enabled\":\"true\",\"score\":1.0}",
+        "{\"limit\":5,\"names\":[],\"userId\":1.0,\"score\":2.0}",
+        "{\"limit\":5,\"names\":[],\"score\":\"1.5\"}",
+        "[]",
+    ] {
+        assert(!graphql_test_variables_valid(variables_query, schema, invalid_variables));
+    }
+    assert(!graphql_test_variables_valid(
+        "query BadDefault($limit: Int = \"five\") { greet(limit: $limit) { count } }", schema, "{}",
+    ));
+    assert(!graphql_test_variables_valid(
+        "query BadDefaultList($names: [String!] = [\"Ada\", 5]) { greet(names: $names) { count } }", schema, "{}",
+    ));
+
+    print("W2 GraphQL parser/input/field/variable validator: ok");
 }

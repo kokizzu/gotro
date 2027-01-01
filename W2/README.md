@@ -301,9 +301,16 @@ the selected operation's query/mutation root, known route and model response
 fields, fragment type conditions, and scalar-versus-object selection shape
 against the typed descriptors. It checks argument names and duplicates,
 built-in scalar/list literal types, and variable definition types against their
-argument locations. It does not coerce supplied JSON variable values or
-directives, and model-typed input arguments are not supported yet. It also does
-not build execution results. The Goose
+argument locations. `W2.GraphqlValidateOperationFieldsWithVariables` adds
+checks for a parsed JSON `variables` object: required values, nullable values,
+valid defaults, built-in scalar/list values, scalar values accepted by
+GraphQL's singleton-to-list input coercion, and ignored extra variable keys.
+`Int` values use GraphQL's signed 32-bit range. `ID` accepts strings and JSON
+integer nodes; values above the signed 64-bit range should currently be sent
+as strings because `std/json` widens those integer tokens to floats.
+Model-typed input arguments and custom input objects remain unsupported. The
+helper validates compatibility but does not return a normalized/coerced value
+map, validate directive arguments, or build execution results. The Goose
 executor is still incomplete: matching the generated SDL also requires schema
 validation, input coercion, resolver dispatch, nested field execution, and
 GraphQL error behavior. The current supported handler bridge remains
