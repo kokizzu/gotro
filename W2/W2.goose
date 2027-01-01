@@ -11080,6 +11080,39 @@ recursive fn graphql_http_directive_validation_diagnostic_tree(
                 message.push('.');
                 return true;
             }
+            if (name == "include" || name == "skip") && graphql_http_directive_location_is_valid(name, location) {
+                var has_if_argument = false;
+                var has_unknown_argument = false;
+                var duplicate_if_argument = false;
+                var argument = node.FirstChild;
+                var argument_count = 0;
+                while argument >= 0 && argument_count < nodes.len {
+                    if argument >= nodes.len { return false; }
+                    if nodes[argument].Kind == GraphqlNodeKind.Argument {
+                        if graphql_ast_node_name(source, nodes, argument) == "if" {
+                            if has_if_argument { duplicate_if_argument = true; }
+                            has_if_argument = true;
+                        } else {
+                            has_unknown_argument = true;
+                        }
+                    }
+                    argument = nodes[argument].NextSibling;
+                    argument_count++;
+                }
+                if argument != -1 { return false; }
+                if !has_unknown_argument && duplicate_if_argument {
+                    message = [];
+                    message.append("There can be only one argument named \"if\".");
+                    return true;
+                }
+                if !has_unknown_argument && !has_if_argument && node.FirstChild < 0 {
+                    message = [];
+                    message.append("Directive \"@");
+                    message.append(name);
+                    message.append("\" argument \"if\" of type \"Boolean!\" is required but not provided.");
+                    return true;
+                }
+            }
         } else {
             message = [];
             message.append("Unknown directive \"");

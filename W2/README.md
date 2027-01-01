@@ -428,8 +428,8 @@ missing required variables, invalid scalar variable values, unknown root-field
 arguments with and without gql-go typo suggestions, missing object selections,
 unknown arguments on `@include`/`@skip` with and without typo suggestions,
 invalid `@include`/`@skip` Boolean values and locations, `@deprecated` on an
-executable field, and unknown directives in the selected operation and
-referenced fragments.
+executable field, required and duplicate `@include`/`@skip` arguments, and
+unknown directives in the selected operation and referenced fragments.
 Goose orders multiple root-argument
 suggestions by distance; gql-go's candidate order can vary because its sorter
 swaps names without swapping their distances. Other validation failures keep
