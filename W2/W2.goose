@@ -11629,6 +11629,39 @@ fn graphql_http_document_validation_diagnostic(
     return graphql_http_unreferenced_fragment_field_validation_diagnostic(source, nodes, config);
 }
 
+fn graphql_http_duplicate_operation_name_diagnostic(source: const u8[:], nodes: const GraphqlNode[:]) -> u8[>..] {
+    if nodes.len == 0 || nodes[0].Kind != GraphqlNodeKind.Document { return []; }
+    var definition = nodes[0].FirstChild;
+    var visited = 0;
+    while definition >= 0 && visited < nodes.len {
+        if definition >= nodes.len { return []; }
+        if nodes[definition].Kind == GraphqlNodeKind.Operation {
+            let name = graphql_ast_node_name(source, nodes, definition);
+            if name.len > 0 {
+                var prior = nodes[0].FirstChild;
+                var prior_count = 0;
+                while prior >= 0 && prior != definition && prior_count < nodes.len {
+                    if prior >= nodes.len { return []; }
+                    if nodes[prior].Kind == GraphqlNodeKind.Operation &&
+                        graphql_ast_node_name(source, nodes, prior) == name {
+                        var message: u8[>..] = [];
+                        message.append("There can only be one operation named \"");
+                        message.append(name);
+                        message.append("\".");
+                        return message;
+                    }
+                    prior = nodes[prior].NextSibling;
+                    prior_count++;
+                }
+                if prior != definition { return []; }
+            }
+        }
+        definition = nodes[definition].NextSibling;
+        visited++;
+    }
+    return [];
+}
+
 fn graphql_http_select_and_validate_operation(
     request: const GraphqlHTTPRequest&,
     config:  GeneratorConfig,
@@ -11636,6 +11669,12 @@ fn graphql_http_select_and_validate_operation(
     let parsed_nodes, parsed, syntax_offset, expects_name = graphql_parse_document_with_failure(request.Query);
     if !parsed {
         return [], -1, graphql_http_syntax_error_message(request.Query, syntax_offset, expects_name), false;
+    }
+    let duplicate_operation = graphql_http_duplicate_operation_name_diagnostic(request.Query, parsed_nodes);
+    if duplicate_operation.len > 0 {
+        var validation_error: u8[>..] = [];
+        validation_error.append(duplicate_operation);
+        return [], -1, validation_error, false;
     }
     let selected_operation, selected = GraphqlSelectOperation(
         request.Query, parsed_nodes, request.OperationName, request.HasOperationName,

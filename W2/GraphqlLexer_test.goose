@@ -1588,6 +1588,16 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query Same { profile(limit: 1) { name } } query Same { profile(limit: 1) { name } }\"}",
+        "There can only be one operation named \\\"Same\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Same { profile(limit: 1) { name } } query Same { profile(limit: 1) { name } }\",\"operationName\":\"Same\"}",
+        "There can only be one operation named \\\"Same\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query { profile(limit: 1) { name } } fragment Unused on Query { missing }\"}",
         "Cannot query field \\\"missing\\\" on type \\\"Query\\\".",
     ));
