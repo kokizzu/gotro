@@ -1588,6 +1588,41 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"query { profile(limit: 1) { name } } fragment Unused on Query { missing }\"}",
+        "Cannot query field \\\"missing\\\" on type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query { profile(limit: 1) { name } } fragment Unused on Query { profile(limit: 1) { missing } }\"}",
+        "Cannot query field \\\"missing\\\" on type \\\"profileOut\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query { profile(limit: 1) { name } } fragment Unused on profileOut { missing }\"}",
+        "Cannot query field \\\"missing\\\" on type \\\"profileOut\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad($flag: String) { profile(limit: 1) @skip(if: $flag) { name } }\",\"operationName\":\"Good\"}",
+        "Variable \\\"$flag\\\" of type \\\"String\\\" used in position expecting type \\\"Boolean!\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad { profile(limit: 1, name: $missing) { name } }\",\"operationName\":\"Good\"}",
+        "Variable \\\"$missing\\\" is not defined by operation \\\"Bad\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad($unused: String) { profile(limit: 1) { name } }\",\"operationName\":\"Good\"}",
+        "Variable \\\"$unused\\\" is never used in operation \\\"Bad\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad($name: Int) { profile(limit: 1, name: $name) { name } }\",\"operationName\":\"Good\"}",
+        "Variable \\\"$name\\\" of type \\\"Int\\\" used in position expecting type \\\"String\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query Profile($limit: Int!) { profile(limit: $limit) { name } }\",\"variables\":{\"limit\":\"no\"}}",
         "Variable \\\"$limit\\\" got invalid value \\\"no\\\".\\nExpected type \\\"Int\\\", found \\\"no\\\".",
     ));
