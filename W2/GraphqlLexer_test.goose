@@ -1654,6 +1654,26 @@ fn main() {
     ));
     assert(graphql_http_expect_diagnostic(
         graphql_http_request, schema,
+        "{\"query\":\"{ profile(limit: 1) { ...RootFields } } fragment RootFields on Query { __typename }\"}",
+        "Fragment \\\"RootFields\\\" cannot be spread here as objects of type \\\"profileOut\\\" can never be of type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ ...ProfileData } fragment ProfileData on profileOut { profile(limit: 1) { name } }\"}",
+        "Fragment \\\"ProfileData\\\" cannot be spread here as objects of type \\\"Query\\\" can never be of type \\\"profileOut\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"{ profile(limit: 1) { ... on Query { __typename } } }\"}",
+        "Fragment cannot be spread here as objects of type \\\"profileOut\\\" can never be of type \\\"Query\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
+        "{\"query\":\"query Good { profile(limit: 1) { name } } query Bad { ...ProfileData } fragment ProfileData on profileOut { name }\",\"operationName\":\"Good\"}",
+        "Fragment \\\"ProfileData\\\" cannot be spread here as objects of type \\\"Query\\\" can never be of type \\\"profileOut\\\".",
+    ));
+    assert(graphql_http_expect_diagnostic(
+        graphql_http_request, schema,
         "{\"query\":\"query { profile(limit: 1) { name } } fragment Unused on Query { missing }\"}",
         "Cannot query field \\\"missing\\\" on type \\\"Query\\\".",
     ));

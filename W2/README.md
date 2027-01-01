@@ -456,6 +456,8 @@ expecting a name, ambiguous operation selection, unknown root fields, invalid
 scalar arguments, unused fragment definitions, missing required variables,
 invalid scalar variable values, unknown root-field arguments with and without gql-go typo suggestions,
 missing object selections,
+incompatible inline/named fragment type conditions in selected and unselected
+operations,
 unknown arguments on `@include`/`@skip` with and without typo suggestions,
 invalid `@include`/`@skip` Boolean values and locations, including literal and
 variable-type diagnostics inside referenced fragments, `@deprecated` on an

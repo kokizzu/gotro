@@ -10581,9 +10581,15 @@ fn graphql_validate_operation_fields_with_variables_json(
         let diagnostic = graphql_http_field_validation_diagnostic(source, nodes, operation_index, config);
         if diagnostic.len > 0 { error_message.append(diagnostic); }
         else {
-            let undefined_variable = graphql_http_undefined_variable_diagnostic(source, nodes, operation_index);
-            if undefined_variable.len > 0 { error_message.append(undefined_variable); }
-            else { error_message.append("GraphQL field or selection validation failed"); }
+            let spread_diagnostic = graphql_http_operation_fragment_spread_diagnostic(
+                source, nodes, operation_index, config,
+            );
+            if spread_diagnostic.len > 0 { error_message.append(spread_diagnostic); }
+            else {
+                let undefined_variable = graphql_http_undefined_variable_diagnostic(source, nodes, operation_index);
+                if undefined_variable.len > 0 { error_message.append(undefined_variable); }
+                else { error_message.append("GraphQL field or selection validation failed"); }
+            }
         }
         return false, error_message;
     }
@@ -11405,10 +11411,29 @@ fn graphql_http_fragment_is_referenced(
     return false;
 }
 
+fn graphql_http_impossible_fragment_spread_diagnostic(
+    fragment_name: const u8[:], object_type: const u8[:], model_fields: bool, condition: const u8[:],
+) -> u8[>..] {
+    var message: u8[>..] = [];
+    message.append("Fragment");
+    if fragment_name.len > 0 {
+        message.append(" \"");
+        message.append(fragment_name);
+        message.push('\"');
+    }
+    message.append(" cannot be spread here as objects of type \"");
+    if model_fields { message.append(GraphqlModelName(object_type)); }
+    else { message.append(object_type); }
+    message.append("\" can never be of type \"");
+    message.append(condition);
+    message.append("\".");
+    return message;
+}
+
 recursive fn graphql_http_object_field_validation_diagnostic(
-    source:  const u8[:], nodes: const GraphqlNode[:], document: i64, selection: i64,
-    fields:  const StructField[:], model_fields: bool, models: const ModelSpec[:], object_type: const u8[:], depth: i64,
-    message: u8[>..]&,
+    source:        const u8[:], nodes: const GraphqlNode[:], document: i64, selection: i64,
+    fields:        const StructField[:], model_fields: bool, models: const ModelSpec[:], object_type: const u8[:], depth: i64,
+    fragment_only: bool, message: u8[>..]&,
 ) {
     if message.len > 0 || depth > 128 || selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return; }
     var child = nodes[selection].FirstChild;
@@ -11422,23 +11447,24 @@ recursive fn graphql_http_object_field_validation_diagnostic(
             if name != "__typename" {
                 let field_index = graphql_descriptor_field_index(source, nodes, child, fields, model_fields);
                 if field_index < 0 {
-                    var graph_type: u8[>..] = [];
-                    if model_fields { graph_type.append(GraphqlModelName(object_type)); }
-                    else { graph_type.append(object_type); }
-                    message.append("Cannot query field \"");
-                    message.append(name);
-                    message.append("\" on type \"");
-                    message.append(graph_type);
-                    message.append("\".");
-                    return;
-                }
-                if nested >= 0 {
+                    if !fragment_only {
+                        var graph_type: u8[>..] = [];
+                        if model_fields { graph_type.append(GraphqlModelName(object_type)); }
+                        else { graph_type.append(object_type); }
+                        message.append("Cannot query field \"");
+                        message.append(name);
+                        message.append("\" on type \"");
+                        message.append(graph_type);
+                        message.append("\".");
+                        return;
+                    }
+                } else if nested >= 0 {
                     let parent_model_name = if model_fields { object_type } else { "" };
                     let model_index = graphql_model_index_for_field(fields[field_index], models, parent_model_name);
                     if model_index >= 0 {
                         graphql_http_object_field_validation_diagnostic(
                             source, nodes, document, nested, models[model_index].Fields, true, models,
-                            models[model_index].Name, depth + 1, message,
+                            models[model_index].Name, depth + 1, fragment_only, message,
                         );
                         if message.len > 0 { return; }
                     }
@@ -11446,18 +11472,37 @@ recursive fn graphql_http_object_field_validation_diagnostic(
             }
         } else if node.Kind == GraphqlNodeKind.InlineFragment {
             let condition = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.NamedType);
-            if nested >= 0 && graphql_inline_type_matches(source, nodes, condition, object_type, true) {
-                graphql_http_object_field_validation_diagnostic(
-                    source, nodes, document, nested, fields, model_fields, models, object_type, depth + 1, message,
-                );
-                if message.len > 0 { return; }
+            if nested >= 0 {
+                if condition >= 0 && !graphql_inline_type_matches(source, nodes, condition, object_type, true) {
+                    message = graphql_http_impossible_fragment_spread_diagnostic(
+                        "", object_type, model_fields, graphql_ast_node_name(source, nodes, condition),
+                    );
+                    return;
+                }
+                if graphql_inline_type_matches(source, nodes, condition, object_type, true) {
+                    graphql_http_object_field_validation_diagnostic(
+                        source, nodes, document, nested, fields, model_fields, models, object_type, depth + 1,
+                        fragment_only, message,
+                    );
+                    if message.len > 0 { return; }
+                }
             }
         } else if node.Kind == GraphqlNodeKind.FragmentSpread {
             let fragment = graphql_find_fragment(source, nodes, document, graphql_ast_node_name(source, nodes, child));
-            if fragment >= 0 && graphql_fragment_type_matches(source, nodes, fragment, object_type, true) {
+            if fragment >= 0 {
+                let fragment_type_node = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.NamedType);
+                if fragment_type_node < 0 { return; }
+                if !graphql_fragment_type_matches(source, nodes, fragment, object_type, true) {
+                    message = graphql_http_impossible_fragment_spread_diagnostic(
+                        graphql_ast_node_name(source, nodes, child), object_type, model_fields,
+                        graphql_ast_node_name(source, nodes, fragment_type_node),
+                    );
+                    return;
+                }
                 let fragment_selection = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.SelectionSet);
                 graphql_http_object_field_validation_diagnostic(
-                    source, nodes, document, fragment_selection, fields, model_fields, models, object_type, depth + 1, message,
+                    source, nodes, document, fragment_selection, fields, model_fields, models, object_type, depth + 1,
+                    fragment_only, message,
                 );
                 if message.len > 0 { return; }
             }
@@ -11468,8 +11513,9 @@ recursive fn graphql_http_object_field_validation_diagnostic(
 }
 
 recursive fn graphql_http_root_field_validation_diagnostic(
-    source: const u8[:], nodes: const GraphqlNode[:], document: i64, selection: i64,
-    config: GeneratorConfig, operation: GraphqlOperationKind, root_type: const u8[:], depth: i64, message: u8[>..]&,
+    source:        const u8[:], nodes: const GraphqlNode[:], document: i64, selection: i64,
+    config:        GeneratorConfig, operation: GraphqlOperationKind, root_type: const u8[:], depth: i64,
+    fragment_only: bool, message: u8[>..]&,
 ) {
     if message.len > 0 || depth > 128 || selection < 0 || selection >= nodes.len || nodes[selection].Kind != GraphqlNodeKind.SelectionSet { return; }
     var child = nodes[selection].FirstChild;
@@ -11483,38 +11529,58 @@ recursive fn graphql_http_root_field_validation_diagnostic(
             if name != "__typename" {
                 let route_index = graphql_route_index(source, nodes, child, config.Routes, operation);
                 if route_index < 0 {
-                    message.append("Cannot query field \"");
-                    message.append(name);
-                    message.append("\" on type \"");
-                    message.append(root_type);
-                    message.append("\".");
-                    return;
-                }
-                if nested >= 0 {
+                    if !fragment_only {
+                        message.append("Cannot query field \"");
+                        message.append(name);
+                        message.append("\" on type \"");
+                        message.append(root_type);
+                        message.append("\".");
+                        return;
+                    }
+                } else if nested >= 0 {
                     var result_type: u8[>..] = [];
                     result_type.append(config.Routes[route_index].Name);
                     result_type.append("Out");
                     graphql_http_object_field_validation_diagnostic(
                         source, nodes, document, nested, config.Routes[route_index].OutputFields, false,
-                        config.Models, result_type, depth + 1, message,
+                        config.Models, result_type, depth + 1, fragment_only, message,
                     );
                     if message.len > 0 { return; }
                 }
             }
         } else if node.Kind == GraphqlNodeKind.InlineFragment {
             let condition = graphql_ast_child_kind(nodes, child, GraphqlNodeKind.NamedType);
-            if nested >= 0 && graphql_inline_type_matches(source, nodes, condition, root_type, false) {
-                graphql_http_root_field_validation_diagnostic(
-                    source, nodes, document, nested, config, operation, root_type, depth + 1, message,
-                );
-                if message.len > 0 { return; }
+            if nested >= 0 {
+                if condition >= 0 && !graphql_inline_type_matches(source, nodes, condition, root_type, false) {
+                    message = graphql_http_impossible_fragment_spread_diagnostic(
+                        "", root_type, false, graphql_ast_node_name(source, nodes, condition),
+                    );
+                    return;
+                }
+                if graphql_inline_type_matches(source, nodes, condition, root_type, false) {
+                    graphql_http_root_field_validation_diagnostic(
+                        source, nodes, document, nested, config, operation, root_type, depth + 1,
+                        fragment_only, message,
+                    );
+                    if message.len > 0 { return; }
+                }
             }
         } else if node.Kind == GraphqlNodeKind.FragmentSpread {
             let fragment = graphql_find_fragment(source, nodes, document, graphql_ast_node_name(source, nodes, child));
-            if fragment >= 0 && graphql_fragment_type_matches(source, nodes, fragment, root_type, false) {
+            if fragment >= 0 {
+                let fragment_type_node = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.NamedType);
+                if fragment_type_node < 0 { return; }
+                if !graphql_fragment_type_matches(source, nodes, fragment, root_type, false) {
+                    message = graphql_http_impossible_fragment_spread_diagnostic(
+                        graphql_ast_node_name(source, nodes, child), root_type, false,
+                        graphql_ast_node_name(source, nodes, fragment_type_node),
+                    );
+                    return;
+                }
                 let fragment_selection = graphql_ast_child_kind(nodes, fragment, GraphqlNodeKind.SelectionSet);
                 graphql_http_root_field_validation_diagnostic(
-                    source, nodes, document, fragment_selection, config, operation, root_type, depth + 1, message,
+                    source, nodes, document, fragment_selection, config, operation, root_type, depth + 1,
+                    fragment_only, message,
                 );
                 if message.len > 0 { return; }
             }
@@ -11522,6 +11588,21 @@ recursive fn graphql_http_root_field_validation_diagnostic(
         child = node.NextSibling;
         visited++;
     }
+}
+
+fn graphql_http_operation_fragment_spread_diagnostic(
+    source: const u8[:], nodes: const GraphqlNode[:], operation_index: i64, config: GeneratorConfig,
+) -> u8[>..] {
+    if operation_index < 0 || operation_index >= nodes.len || nodes[operation_index].Kind != GraphqlNodeKind.Operation { return []; }
+    let operation = nodes[operation_index].Operation;
+    if operation != GraphqlOperationKind.Query && operation != GraphqlOperationKind.Mutation { return []; }
+    let root_type = if operation == GraphqlOperationKind.Mutation { "Mutation" } else { "Query" };
+    let selection = graphql_ast_child_kind(nodes, operation_index, GraphqlNodeKind.SelectionSet);
+    var message: u8[>..] = [];
+    graphql_http_root_field_validation_diagnostic(
+        source, nodes, 0, selection, config, operation, root_type, 0, true, message,
+    );
+    return message;
 }
 
 fn graphql_http_unreferenced_fragment_field_validation_diagnostic(
@@ -11541,7 +11622,9 @@ fn graphql_http_unreferenced_fragment_field_validation_diagnostic(
                 let operation = if condition == "Mutation" { GraphqlOperationKind.Mutation } else { GraphqlOperationKind.Query };
                 if !graphql_validate_merged_selection_tree(source, nodes, selection, config, operation, condition) {
                     var message: u8[>..] = [];
-                    graphql_http_root_field_validation_diagnostic(source, nodes, 0, selection, config, operation, condition, 0, message);
+                    graphql_http_root_field_validation_diagnostic(
+                        source, nodes, 0, selection, config, operation, condition, 0, false, message,
+                    );
                     if message.len > 0 { return message; }
                     return "GraphQL field or selection validation failed";
                 }
@@ -11560,7 +11643,7 @@ fn graphql_http_unreferenced_fragment_field_validation_diagnostic(
                             var message: u8[>..] = [];
                             graphql_http_object_field_validation_diagnostic(
                                 source, nodes, 0, selection, config.Routes[route_index].OutputFields, false,
-                                config.Models, route_type, 0, message,
+                                config.Models, route_type, 0, false, message,
                             );
                             if message.len > 0 { return message; }
                             return "GraphQL field or selection validation failed";
@@ -11575,7 +11658,9 @@ fn graphql_http_unreferenced_fragment_field_validation_diagnostic(
                             source, nodes, 0, selection, model.Fields, true, config.Models, model.Name, 0,
                         ) {
                             var message: u8[>..] = [];
-                            graphql_http_object_field_validation_diagnostic(source, nodes, 0, selection, model.Fields, true, config.Models, model.Name, 0, message);
+                            graphql_http_object_field_validation_diagnostic(
+                                source, nodes, 0, selection, model.Fields, true, config.Models, model.Name, 0, false, message,
+                            );
                             if message.len > 0 { return message; }
                             return "GraphQL field or selection validation failed";
                         }
@@ -11608,6 +11693,8 @@ fn graphql_http_document_validation_diagnostic(
             !graphql_validate_operation_field_shapes(source, nodes, definition, config) {
             let message = graphql_http_field_validation_diagnostic(source, nodes, definition, config);
             if message.len > 0 { return message; }
+            let spread_diagnostic = graphql_http_operation_fragment_spread_diagnostic(source, nodes, definition, config);
+            if spread_diagnostic.len > 0 { return spread_diagnostic; }
             let undefined_variable = graphql_http_undefined_variable_diagnostic(source, nodes, definition);
             if undefined_variable.len > 0 { return undefined_variable; }
             return "GraphQL field or selection validation failed";
