@@ -54,6 +54,13 @@ fn graphql_test_visit_root_fields(
     };
 }
 
+fn graphql_test_visit_boolean_directives(variables_json: const u8[:], expected_field: const u8[:]) -> bool {
+    let source = "query Coerce($condition: Boolean!) { included: greet @include(if: $condition) { count } skipped: greet @skip(if: $condition) { count } }";
+    var visited = A::NewStringList();
+    if !graphql_test_visit_root_fields(source, variables_json, visited) { return false; }
+    return A::StringListLen(visited) == 1 && A::StringListAt(visited, 0) == expected_field;
+}
+
 fn graphql_test_recursive_model_schema() {
     let node_fields: W2::StructField[2] = [
         W2::StructField { Name: "Value", Type: "string", MapKeyType: "", Tags: "", Comment: "", IsArray: false, IsMap: false },
@@ -580,7 +587,6 @@ fn main() {
         "{\"limit\":5,\"names\":[\"Ada\",3]}",
         "{\"limit\":5.5,\"names\":[]}",
         "{\"limit\":2147483648,\"names\":[]}",
-        "{\"limit\":5,\"names\":[],\"enabled\":\"true\",\"score\":1.0}",
         "{\"limit\":5,\"names\":[],\"userId\":1.0,\"score\":2.0}",
         "{\"limit\":5,\"names\":[],\"score\":\"1.5\"}",
         "[]",
@@ -596,7 +602,7 @@ fn main() {
     assert(!graphql_test_variables_valid(
         "query Include($show: Boolean!) { greet @include(if: $show) { count } }", schema, "{\"show\":null}",
     ));
-    assert(!graphql_test_variables_valid(
+    assert(graphql_test_variables_valid(
         "query Include($show: Boolean!) { greet @include(if: $show) { count } }", schema, "{\"show\":\"yes\"}",
     ));
     assert(!graphql_test_variables_valid(
@@ -608,6 +614,17 @@ fn main() {
     assert(graphql_test_visit_root_fields(root_fields_source, "{\"show\":true,\"omit\":true}", visited_root_fields));
     assert(A::StringListLen(visited_root_fields) == 3);
     assert(A::StringListAt(visited_root_fields, 0) == "first" && A::StringListAt(visited_root_fields, 1) == "third" && A::StringListAt(visited_root_fields, 2) == "fourth");
+
+    assert(graphql_test_visit_boolean_directives("{\"condition\":false}", "skipped"));
+    assert(graphql_test_visit_boolean_directives("{\"condition\":true}", "included"));
+    assert(graphql_test_visit_boolean_directives("{\"condition\":\"\"}", "skipped"));
+    assert(graphql_test_visit_boolean_directives("{\"condition\":\"false\"}", "skipped"));
+    assert(graphql_test_visit_boolean_directives("{\"condition\":\"no\"}", "included"));
+    assert(graphql_test_visit_boolean_directives("{\"condition\":\"False\"}", "included"));
+    assert(graphql_test_visit_boolean_directives("{\"condition\":0}", "skipped"));
+    assert(graphql_test_visit_boolean_directives("{\"condition\":2}", "included"));
+    assert(graphql_test_visit_boolean_directives("{\"condition\":{}}", "skipped"));
+    assert(graphql_test_visit_boolean_directives("{\"condition\":[]}", "skipped"));
 
     let default_directive_source = "query Default($show: Boolean = false) { first: greet @include(if: $show) { count } second: greet @skip(if: $show) { count } }";
     var default_directive_fields = A::NewStringList();
@@ -1751,6 +1768,27 @@ fn main() {
     let graphql_http_handle_body_at = find(graphql_http_handle_buf, "\r\n\r\n");
     assert(graphql_http_handle_body_at >= 0);
     assert(graphql_http_handle_buf[graphql_http_handle_body_at + 4..] == "{\"data\":{\"greet\":{\"count\":7}}}");
+
+    graphql_http_handle_state.AuthorizeCalls = 0;
+    graphql_http_handle_state.ResolverCalls = 0;
+    var graphql_http_boolean_buf: u8[>..] = [];
+    var graphql_http_boolean_keep_alive = true;
+    var graphql_http_boolean_stream = http::Stream { .. };
+    var graphql_http_boolean_reply = http::Reply {
+        buf:   graphql_http_boolean_buf, common: "", keep_alive: graphql_http_boolean_keep_alive,
+        minor: 1, head: false, stream: graphql_http_boolean_stream, ..
+    };
+    let graphql_http_boolean_status = W2::GraphqlHTTPHandleRequest(
+        graphql_http_request,
+        "{\"query\":\"query Gate($condition: Boolean!) { greet @include(if: $condition) { count } }\",\"variables\":{\"condition\":\"false\"}}",
+        0, 0, schema, graphql_http_boolean_reply, graphql_http_handle_state,
+        graphql_http_handle_authorize, graphql_http_handle_resolver,
+    );
+    assert(graphql_http_boolean_status == 200);
+    assert(graphql_http_handle_state.AuthorizeCalls == 1 && graphql_http_handle_state.ResolverCalls == 0);
+    let graphql_http_boolean_body_at = find(graphql_http_boolean_buf, "\r\n\r\n");
+    assert(graphql_http_boolean_body_at >= 0);
+    assert(graphql_http_boolean_buf[graphql_http_boolean_body_at + 4..] == "{\"data\":{}}");
 
     graphql_http_handle_state.Allowed = false;
     graphql_http_handle_state.AuthorizeCalls = 0;

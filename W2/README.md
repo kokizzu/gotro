@@ -330,9 +330,14 @@ oversized integer after the standard JSON parser has rounded it; numeric IDs
 beyond `uint64` should be sent as strings.
 Both field validators check the built-in `@include` and `@skip` directives,
 including their locations, required Boolean `if` argument, variable type rules,
-and duplicate use on one location. The variables-aware validator also checks
-the supplied Boolean value and rejects explicit null for a non-null directive
-variable.
+and duplicate use on one location. Boolean directive variables follow
+`gql-go/graphql` scalar coercion: JSON booleans retain their value; numeric
+zero, the empty string, and the exact lowercase string `"false"` coerce to
+false; other nonempty strings and nonzero numbers coerce to true; objects and
+arrays coerce to false. Explicit null still fails for a non-null directive
+variable. The Go oracle tests this matrix through HTTP; Goose's focused
+GraphQL tests exercise the same values through directive selection plus a
+representative native HTTP request.
 `W2.GraphqlVisitOperationRootFields` supplies a callback over selected root
 fields in source order, using aliases as response keys, expanding root-level
 inline/named fragments, and applying runtime include/skip conditions. Call it

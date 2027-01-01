@@ -316,6 +316,71 @@ func TestGraphqlHTTPHandlerDiagnosticCompatibility(t *testing.T) {
 	}
 }
 
+func TestGraphqlHTTPHandlerBooleanVariableCoercion(t *testing.T) {
+	var greets, mutations atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)
+	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
+		Schema: schema,
+		Authorize: func(context.Context, GraphqlRequest) error {
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGraphqlHTTPHandler: %v", err)
+	}
+
+	cases := []struct {
+		name   string
+		value  any
+		truthy bool
+	}{
+		{name: "false boolean", value: false, truthy: false},
+		{name: "true boolean", value: true, truthy: true},
+		{name: "empty string", value: "", truthy: false},
+		{name: "false string", value: "false", truthy: false},
+		{name: "other string", value: "no", truthy: true},
+		{name: "case-sensitive string", value: "False", truthy: true},
+		{name: "zero number", value: float64(0), truthy: false},
+		{name: "nonzero number", value: float64(2), truthy: true},
+		{name: "empty object", value: map[string]any{}, truthy: false},
+		{name: "empty array", value: []any{}, truthy: false},
+	}
+	for _, directive := range []struct {
+		name    string
+		include bool
+	}{{name: "include", include: true}, {name: "skip", include: false}} {
+		for _, test := range cases {
+			t.Run(directive.name+"/"+test.name, func(t *testing.T) {
+				query := "query Gate($condition: Boolean!) { profile(limit: 1) @" + directive.name + "(if: $condition) { name } }"
+				body, err := json.Marshal(map[string]any{
+					"query":     query,
+					"variables": map[string]any{"condition": test.value},
+				})
+				if err != nil {
+					t.Fatalf("marshal request: %v", err)
+				}
+				response := postGraphqlRequest(handler, string(body), nil)
+				if response.Code != http.StatusOK {
+					t.Fatalf("status = %d, want 200; body=%q", response.Code, response.Body.String())
+				}
+				payload := decodeGraphqlResponse(t, response)
+				if errors, ok := payload["errors"].([]any); ok && len(errors) > 0 {
+					t.Fatalf("unexpected GraphQL errors: %#v", errors)
+				}
+				data, ok := payload["data"].(map[string]any)
+				if !ok {
+					t.Fatalf("data = %#v, want object", payload["data"])
+				}
+				_, present := data["profile"]
+				wantPresent := test.truthy == directive.include
+				if present != wantPresent {
+					t.Fatalf("profile present = %t, want %t; body=%q", present, wantPresent, response.Body.String())
+				}
+			})
+		}
+	}
+}
+
 func TestGraphqlHTTPHandlerBlocksUnauthorizedRequestsBeforeResolvers(t *testing.T) {
 	var greets, mutations atomic.Int64
 	schema := newGraphqlHTTPTestSchema(t, &greets, nil, &mutations)

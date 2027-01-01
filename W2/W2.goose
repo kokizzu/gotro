@@ -10358,6 +10358,29 @@ fn graphql_json_object_member(object: json::Node?, name: const u8[:]) -> json::N
     return found;
 }
 
+fn graphql_json_boolean_coerce(value: json::Node?) -> bool {
+    guard value else { return false; }
+    match value.val {
+        Bool => {
+            let result, valid = json::as_bool(value);
+            return valid && result;
+        },
+        Str => {
+            let text, valid = json::as_string(value);
+            return valid && text.len > 0 && text != "false";
+        },
+        Int => {
+            let number, valid = json::as_i64(value);
+            return valid && number != 0;
+        },
+        Num => {
+            let number, valid = json::as_f64(value);
+            return valid && number != 0.0;
+        },
+        _ => { return false; },
+    }
+}
+
 recursive fn graphql_json_value_matches_type(
     source: const u8[:], nodes: const GraphqlNode[:], type_node: i64, value: json::Node?,
     models: const ModelSpec[:], depth: i64,
@@ -10393,7 +10416,7 @@ recursive fn graphql_json_value_matches_type(
         match value.val { Str => { return true; }, _ => { return false; } }
     }
     if named_type == "Boolean" {
-        match value.val { Bool => { return true; }, _ => { return false; } }
+        return true;
     }
     if named_type == "Float" {
         match value.val { Int => { return true; }, Num => { return true; }, _ => { return false; } }
@@ -11541,7 +11564,7 @@ fn graphql_directive_condition_value(
     if nodes[value].Kind != GraphqlNodeKind.Variable { return false, false; }
     let name = graphql_ast_node_name(source, nodes, value);
     let supplied = graphql_json_object_member(variables, name);
-    if supplied { return json::as_bool(supplied); }
+    if supplied { return true, graphql_json_boolean_coerce(supplied); }
     let definition = graphql_find_variable_definition(source, nodes, operation, name);
     if definition < 0 { return false, false; }
     let default_node = graphql_variable_default_node(nodes, definition);
